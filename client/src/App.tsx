@@ -28,6 +28,7 @@ export default function App() {
   const [onlineCount, setOnlineCount] = useState<number>(0);
   const [queueWaiting, setQueueWaiting] = useState(false);
   const [queueElapsed, setQueueElapsed] = useState(0);
+  const [queuedGameId, setQueuedGameId] = useState<GameId | null>(null);
   const [createdRoomCode, setCreatedRoomCode] = useState<string | null>(null);
   const [match, setMatch] = useState<MatchInfo | null>(null);
   const [draft, setDraft] = useState<DraftState | null>(null);
@@ -62,6 +63,7 @@ export default function App() {
 
     socket.on('match_found', (data: MatchInfo) => {
       setQueueWaiting(false);
+      setQueuedGameId(null);
       setCreatedRoomCode(null);
       setErrorMsg(null);
       setSeriesWinner(null);
@@ -132,7 +134,7 @@ export default function App() {
 
   if (match) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-slate-950 text-slate-100">
+      <div className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 text-navy-50">
         {activeGame ? (
           <GameArena
             gameId={activeGame.gameId}
@@ -165,7 +167,7 @@ export default function App() {
             }
           />
         ) : (
-          <div className="text-slate-400">Preparing match...</div>
+          <div className="text-navy-300">Preparing match...</div>
         )}
 
         {seriesWinner && activeGame && (
@@ -198,9 +200,10 @@ export default function App() {
         onlineCount={onlineCount}
         createdRoomCode={createdRoomCode}
         errorMsg={errorMsg}
-        onJoinQueue={(preferBot) => {
+        onJoinQueue={(preferBot, gameId) => {
           setErrorMsg(null);
-          socket.emit('join_queue', { preferBot });
+          setQueuedGameId(gameId ?? null);
+          socket.emit('join_queue', { preferBot, gameId });
         }}
         onCreateRoom={(format: MatchFormat) => {
           setErrorMsg(null);
@@ -214,10 +217,16 @@ export default function App() {
       {queueWaiting && (
         <QueueOverlay
           elapsedSec={queueElapsed}
-          onCancel={() => socket.emit('cancel_queue', {})}
-          onPlayBotNow={() => {
+          gameId={queuedGameId}
+          onCancel={() => {
+            setQueuedGameId(null);
             socket.emit('cancel_queue', {});
-            socket.emit('join_queue', { preferBot: true });
+          }}
+          onPlayBotNow={() => {
+            const targetGame = queuedGameId ?? undefined;
+            setQueuedGameId(null);
+            socket.emit('cancel_queue', {});
+            socket.emit('join_queue', { preferBot: true, gameId: targetGame });
           }}
         />
       )}

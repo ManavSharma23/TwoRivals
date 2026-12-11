@@ -101,6 +101,8 @@ export interface GodCard {
   def: number;
   int: number;
   pwr: number;
+  /** Public URL of the card portrait (360x480 webp). Client falls back to an SVG crest if it fails to load. */
+  imageUrl: string;
 }
 
 export type RelicId =
@@ -124,4 +126,6 @@ export interface RelicCard {
   name: string;
   description: string;
   shortTag: string;
+  /** Public URL of the relic artwork (360x480 webp). Client falls back to an SVG glyph if it fails to load. */
+  imageUrl: string;
 }

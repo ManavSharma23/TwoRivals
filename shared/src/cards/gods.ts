@@ -1,6 +1,6 @@
 import { GodCard } from '../types.js';
 
-export const GOD_CARDS: GodCard[] = [
+const RAW_GODS: Omit<GodCard, 'imageUrl'>[] = [
   // Cosmic (13)
   { id: 'zeus', name: 'Zeus', godClass: 'cosmic', mythology: 'Greek', atk: 92, def: 84, int: 88, pwr: 96 },
   { id: 'odin', name: 'Odin', godClass: 'cosmic', mythology: 'Norse', atk: 88, def: 86, int: 97, pwr: 94 },
@@ -61,3 +61,13 @@ export const GOD_CARDS: GodCard[] = [
   { id: 'aphrodite', name: 'Aphrodite', godClass: 'mystic', mythology: 'Greek', atk: 74, def: 80, int: 89, pwr: 85 },
   { id: 'cupid', name: 'Cupid', godClass: 'mystic', mythology: 'Roman', atk: 76, def: 75, int: 85, pwr: 81 },
 ];
+
+/** File slug for a god portrait, e.g. `sun_wukong` -> `sun-wukong`. */
+export function godSlug(id: string): string {
+  return id.replace(/_/g, '-');
+}
+
+export const GOD_CARDS: GodCard[] = RAW_GODS.map((g) => ({
+  ...g,
+  imageUrl: `/cards/gods/${godSlug(g.id)}.webp`,
+}));

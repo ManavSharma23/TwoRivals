@@ -1,6 +1,6 @@
 import { RelicCard } from '../types.js';
 
-export const RELIC_CARDS: RelicCard[] = [
+const RAW_RELICS: Omit<RelicCard, 'imageUrl'>[] = [
   { id: 'zeus_bolt', name: "Zeus's Bolt", description: '+12 to called trait', shortTag: '+12 Trait' },
   { id: 'mjolnir', name: 'Mjolnir', description: '+12 to called trait', shortTag: '+12 Trait' },
   { id: 'shiva_trishula', name: "Shiva's Trishula", description: '+12 to called trait', shortTag: '+12 Trait' },
@@ -71,3 +71,8 @@ export const RELIC_CARDS: RelicCard[] = [
     shortTag: '+10 & Win Tie',
   },
 ];
+
+export const RELIC_CARDS: RelicCard[] = RAW_RELICS.map((r) => ({
+  ...r,
+  imageUrl: `/cards/relics/${r.id}.webp`,
+}));

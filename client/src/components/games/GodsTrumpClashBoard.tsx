@@ -8,6 +8,7 @@ import {
   RelicId,
 } from '@tworivals/shared';
 import { Sparkles, Lock, Eye } from 'lucide-react';
+import { GodArt, RelicArt } from './CardArt';
 
 interface GodsPublicState {
   round: number;
@@ -140,6 +141,12 @@ export function GodsTrumpClashBoard({
                   {cls.text}
                 </span>
               </div>
+              <GodArt
+                src={card.imageUrl ?? `/cards/gods/${card.id.replace(/_/g, '-')}.webp`}
+                alt={card.name}
+                godClass={card.godClass}
+                className="mt-2"
+              />
               <div className="font-bold text-sm text-white mt-1.5 truncate">{card.name}</div>
               <div className="grid grid-cols-2 gap-1 mt-2 text-[11px] font-mono">
                 {(['atk', 'def', 'int', 'pwr'] as GodTrait[]).map((t) => (
@@ -173,13 +180,15 @@ export function GodsTrumpClashBoard({
                 disabled={state.myLocked}
                 onClick={() => setSelectedRelic(active ? undefined : rid)}
                 title={relic.description}
-                className={`px-2.5 py-1.5 rounded-lg text-xs border transition ${
+                className={`w-20 p-1.5 rounded-lg text-[10px] leading-tight border transition text-center ${
                   active
                     ? 'bg-amber-600/30 border-amber-400 text-amber-200 font-bold'
                     : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'
                 }`}
               >
-                {relic.name} <span className="text-[10px] text-slate-400">({relic.shortTag})</span>
+                <RelicArt src={relic.imageUrl} alt={relic.name} relicId={relic.id} className="mb-1" />
+                <div className="truncate">{relic.name}</div>
+                <div className="text-[9px] text-slate-400 truncate">{relic.shortTag}</div>
               </button>
             );
           })}

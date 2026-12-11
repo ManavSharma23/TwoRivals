@@ -6,3 +6,6 @@ build/
 .DS_Store
 playwright-report/
 test-results/
+
+# Raw (unoptimized) generated card art — only optimized webp in public/cards is committed
+client/art-src/

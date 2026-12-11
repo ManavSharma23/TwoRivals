@@ -133,8 +133,26 @@ export default function App() {
   }, []);
 
   if (match) {
+    const isGreedDice = activeGame?.gameId === 'greed_dice';
+    const isConnect4 = activeGame?.gameId === 'connect_4';
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 text-navy-50">
+      <div
+        className={`min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 ${
+          isGreedDice
+            ? 'bg-[#0D1916] text-white'
+            : isConnect4
+            ? 'bg-[#1C1714] text-white'
+            : 'text-navy-50'
+        }`}
+        style={
+          isConnect4
+            ? {
+                backgroundImage:
+                  'radial-gradient(circle at 28% 35%, rgba(196, 130, 72, 0.14), transparent 50%), radial-gradient(circle at 75% 75%, rgba(220, 80, 60, 0.1), transparent 45%)',
+              }
+            : undefined
+        }
+      >
         {activeGame ? (
           <GameArena
             gameId={activeGame.gameId}

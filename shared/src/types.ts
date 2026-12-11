@@ -129,3 +129,20 @@ export interface RelicCard {
   /** Public URL of the relic artwork (360x480 webp). Client falls back to an SVG glyph if it fails to load. */
   imageUrl: string;
 }
+
+// Greed Dice round chaos rules
+export type GreedChaosRuleId =
+  | 'ones_out'
+  | 'odds_out'
+  | 'evens_out'
+  | 'bottom_half'
+  | 'top_half'
+  | 'lucky_number'
+  | 'double_trouble'
+  | 'hot_streak';
+
+export interface GreedChaosRule {
+  id: GreedChaosRuleId;
+  /** Chosen bust number (1-6) when id === 'lucky_number' */
+  luckyNumber?: number;
+}

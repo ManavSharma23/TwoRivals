@@ -19,7 +19,7 @@ export function WordleRaceBoard({
 
   return (
     <div className="flex flex-col items-center gap-4">
-      <div className="text-xs text-slate-400">
+      <div className="text-xs text-navy-300">
         Your Guesses ({state.myGuesses.length}/6) · Opponent Guesses ({state.oppEvals.length}/6)
       </div>
       <div className="space-y-1.5">
@@ -32,8 +32,8 @@ export function WordleRaceBoard({
                   g.evals[j] === 'correct'
                     ? 'bg-emerald-600 text-white'
                     : g.evals[j] === 'present'
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-slate-800 text-slate-300'
+                    ? 'bg-coral-500 text-white'
+                    : 'bg-navy-800 text-navy-200'
                 }`}
               >
                 {ch}
@@ -48,12 +48,12 @@ export function WordleRaceBoard({
           value={word}
           onChange={(e) => setWord(e.target.value.toUpperCase())}
           placeholder="5-LETTER"
-          className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono uppercase w-32 text-center"
+          className="bg-navy-950 border border-navy-700 focus:border-blue-400 focus:outline-none rounded-xl px-3 py-2 text-sm font-mono uppercase w-32 text-center text-white placeholder:text-navy-400"
         />
         <button
           onClick={submit}
           disabled={word.trim().length !== 5}
-          className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 font-bold text-white text-sm"
+          className="px-4 py-2 rounded-xl bg-coral-500 hover:bg-coral-400 disabled:opacity-40 font-bold text-white text-sm transition"
         >
           Guess
         </button>

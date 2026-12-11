@@ -33,11 +33,11 @@ export function ChessBoard({
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <div className="text-xs font-mono text-slate-300">
+      <div className="text-xs font-mono text-navy-200">
         A: {Math.ceil(state.clocksMs.A / 1000)}s · B: {Math.ceil(state.clocksMs.B / 1000)}s ·{' '}
         {isMyTurn ? 'Your Turn' : "Opp's Turn"}
       </div>
-      <div className="grid grid-cols-8 border border-slate-700 rounded-lg overflow-hidden">
+      <div className="grid grid-cols-8 border border-navy-600 rounded-lg overflow-hidden shadow-navy-card">
         {board.map((row, r) =>
           row.map((piece, c) => {
             const sq = `${files[c]}${8 - r}`;
@@ -48,8 +48,8 @@ export function ChessBoard({
                 key={sq}
                 onClick={() => handleSquare(sq)}
                 className={`w-9 h-9 sm:w-11 sm:h-11 flex items-center justify-center text-sm font-bold ${
-                  isSel ? 'bg-indigo-600' : dark ? 'bg-slate-800' : 'bg-slate-600'
-                } ${piece?.color === 'w' ? 'text-white' : 'text-slate-950'}`}
+                  isSel ? 'bg-coral-500' : dark ? 'bg-navy-800' : 'bg-navy-500'
+                } ${piece?.color === 'w' ? 'text-white' : 'text-navy-950'}`}
               >
                 {piece ? `${piece.color === 'w' ? piece.type.toUpperCase() : piece.type}` : ''}
               </button>

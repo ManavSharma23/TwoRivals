@@ -78,33 +78,33 @@ export function GodsTrumpClashBoard({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-navy-950 border border-navy-800 rounded-xl p-3 text-sm">
         <div>
-          <span className="text-slate-400">Round</span>{' '}
+          <span className="text-navy-300">Round</span>{' '}
           <span className="font-bold text-white">{state.suddenDeath ? 'SD' : `${state.round}/26`}</span>
           {state.pot > 0 && (
-            <span className="ml-2 px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-bold">
+            <span className="ml-2 px-2 py-0.5 rounded bg-coral-500/20 text-coral-300 text-xs font-bold">
               Pot +{state.pot}
             </span>
           )}
         </div>
-        <div className="px-3 py-1 rounded-lg bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 font-bold uppercase tracking-wider">
+        <div className="px-3 py-1 rounded-lg bg-blue-600/20 border border-blue-400/40 text-blue-300 font-bold uppercase tracking-wider">
           Trait: {state.trait}
         </div>
         <div className="font-mono font-bold">
-          <span className="text-emerald-400">You {myScore}</span> -{' '}
-          <span className="text-rose-400">{oppScore} Opp</span>
+          <span className="text-blue-300">You {myScore}</span> -{' '}
+          <span className="text-coral-400">{oppScore} Opp</span>
         </div>
       </div>
 
       {state.lastResolution && (
-        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs flex items-center justify-between">
+        <div className="bg-navy-950/70 border border-navy-800 rounded-xl p-3 text-xs flex items-center justify-between">
           <span>
             R{state.lastResolution.round} ({state.lastResolution.trait.toUpperCase()}):{' '}
             <strong>{state.lastResolution.cards.A.name}</strong> ({state.lastResolution.finals.A}) vs{' '}
             <strong>{state.lastResolution.cards.B.name}</strong> ({state.lastResolution.finals.B})
           </span>
-          <span className="font-bold text-amber-300">
+          <span className="font-bold text-coral-300">
             {state.lastResolution.winner === 'draw'
               ? 'TIE'
               : state.lastResolution.winner === yourRole
@@ -131,8 +131,8 @@ export function GodsTrumpClashBoard({
               key={card.id}
               disabled={state.myLocked}
               onClick={() => setSelectedCard(card.id)}
-              className={`text-left p-3 rounded-xl border bg-slate-950 transition ${
-                isSelected ? 'ring-2 ring-indigo-400 border-indigo-400' : cls.border
+              className={`text-left p-3 rounded-xl border bg-navy-950 transition ${
+                isSelected ? 'ring-2 ring-coral-400 border-coral-400' : cls.border
               } ${state.myLocked ? 'opacity-60' : 'hover:scale-[1.02]'}`}
             >
               <div className="flex items-center justify-between">
@@ -153,7 +153,7 @@ export function GodsTrumpClashBoard({
                   <div
                     key={t}
                     className={`px-1.5 py-0.5 rounded ${
-                      state.trait === t ? 'bg-indigo-600/30 text-indigo-200 font-bold' : 'bg-slate-900 text-slate-400'
+                      state.trait === t ? 'bg-blue-600/30 text-blue-200 font-bold' : 'bg-navy-900 text-navy-300'
                     }`}
                   >
                     {t.toUpperCase()} {card[t]}
@@ -198,7 +198,7 @@ export function GodsTrumpClashBoard({
       <button
         disabled={!selectedCard || state.myLocked}
         onClick={handleLock}
-        className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 font-bold text-white flex items-center justify-center gap-2"
+        className="w-full py-3 rounded-xl bg-gradient-to-r from-coral-500 to-coral-600 hover:from-coral-400 hover:to-coral-500 disabled:opacity-40 font-bold text-white flex items-center justify-center gap-2 shadow-coral-glow transition"
       >
         <Lock className="w-4 h-4" />
         {state.myLocked ? 'Locked In — Waiting for Opponent...' : 'Lock In Deity & Relic'}

@@ -29,13 +29,13 @@ export function MiniBattleshipBoard({
   if (state.phase === 'place') {
     return (
       <div className="text-center space-y-3">
-        <p className="text-sm text-slate-300">
+        <p className="text-sm text-navy-200">
           {state.myPlaced ? 'Ships placed! Waiting for opponent...' : 'Place your 3 ships (3, 2, 2)'}
         </p>
         {!state.myPlaced && (
           <button
             onClick={autoPlace}
-            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-white text-sm"
+            className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-white text-sm shadow-blue-glow transition"
           >
             Auto-Place Ships
           </button>
@@ -47,7 +47,7 @@ export function MiniBattleshipBoard({
   const isMyTurn = state.turn === yourRole;
   return (
     <div className="flex flex-col items-center gap-3">
-      <div className="text-xs text-slate-300">{isMyTurn ? 'Your Turn — Fire!' : "Opponent's Turn"}</div>
+      <div className="text-xs text-navy-200">{isMyTurn ? 'Your Turn — Fire!' : "Opponent's Turn"}</div>
       <div className="grid grid-cols-6 gap-1.5">
         {Array.from({ length: 6 }).map((_, y) =>
           Array.from({ length: 6 }).map((__, x) => {
@@ -57,12 +57,12 @@ export function MiniBattleshipBoard({
                 key={`${x}-${y}`}
                 disabled={!isMyTurn || Boolean(shot)}
                 onClick={() => onMove({ action: 'fire', x, y })}
-                className={`w-10 h-10 rounded-lg border text-xs font-bold ${
+                className={`w-10 h-10 rounded-lg border text-xs font-bold transition ${
                   shot?.hit
-                    ? 'bg-rose-600 border-rose-400 text-white'
+                    ? 'bg-coral-500 border-coral-400 text-white'
                     : shot
-                    ? 'bg-slate-800 border-slate-700 text-slate-500'
-                    : 'bg-slate-950 border-slate-800 hover:border-indigo-400'
+                    ? 'bg-navy-800 border-navy-700 text-navy-400'
+                    : 'bg-navy-950 border-navy-700 hover:border-blue-400'
                 }`}
               >
                 {shot ? (shot.hit ? 'X' : '•') : ''}

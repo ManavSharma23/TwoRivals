@@ -6,11 +6,66 @@ export interface GreedDiceState {
   scores: { A: number; B: number };
   turnPoints: number;
   lastRoll: number | null;
+  busted: boolean;
   turn: PlayerRole;
+  round: number;
+  turnsInRound: 0 | 1;
+  bustNumber: number;
   winner: PlayerRole | null;
 }
 
 const MoveSchema = z.object({ action: z.enum(['roll', 'bank']) });
+
+export function bustNumberForRound(round: number): number {
+  return ((round - 1) % 6) + 1;
+}
+
+function advanceTurn(
+  state: GreedDiceState,
+  opp: PlayerRole,
+  updates: {
+    scores: { A: number; B: number };
+    lastRoll: number | null;
+    busted: boolean;
+    winner: PlayerRole | null;
+  }
+): GreedDiceState {
+  if (updates.winner) {
+    return {
+      ...state,
+      scores: updates.scores,
+      turnPoints: 0,
+      lastRoll: updates.lastRoll,
+      busted: updates.busted,
+      winner: updates.winner,
+    };
+  }
+
+  if (state.turnsInRound === 0) {
+    return {
+      ...state,
+      scores: updates.scores,
+      turnPoints: 0,
+      lastRoll: updates.lastRoll,
+      busted: updates.busted,
+      turn: opp,
+      turnsInRound: 1,
+    };
+  }
+
+  const nextRound = state.round + 1;
+  return {
+    ...state,
+    scores: updates.scores,
+    turnPoints: 0,
+    lastRoll: updates.lastRoll,
+    busted: updates.busted,
+    turn: opp,
+    round: nextRound,
+    turnsInRound: 0,
+    bustNumber: bustNumberForRound(nextRound),
+  };
+}
 
 export const greedDiceEngine: GameEngine<
   GreedDiceState,
@@ -19,7 +74,17 @@ export const greedDiceEngine: GameEngine<
 > = {
   id: 'greed_dice',
   init(): GreedDiceState {
-    return { scores: { A: 0, B: 0 }, turnPoints: 0, lastRoll: null, turn: 'A', winner: null };
+    return {
+      scores: { A: 0, B: 0 },
+      turnPoints: 0,
+      lastRoll: null,
+      busted: false,
+      turn: 'A',
+      round: 1,
+      turnsInRound: 0,
+      bustNumber: 1,
+      winner: null,
+    };
   },
   validateAndApplyMove(state, player, rawMove): MoveResult<GreedDiceState> {
     if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
@@ -30,16 +95,21 @@ export const greedDiceEngine: GameEngine<
     const opp: PlayerRole = player === 'A' ? 'B' : 'A';
     if (parsed.data.action === 'roll') {
       const roll = crypto.randomInt(1, 7);
-      if (roll === 1) {
+      if (roll === state.bustNumber) {
         return {
-          state: { ...state, turnPoints: 0, lastRoll: 1, turn: opp },
+          state: advanceTurn(state, opp, {
+            scores: state.scores,
+            lastRoll: roll,
+            busted: true,
+            winner: null,
+          }),
           valid: true,
           nextTurn: opp,
         };
       }
       const turnPoints = state.turnPoints + roll;
       return {
-        state: { ...state, turnPoints, lastRoll: roll },
+        state: { ...state, turnPoints, lastRoll: roll, busted: false },
         valid: true,
         nextTurn: player,
       };
@@ -49,13 +119,12 @@ export const greedDiceEngine: GameEngine<
     const scores = { ...state.scores, [player]: state.scores[player] + state.turnPoints };
     const winner = scores[player] >= 50 ? player : null;
     return {
-      state: {
+      state: advanceTurn(state, opp, {
         scores,
-        turnPoints: 0,
         lastRoll: null,
-        turn: winner ? player : opp,
+        busted: false,
         winner,
-      },
+      }),
       valid: true,
       winner,
       nextTurn: winner ? null : opp,

@@ -96,7 +96,7 @@ export function pickBotMove(gameId: GameId, state: any): unknown {
     }
     case 'greed_dice': {
       const s = state as GreedDiceState;
-      if (s.turnPoints >= 15 || s.scores.B + s.turnPoints >= 50) {
+      if (s.turnPoints >= 15 || (s.turnPoints > 0 && s.scores.B + s.turnPoints >= 50)) {
         return { action: 'bank' };
       }
       return { action: 'roll' };

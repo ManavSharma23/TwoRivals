@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { ALL_GAME_IDS } from '@tworivals/shared';
 import { GAME_REGISTRY } from '../src/games/registry.js';
 import { pickBotMove } from '../src/matchmaking/bot.js';
+import { greedDiceEngine, bustNumberForRound } from '../src/games/greedDice.js';
 
 describe('All 10 Game Engines & Bot AI', () => {
   it('registers all 10 games', () => {
@@ -81,5 +82,28 @@ describe('All 10 Game Engines & Bot AI', () => {
       const move = pickBotMove(id, s);
       expect(move).not.toBeNull();
     }
+  });
+
+  it('Greed Dice cycles bust number 1 to 6 by round after both players finish a turn', () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map(bustNumberForRound)).toEqual([1, 2, 3, 4, 5, 6, 1]);
+
+    let s = greedDiceEngine.init();
+    expect(s.round).toBe(1);
+    expect(s.bustNumber).toBe(1);
+    expect(s.turnsInRound).toBe(0);
+
+    // Player A banks (turn 1 of round 1) -> still Round 1, bustNumber 1
+    s = greedDiceEngine.validateAndApplyMove(s, 'A', { action: 'bank' }, 1000).state;
+    expect(s.round).toBe(1);
+    expect(s.bustNumber).toBe(1);
+    expect(s.turnsInRound).toBe(1);
+    expect(s.turn).toBe('B');
+
+    // Player B banks (turn 2 of round 1) -> Round 2, bustNumber 2
+    s = greedDiceEngine.validateAndApplyMove(s, 'B', { action: 'bank' }, 1000).state;
+    expect(s.round).toBe(2);
+    expect(s.bustNumber).toBe(2);
+    expect(s.turnsInRound).toBe(0);
+    expect(s.turn).toBe('A');
   });
 });

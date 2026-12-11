@@ -165,19 +165,21 @@ io.on('connection', (socket) => {
       const room = rooms.createRandomRoom(
         { playerId, name: guestName },
         { playerId: `bot-${crypto.randomUUID()}`, name: 'AtlasBot' },
-        true
+        true,
+        parsed.data.gameId
       );
       notifyMatchFound(room);
       return;
     }
 
     queue.enqueue(
-      { playerId, name: guestName, socketId: socket.id },
+      { playerId, name: guestName, socketId: socket.id, gameId: parsed.data.gameId },
       (a, b) => {
         const room = rooms.createRandomRoom(
           { playerId: a.playerId, name: a.name },
           { playerId: b.playerId, name: b.name },
-          false
+          false,
+          a.gameId
         );
         notifyMatchFound(room);
       },
@@ -185,7 +187,8 @@ io.on('connection', (socket) => {
         const room = rooms.createRandomRoom(
           { playerId: a.playerId, name: a.name },
           { playerId: `bot-${crypto.randomUUID()}`, name: 'AtlasBot' },
-          true
+          true,
+          a.gameId
         );
         notifyMatchFound(room);
       },

@@ -8,6 +8,7 @@ export const ReactionIdSchema = z.enum(['gg', 'nice', 'close', 'wow', 'rematch']
 export const JoinQueueSchema = z.object({
   turnstileToken: z.string().max(4096).optional(),
   preferBot: z.boolean().optional(),
+  gameId: GameIdSchema.optional(),
 });
 
 export const CancelQueueSchema = z.object({});

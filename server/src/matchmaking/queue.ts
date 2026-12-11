@@ -1,8 +1,11 @@
+import { GameId } from '@tworivals/shared';
+
 export interface QueueEntry {
   playerId: string;
   name: string;
   socketId: string;
   joinedAtMs: number;
+  gameId?: GameId;
   botTimer?: ReturnType<typeof setTimeout>;
   tickInterval?: ReturnType<typeof setInterval>;
 }
@@ -23,8 +26,9 @@ export class MatchmakingQueue {
       joinedAtMs: Date.now(),
     };
 
-    if (this.queue.length > 0) {
-      const opponent = this.queue.shift()!;
+    const matchIdx = this.queue.findIndex((e) => e.gameId === fullEntry.gameId);
+    if (matchIdx !== -1) {
+      const [opponent] = this.queue.splice(matchIdx, 1);
       this.clearTimers(opponent);
       onMatchHuman(opponent, fullEntry);
       return;

@@ -33,6 +33,24 @@ export class MatchOrchestrator {
   ) {}
 
   startDraft(room: ManagedRoom): void {
+    if (room.fixedGameId) {
+      const draft: DraftState = {
+        phase: 'complete',
+        format: 'bo1',
+        pool: [room.fixedGameId],
+        steps: [],
+        currentStepIndex: 0,
+        turnActor: null,
+        deadlineMs: Date.now(),
+        selectedGames: [room.fixedGameId],
+        votes: {},
+      };
+      const rt: ActiveMatchRuntime = { draft, turnDeadlineMs: 0 };
+      this.runtimes.set(room.state.roomId, rt);
+      this.startNextGame(room, rt);
+      return;
+    }
+
     const draft = createDraftState(room.state.mode, room.format);
     const rt: ActiveMatchRuntime = { draft, turnDeadlineMs: 0 };
     this.runtimes.set(room.state.roomId, rt);

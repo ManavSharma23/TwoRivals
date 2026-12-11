@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { MatchFormat, PlayerRole, RoomState } from '@tworivals/shared';
+import { GameId, MatchFormat, PlayerRole, RoomState } from '@tworivals/shared';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -15,6 +15,7 @@ export function generateRoomCode(): string {
 export interface ManagedRoom {
   state: RoomState;
   format?: MatchFormat;
+  fixedGameId?: GameId;
   reconnectTimers: Partial<Record<PlayerRole, ReturnType<typeof setTimeout>>>;
   rematchVotes: Set<PlayerRole>;
   createdAtMs: number;
@@ -60,7 +61,8 @@ export class RoomManager {
   createRandomRoom(
     playerA: { playerId: string; name: string },
     playerB: { playerId: string; name: string },
-    isBot: boolean
+    isBot: boolean,
+    fixedGameId?: GameId
   ): ManagedRoom {
     const roomId = crypto.randomUUID();
     const room: ManagedRoom = {
@@ -75,6 +77,7 @@ export class RoomManager {
         seriesScores: { A: 0, B: 0 },
         currentGameIndex: 0,
       },
+      fixedGameId,
       reconnectTimers: {},
       rematchVotes: new Set(),
       createdAtMs: Date.now(),

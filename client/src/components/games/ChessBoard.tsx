@@ -1,62 +1,1313 @@
-import { useState } from 'react';
-import { Chess } from 'chess.js';
-import { PlayerRole } from '@tworivals/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Chess, Square } from 'chess.js';
+import { PlayerRole, ReactionId } from '@tworivals/shared';
+import {
+  Volume2,
+  VolumeX,
+  Handshake,
+  Flag,
+  RefreshCw,
+  SlidersHorizontal,
+  Undo2,
+  Lightbulb,
+  BarChart2,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  Swords,
+} from 'lucide-react';
+import { ChessPieceSet, ChessPieceSvg } from './ChessPieces';
+import { sound } from '../../lib/sound';
+
+type BoardThemeId = 'slate' | 'emerald' | 'walnut';
+type DifficultyId = 'easy' | 'medium' | 'hard';
+
+const BOARD_THEMES: Record<
+  BoardThemeId,
+  { label: string; dark: string; light: string; coordOnDark: string; coordOnLight: string }
+> = {
+  slate: {
+    label: 'Slate',
+    dark: 'bg-[#4B647E]',
+    light: 'bg-[#EAE4D3]',
+    coordOnDark: 'text-[#EAE4D3]/85',
+    coordOnLight: 'text-[#4B647E]/90',
+  },
+  emerald: {
+    label: 'Green',
+    dark: 'bg-[#4F7A5A]',
+    light: 'bg-[#EEEED2]',
+    coordOnDark: 'text-[#EEEED2]/85',
+    coordOnLight: 'text-[#4F7A5A]/90',
+  },
+  walnut: {
+    label: 'Wood',
+    dark: 'bg-[#8C6239]',
+    light: 'bg-[#EAD7B7]',
+    coordOnDark: 'text-[#EAD7B7]/85',
+    coordOnLight: 'text-[#8C6239]/90',
+  },
+};
+
+const TIME_CONTROLS = [
+  { label: '1+0', baseMs: 60_000, incMs: 0 },
+  { label: '2+1', baseMs: 120_000, incMs: 1_000 },
+  { label: '3+2', baseMs: 180_000, incMs: 2_000 },
+  { label: '5+0', baseMs: 300_000, incMs: 0 },
+];
+
+const DIFFICULTY_RATING: Record<DifficultyId, string> = {
+  easy: '800',
+  medium: '1200',
+  hard: '1600',
+};
+
+const PIECE_VALUES: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const PIECE_NAMES: Record<string, string> = {
+  p: 'Pawn',
+  n: 'Knight',
+  b: 'Bishop',
+  r: 'Rook',
+  q: 'Queen',
+  k: 'King',
+};
+const STARTING_COUNTS: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+const CAPTURE_ORDER = ['q', 'r', 'b', 'n', 'p'] as const;
+
+const REACTIONS: { id: ReactionId; emoji: string; label: string }[] = [
+  { id: 'gg', emoji: '👏', label: 'GG' },
+  { id: 'nice', emoji: '🔥', label: 'Nice!' },
+  { id: 'close', emoji: '😬', label: 'Close!' },
+  { id: 'wow', emoji: '😮', label: 'Wow!' },
+];
+
+const OPENINGS: [string, string][] = [
+  ['e4 e5 Nf3 Nc6 Bc4', 'Italian Game'],
+  ['e4 e5 Nf3 Nc6 Bb5', 'Ruy Lopez'],
+  ['e4 e5 Nf3 Nc6 d4', 'Scotch Game'],
+  ['e4 e5 f4', "King's Gambit"],
+  ['e4 c5 Nf3 d6 d4', 'Sicilian Najdorf/Open'],
+  ['e4 c5', 'Sicilian Defense'],
+  ['e4 e6 d4 d5', 'French Defense'],
+  ['e4 c6 d4 d5', 'Caro-Kann Defense'],
+  ['e4 d5', 'Scandinavian Defense'],
+  ['d4 d5 c4', "Queen's Gambit"],
+  ['d4 Nf6 c4 g6', "King's Indian Defense"],
+  ['d4 Nf6 c4', 'Indian Defense'],
+  ['c4', 'English Opening'],
+  ['Nf3', 'Réti Opening'],
+  ['e4 e5', "King's Pawn Game"],
+  ['d4 d5', "Queen's Pawn Game"],
+];
+
+function detectOpening(moves: string[]): string | null {
+  if (moves.length === 0) return null;
+  const line = moves.join(' ');
+  for (const [prefix, name] of OPENINGS) {
+    if (line.startsWith(prefix)) return name;
+  }
+  return null;
+}
+
+function formatClock(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+function formatSanAnnouncement(san: string): string {
+  if (san === 'O-O') return 'Kingside castle';
+  if (san === 'O-O-O') return 'Queenside castle';
+  const clean = san.replace(/[+#]/g, '');
+  const first = clean[0];
+  const piece = ['N', 'B', 'R', 'Q', 'K'].includes(first)
+    ? PIECE_NAMES[first.toLowerCase()]
+    : 'Pawn';
+  const sqMatch = clean.match(/[a-h][1-8]/g);
+  const dest = sqMatch ? sqMatch[sqMatch.length - 1] : clean;
+  const isCap = clean.includes('x');
+  return `${piece} ${isCap ? 'takes ' : 'to '}${dest}${san.includes('#') ? ', checkmate' : san.includes('+') ? ', check' : ''}`;
+}
+
+function computeMaterial(chess: Chess) {
+  const present: Record<'w' | 'b', Record<string, number>> = {
+    w: { p: 0, n: 0, b: 0, r: 0, q: 0 },
+    b: { p: 0, n: 0, b: 0, r: 0, q: 0 },
+  };
+  let matW = 0;
+  let matB = 0;
+
+  for (const row of chess.board()) {
+    for (const sq of row) {
+      if (!sq || sq.type === 'k') continue;
+      present[sq.color][sq.type] += 1;
+      const val = PIECE_VALUES[sq.type] ?? 0;
+      if (sq.color === 'w') matW += val;
+      else matB += val;
+    }
+  }
+
+  const capturedByWhite: string[] = [];
+  const capturedByBlack: string[] = [];
+  for (const t of CAPTURE_ORDER) {
+    const missingB = Math.max(0, STARTING_COUNTS[t] - present.b[t]);
+    for (let i = 0; i < missingB; i++) capturedByWhite.push(`b${t}`);
+    const missingW = Math.max(0, STARTING_COUNTS[t] - present.w[t]);
+    for (let i = 0; i < missingW; i++) capturedByBlack.push(`w${t}`);
+  }
+
+  return {
+    capturedByWhite,
+    capturedByBlack,
+    whiteAdv: Math.max(0, matW - matB),
+    blackAdv: Math.max(0, matB - matW),
+    balance: matW - matB,
+  };
+}
+
+const END_REASON_LABELS: Record<string, string> = {
+  checkmate: 'by Checkmate',
+  timeout: 'on Time',
+  resignation: 'by Resignation',
+  stalemate: 'by Stalemate',
+  draw_agreement: 'by Agreement',
+  insufficient_material: 'by Insufficient Material',
+  threefold_repetition: 'by Repetition',
+  fifty_move: 'by 50-Move Rule',
+};
 
 export function ChessBoard({
   state,
   yourRole,
+  opponentName = 'Opponent',
+  lastReaction = null,
+  muted = false,
+  onToggleMute,
+  onReaction,
+  onLeave,
   onMove,
 }: {
-  state: { fen: string; clocksMs: { A: number; B: number }; turn: PlayerRole };
+  state: {
+    fen: string;
+    clocksMs: { A: number; B: number };
+    lastMoveAtMs?: number;
+    turn: PlayerRole;
+    moves?: string[];
+    fenHistory?: string[];
+    lastMove?: { from: string; to: string };
+    drawOfferFrom?: PlayerRole | null;
+    winner?: PlayerRole | 'draw' | null;
+    endReason?: string;
+    difficulty?: DifficultyId;
+    timeControl?: { baseMs: number; incMs: number; label: string };
+    playerAColor?: 'w' | 'b';
+    ranked?: boolean;
+  };
   yourRole: PlayerRole;
-  onMove: (m: { from: string; to: string; promotion?: 'q' }) => void;
+  opponentName?: string;
+  lastReaction?: string | null;
+  muted?: boolean;
+  onToggleMute?: () => void;
+  onReaction?: (r: ReactionId) => void;
+  onLeave?: () => void;
+  onMove: (
+    m:
+      | { from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' }
+      | {
+        action: 'resign' | 'offer_draw' | 'accept_draw' | 'takeback' | 'restart';
+        difficulty?: DifficultyId;
+        playerColor?: 'w' | 'b';
+        ranked?: boolean;
+        timeControl?: { baseMs: number; incMs: number; label: string };
+      }
+  ) => void;
 }) {
+  const playerAColor = state.playerAColor ?? 'w';
+  const myColor: 'w' | 'b' = yourRole === 'A' ? playerAColor : playerAColor === 'w' ? 'b' : 'w';
+
+  // Preferences persisted in localStorage
+  const [boardTheme, setBoardTheme] = useState<BoardThemeId>(() => {
+    try {
+      const saved = localStorage.getItem('tworivals:chess_theme') as BoardThemeId | null;
+      return saved && BOARD_THEMES[saved] ? saved : 'slate';
+    } catch {
+      return 'slate';
+    }
+  });
+  const [pieceSet, setPieceSet] = useState<ChessPieceSet>(() => {
+    try {
+      const saved = localStorage.getItem('tworivals:chess_pieces') as ChessPieceSet | null;
+      return saved === 'minimal' ? 'minimal' : 'staunton';
+    } catch {
+      return 'staunton';
+    }
+  });
+  const [autoQueen, setAutoQueen] = useState(false);
+  const [showEvalBar, setShowEvalBar] = useState(true);
+  const [flipped, setFlipped] = useState(false);
+
+  // Interactive board state
   const [selected, setSelected] = useState<string | null>(null);
-  const chess = new Chess(state.fen);
+  const [focusedSq, setFocusedSq] = useState<string | null>(null);
+  const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
+  const [hintMove, setHintMove] = useState<{ from: string; to: string } | null>(null);
+  const [reviewPly, setReviewPly] = useState<number | null>(null);
+
+  // Custom pointer drag-and-drop with ghost piece
+  const [dragState, setDragState] = useState<{
+    from: string;
+    code: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const boardGridRef = useRef<HTMLDivElement | null>(null);
+
+  // Clocks & increment flash
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [incFlash, setIncFlash] = useState<PlayerRole | null>(null);
+
+  // Confirmations, reactions, settings, end modal
+  const [confirmAction, setConfirmAction] = useState<'resign' | 'draw' | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [localReaction, setLocalReaction] = useState<string | null>(null);
+  const [reactionCooldown, setReactionCooldown] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const [dismissedEndModal, setDismissedEndModal] = useState(false);
+
+  const moveListRef = useRef<HTMLDivElement | null>(null);
+  const prevMovesLenRef = useRef<number>(state.moves?.length ?? 0);
+  const prevWinnerRef = useRef<PlayerRole | 'draw' | null | undefined>(state.winner);
+
+  const isBotMatch = opponentName === 'AtlasBot';
+  const moves = state.moves ?? [];
+  const fenHistory = state.fenHistory ?? [state.fen];
+  const hasStarted = moves.length > 0;
+  const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
+  const isMyTurn = state.turn === yourRole && !state.winner;
+  const isReviewing = reviewPly !== null && reviewPly < moves.length;
+
+  // Persist theme & piece set
+  useEffect(() => {
+    try {
+      localStorage.setItem('tworivals:chess_theme', boardTheme);
+    } catch {
+      /* ignore */
+    }
+  }, [boardTheme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('tworivals:chess_pieces', pieceSet);
+    } catch {
+      /* ignore */
+    }
+  }, [pieceSet]);
+
+  // Live clock tick (only drains after first move)
+  useEffect(() => {
+    setNowMs(Date.now());
+    if (state.winner || !hasStarted) return;
+    const id = setInterval(() => setNowMs(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [state.lastMoveAtMs, state.turn, state.winner, hasStarted]);
+
+  // Sound effects, increment flash, & screen-reader move announcement
+  useEffect(() => {
+    const len = moves.length;
+    if (len > prevMovesLenRef.current) {
+      const lastSan = moves[len - 1];
+      setAnnouncement(formatSanAnnouncement(lastSan));
+      setHintMove(null);
+      setReviewPly(null);
+
+      if (lastSan.includes('#')) {
+        // handled by winner effect
+      } else if (lastSan.includes('+')) {
+        sound.chessCheck();
+      } else if (lastSan === 'O-O' || lastSan === 'O-O-O') {
+        sound.chessCastle();
+      } else if (lastSan.includes('x')) {
+        sound.chessCapture();
+      } else {
+        sound.chessMove();
+      }
+
+      if ((state.timeControl?.incMs ?? 1000) > 0 && !state.winner) {
+        const mover: PlayerRole = state.turn === 'A' ? 'B' : 'A';
+        setIncFlash(mover);
+        setTimeout(() => setIncFlash(null), 900);
+      }
+    }
+    prevMovesLenRef.current = len;
+  }, [moves, state.turn, state.winner, state.timeControl?.incMs]);
+
+  useEffect(() => {
+    if (state.winner && state.winner !== prevWinnerRef.current) {
+      setDismissedEndModal(false);
+      if (state.winner === yourRole) sound.win();
+      else if (state.winner === 'draw') sound.draw();
+      else sound.lose();
+    } else if (!state.winner) {
+      setDismissedEndModal(false);
+    }
+    prevWinnerRef.current = state.winner;
+  }, [state.winner, yourRole]);
+
+  // Auto-cancel resign/draw confirmation after 3.5s
+  useEffect(() => {
+    if (!confirmAction) return;
+    const t = setTimeout(() => setConfirmAction(null), 3500);
+    return () => clearTimeout(t);
+  }, [confirmAction]);
+
+  // Auto-scroll move list
+  useEffect(() => {
+    if (moveListRef.current && reviewPly === null) {
+      moveListRef.current.scrollTop = moveListRef.current.scrollHeight;
+    }
+  }, [moves.length, reviewPly]);
+
+  // Pointer drag tracking
+  const submitMove = useCallback(
+    (from: string, to: string, promotion?: 'q' | 'r' | 'b' | 'n') => {
+      onMove({ from, to, promotion });
+      setSelected(null);
+      setPendingPromo(null);
+      setHintMove(null);
+    },
+    [onMove]
+  );
+
+  const attemptMove = useCallback(
+    (from: string, to: string) => {
+      if (!isMyTurn || isReviewing || from === to) return false;
+      const liveChess = new Chess(state.fen);
+      const legal = liveChess.moves({ square: from as Square, verbose: true });
+      const matching = legal.filter((m) => m.to === to);
+      if (matching.length === 0) return false;
+
+      const isPromo = matching.some((m) => Boolean(m.promotion));
+      if (isPromo && !autoQueen) {
+        setPendingPromo({ from, to });
+        setSelected(null);
+        return true;
+      }
+
+      submitMove(from, to, isPromo ? 'q' : undefined);
+      return true;
+    },
+    [isMyTurn, isReviewing, state.fen, autoQueen, submitMove]
+  );
+
+  useEffect(() => {
+    if (!dragState) return;
+    const onMovePtr = (e: PointerEvent) => {
+      setDragState((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : null));
+    };
+    const onUpPtr = (e: PointerEvent) => {
+      const gridEl = boardGridRef.current;
+      if (gridEl) {
+        const rect = gridEl.getBoundingClientRect();
+        if (
+          e.clientX >= rect.left &&
+          e.clientX <= rect.right &&
+          e.clientY >= rect.top &&
+          e.clientY <= rect.bottom
+        ) {
+          const colIdx = Math.min(7, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * 8)));
+          const rowIdx = Math.min(7, Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * 8)));
+          const whiteBottom = (myColor === 'w') !== flipped;
+          const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+          const actualFile = whiteBottom ? files[colIdx] : files[7 - colIdx];
+          const actualRank = whiteBottom ? 8 - rowIdx : rowIdx + 1;
+          const targetSq = `${actualFile}${actualRank}`;
+          attemptMove(dragState.from, targetSq);
+        }
+      }
+      setDragState(null);
+    };
+    window.addEventListener('pointermove', onMovePtr);
+    window.addEventListener('pointerup', onUpPtr);
+    return () => {
+      window.removeEventListener('pointermove', onMovePtr);
+      window.removeEventListener('pointerup', onUpPtr);
+    };
+  }, [dragState, myColor, flipped, attemptMove]);
+
+  const displayedFen =
+    isReviewing && fenHistory[reviewPly] ? fenHistory[reviewPly] : state.fen;
+  const chess = useMemo(() => new Chess(displayedFen), [displayedFen]);
   const board = chess.board();
-  const isMyTurn = state.turn === yourRole;
+
+  const activeElapsed =
+    hasStarted && !state.winner && state.lastMoveAtMs
+      ? Math.max(0, nowMs - state.lastMoveAtMs)
+      : 0;
+  const myClockMs =
+    state.turn === yourRole
+      ? Math.max(0, state.clocksMs[yourRole] - activeElapsed)
+      : state.clocksMs[yourRole];
+  const oppClockMs =
+    state.turn === oppRole
+      ? Math.max(0, state.clocksMs[oppRole] - activeElapsed)
+      : state.clocksMs[oppRole];
+
+  const activeSource = selected ?? dragState?.from ?? null;
+  const legalTargets = useMemo(() => {
+    if (!activeSource || !isMyTurn || isReviewing) return new Set<string>();
+    const legal = chess.moves({ square: activeSource as Square, verbose: true });
+    return new Set(legal.map((m) => m.to));
+  }, [chess, activeSource, isMyTurn, isReviewing]);
+
+  const checkedKingSquare = useMemo(() => {
+    if (!chess.inCheck()) return null;
+    const turnColor = chess.turn();
+    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (p && p.type === 'k' && p.color === turnColor) {
+          return `${files[c]}${8 - r}`;
+        }
+      }
+    }
+    return null;
+  }, [chess, board]);
+
+  const material = useMemo(() => computeMaterial(chess), [chess]);
+  const myCaptured = myColor === 'w' ? material.capturedByWhite : material.capturedByBlack;
+  const oppCaptured = myColor === 'w' ? material.capturedByBlack : material.capturedByWhite;
+  const myAdv = myColor === 'w' ? material.whiteAdv : material.blackAdv;
+  const oppAdv = myColor === 'w' ? material.blackAdv : material.whiteAdv;
+  const evalPercent = Math.min(95, Math.max(5, 50 + material.balance * 4));
+  const openingName = useMemo(() => detectOpening(moves), [moves]);
+
+  const movePairs = useMemo(() => {
+    const pairs: { num: number; white?: string; black?: string; wPly: number; bPly: number }[] = [];
+    for (let i = 0; i < moves.length; i += 2) {
+      pairs.push({
+        num: Math.floor(i / 2) + 1,
+        white: moves[i],
+        black: moves[i + 1],
+        wPly: i + 1,
+        bPly: i + 2,
+      });
+    }
+    return pairs;
+  }, [moves]);
 
   const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-  const handleSquare = (sq: string) => {
-    if (!isMyTurn) return;
+  const whiteAtBottom = (myColor === 'w') !== flipped;
+  const rowIndices = whiteAtBottom ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
+  const colIndices = whiteAtBottom ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
+
+  const handleSquareClick = (sq: string) => {
+    setFocusedSq(sq);
+    if (!isMyTurn || isReviewing) return;
+    const pieceAtSq = chess.get(sq as Square);
+
     if (!selected) {
-      setSelected(sq);
+      if (pieceAtSq && pieceAtSq.color === myColor) {
+        setSelected(sq);
+      }
       return;
     }
+
     if (selected === sq) {
       setSelected(null);
       return;
     }
-    onMove({ from: selected, to: sq, promotion: 'q' });
-    setSelected(null);
+
+    if (attemptMove(selected, sq)) return;
+
+    if (pieceAtSq && pieceAtSq.color === myColor) {
+      setSelected(sq);
+    } else {
+      setSelected(null);
+    }
   };
 
+  // Keyboard navigation on the board
+  const handleBoardKeyDown = (e: React.KeyboardEvent) => {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      const cur = focusedSq ?? selected ?? (whiteAtBottom ? 'e2' : 'e7');
+      const fIdx = files.indexOf(cur[0]);
+      const rankNum = parseInt(cur[1], 10);
+      const dir = whiteAtBottom ? 1 : -1;
+      let nextF = fIdx;
+      let nextR = rankNum;
+      if (e.key === 'ArrowRight') nextF = Math.min(7, Math.max(0, fIdx + dir));
+      if (e.key === 'ArrowLeft') nextF = Math.min(7, Math.max(0, fIdx - dir));
+      if (e.key === 'ArrowUp') nextR = Math.min(8, Math.max(1, rankNum + dir));
+      if (e.key === 'ArrowDown') nextR = Math.min(8, Math.max(1, rankNum - dir));
+      setFocusedSq(`${files[nextF]}${nextR}`);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (focusedSq) {
+        e.preventDefault();
+        handleSquareClick(focusedSq);
+      }
+    }
+  };
+
+  const handleHint = () => {
+    if (!isMyTurn || state.ranked || isReviewing) return;
+    const legal = chess.moves({ verbose: true });
+    if (legal.length === 0) return;
+    const scored = [...legal].sort((a, b) => {
+      const sa = (a.captured ? PIECE_VALUES[a.captured] ?? 1 : 0) * 10 + (a.san.includes('+') ? 4 : 0);
+      const sb = (b.captured ? PIECE_VALUES[b.captured] ?? 1 : 0) * 10 + (b.san.includes('+') ? 4 : 0);
+      return sb - sa;
+    });
+    setHintMove({ from: scored[0].from, to: scored[0].to });
+    setSelected(scored[0].from);
+  };
+
+  const handleReactionClick = (id: ReactionId, emoji: string) => {
+    if (reactionCooldown) return;
+    onReaction?.(id);
+    setLocalReaction(emoji);
+    setReactionCooldown(true);
+    setTimeout(() => setLocalReaction(null), 1800);
+    setTimeout(() => setReactionCooldown(false), 2000);
+  };
+
+  const theme = BOARD_THEMES[boardTheme];
+  const oppLowTime = hasStarted && oppClockMs < 10_000;
+  const myLowTime = hasStarted && myClockMs < 10_000;
+  const oppOfferedDraw = state.drawOfferFrom === oppRole;
+  const iOfferedDraw = state.drawOfferFrom === yourRole;
+  const activeReviewPly = reviewPly ?? moves.length;
+  const incSec = Math.round((state.timeControl?.incMs ?? 1000) / 1000);
+
   return (
-    <div className="flex flex-col items-center gap-3">
-      <div className="text-xs font-mono text-navy-200">
-        A: {Math.ceil(state.clocksMs.A / 1000)}s · B: {Math.ceil(state.clocksMs.B / 1000)}s ·{' '}
-        {isMyTurn ? 'Your Turn' : "Opp's Turn"}
+    <div className="relative flex flex-col lg:grid lg:grid-cols-[auto_290px] items-center lg:items-start justify-center gap-5">
+      {/* Screen-reader live move announcer */}
+      <div className="sr-only" aria-live="polite">
+        {announcement}
       </div>
-      <div className="grid grid-cols-8 border border-navy-600 rounded-lg overflow-hidden shadow-navy-card">
-        {board.map((row, r) =>
-          row.map((piece, c) => {
-            const sq = `${files[c]}${8 - r}`;
-            const dark = (r + c) % 2 === 1;
-            const isSel = selected === sq;
-            return (
-              <button
-                key={sq}
-                onClick={() => handleSquare(sq)}
-                className={`w-9 h-9 sm:w-11 sm:h-11 flex items-center justify-center text-sm font-bold ${
-                  isSel ? 'bg-coral-500' : dark ? 'bg-navy-800' : 'bg-navy-500'
-                } ${piece?.color === 'w' ? 'text-white' : 'text-navy-950'}`}
+
+      {/* Left Column: HUD + Eval Bar + Board + Player HUD */}
+      <div className="flex flex-col items-center gap-2.5 w-full max-w-[492px]">
+        {/* Opponent HUD Bar */}
+        <div
+          className={`relative w-full rounded-xl bg-[#161B26]/90 border px-3.5 py-2.5 flex items-center justify-between gap-2 transition ${!isMyTurn && !state.winner
+              ? 'border-[#F5B82E]/65 shadow-[0_0_20px_-5px_rgba(245,184,46,0.38)]'
+              : 'border-white/10'
+            }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-lg bg-[#222938] border border-white/15 flex items-center justify-center text-sm font-black text-white/90 shrink-0">
+              {isBotMatch ? '🤖' : opponentName[0]?.toUpperCase() ?? 'R'}
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-bold text-white truncate">
+                  {opponentName}
+                  {isBotMatch ? ` · ${DIFFICULTY_RATING[state.difficulty ?? 'medium']}` : ''}
+                </span>
+                {!isMyTurn && !state.winner && isBotMatch && (
+                  <span className="text-[11px] font-semibold text-[#F5B82E] animate-pulse">
+                    thinking…
+                  </span>
+                )}
+                {lastReaction && (
+                  <span className="px-2 py-0.5 rounded-full bg-coral-500/20 border border-coral-400/40 text-coral-200 text-[10px] font-bold uppercase motion-safe:animate-bounce">
+                    {lastReaction}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-0.5 min-h-[16px]">
+                {oppCaptured.map((c, idx) => (
+                  <span key={idx} className="w-3.5 h-3.5 inline-block">
+                    <ChessPieceSvg code={c} pieceSet={pieceSet} />
+                  </span>
+                ))}
+                {oppAdv > 0 && (
+                  <span className="text-[11px] font-bold text-[#9CA3AF] ml-1">+{oppAdv}</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {incFlash === oppRole && incSec > 0 && (
+              <span className="text-[11px] font-mono font-bold text-emerald-400">+{incSec}s</span>
+            )}
+            <div
+              className={`px-3 py-1.5 rounded-lg font-mono font-black text-base tabular-nums border transition ${!isMyTurn && !state.winner
+                  ? oppLowTime
+                    ? 'bg-[#3B1618] border-[#EF4444] text-[#FCA5A5] motion-safe:animate-pulse'
+                    : 'bg-[#282214] border-[#F5B82E]/70 text-[#FDE68A] shadow-[0_0_14px_-4px_rgba(245,184,46,0.45)]'
+                  : 'bg-[#202634] border-white/10 text-[#9CA3AF]'
+                }`}
+            >
+              {formatClock(oppClockMs)}
+            </div>
+          </div>
+        </div>
+
+        {/* Board Row (+ Optional Eval Bar) */}
+        <div className="w-full flex items-stretch gap-2">
+          {showEvalBar && (
+            <div
+              className="w-3 rounded-full bg-[#242830] border border-white/15 overflow-hidden flex flex-col shrink-0"
+              title={`Material balance: ${material.balance >= 0 ? '+' : ''}${material.balance}`}
+              aria-label="Evaluation bar"
+            >
+              <div
+                className="w-full bg-[#1E222B] transition-all duration-300"
+                style={{ height: `${whiteAtBottom ? 100 - evalPercent : evalPercent}%` }}
+              />
+              <div className="w-full flex-1 bg-[#F5F2E8]" />
+            </div>
+          )}
+
+          <div className="relative flex-1 rounded-2xl bg-[#161B26] border border-white/10 p-2 sm:p-3 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)]">
+            <div
+              ref={boardGridRef}
+              tabIndex={0}
+              onKeyDown={handleBoardKeyDown}
+              aria-label="Chessboard. Use arrow keys to move focus and Enter to select or move."
+              className="grid grid-cols-8 rounded-lg overflow-hidden border border-black/40 aspect-square w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E]"
+            >
+              {rowIndices.map((r, visualRow) =>
+                colIndices.map((c, visualCol) => {
+                  const piece = board[r][c];
+                  const sq = `${files[c]}${8 - r}`;
+                  const dark = (r + c) % 2 === 1;
+                  const isSel = selected === sq;
+                  const isKeyFocused = focusedSq === sq;
+                  const isLastMove =
+                    !isReviewing && (state.lastMove?.from === sq || state.lastMove?.to === sq);
+                  const isHint = hintMove?.from === sq || hintMove?.to === sq;
+                  const isLegal = legalTargets.has(sq);
+                  const isCheckedKing = checkedKingSquare === sq;
+                  const canDrag = Boolean(
+                    isMyTurn && !isReviewing && piece && piece.color === myColor
+                  );
+                  const pieceCode = piece ? `${piece.color}${piece.type}` : null;
+                  const isBeingDragged = dragState?.from === sq;
+
+                  return (
+                    <button
+                      key={sq}
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => handleSquareClick(sq)}
+                      onPointerDown={(e) => {
+                        if (!canDrag || !pieceCode) return;
+                        setSelected(sq);
+                        setDragState({
+                          from: sq,
+                          code: pieceCode,
+                          x: e.clientX,
+                          y: e.clientY,
+                        });
+                      }}
+                      aria-label={`Square ${sq}${piece ? `, ${piece.color === 'w' ? 'white' : 'black'} ${PIECE_NAMES[piece.type]}` : ''
+                        }`}
+                      className={`relative aspect-square flex items-center justify-center select-none ${dark ? theme.dark : theme.light
+                        }`}
+                    >
+                      {isLastMove && !isSel && (
+                        <span
+                          className="absolute inset-0 bg-[#F5B82E]/35 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isHint && (
+                        <span
+                          className="absolute inset-0 bg-emerald-400/35 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isSel && (
+                        <span
+                          className="absolute inset-0 bg-[#F5B82E]/50 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isKeyFocused && (
+                        <span
+                          className="absolute inset-0 ring-2 ring-inset ring-sky-400 pointer-events-none z-20"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isCheckedKing && (
+                        <span
+                          className="absolute inset-0 pointer-events-none"
+                          style={{
+                            background:
+                              'radial-gradient(circle, rgba(239,68,68,0.88) 0%, rgba(239,68,68,0.4) 50%, transparent 75%)',
+                          }}
+                          aria-hidden="true"
+                        />
+                      )}
+
+                      {visualCol === 0 && (
+                        <span
+                          className={`absolute top-0.5 left-1 text-[10px] sm:text-[11px] font-bold leading-none pointer-events-none ${dark ? theme.coordOnDark : theme.coordOnLight
+                            }`}
+                        >
+                          {8 - r}
+                        </span>
+                      )}
+                      {visualRow === 7 && (
+                        <span
+                          className={`absolute bottom-0.5 right-1 text-[10px] sm:text-[11px] font-bold leading-none pointer-events-none ${dark ? theme.coordOnDark : theme.coordOnLight
+                            }`}
+                        >
+                          {files[c]}
+                        </span>
+                      )}
+
+                      {isLegal && !piece && (
+                        <span
+                          className="relative z-10 w-3 h-3 rounded-full bg-[#181A1F]/30 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isLegal && piece && (
+                        <span
+                          className="absolute inset-1 z-10 rounded-full ring-[3px] ring-inset ring-[#181A1F]/38 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      )}
+
+                      {pieceCode && !isBeingDragged && (
+                        <div
+                          className={`relative z-10 w-[84%] h-[84%] transition-transform duration-[140ms] ease-out ${canDrag ? 'cursor-grab active:cursor-grabbing hover:scale-[1.04]' : ''
+                            } ${isSel ? 'scale-105' : ''}`}
+                        >
+                          <ChessPieceSvg code={pieceCode} pieceSet={pieceSet} />
+                        </div>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Promotion Picker Overlay */}
+            {pendingPromo && (
+              <div
+                role="dialog"
+                aria-label="Choose promotion piece"
+                className="absolute inset-0 z-30 bg-black/60 backdrop-blur-[2px] flex items-center justify-center rounded-2xl"
               >
-                {piece ? `${piece.color === 'w' ? piece.type.toUpperCase() : piece.type}` : ''}
-              </button>
-            );
-          })
-        )}
+                <div className="bg-[#161B26] border border-[#F5B82E]/60 rounded-2xl p-3 flex items-center gap-2 shadow-2xl">
+                  {(['q', 'r', 'b', 'n'] as const).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => submitMove(pendingPromo.from, pendingPromo.to, p)}
+                      aria-label={`Promote to ${PIECE_NAMES[p]}`}
+                      className="w-12 h-12 rounded-xl bg-[#222938] hover:bg-[#F5B82E]/25 border border-white/15 p-1.5 transition"
+                    >
+                      <ChessPieceSvg code={`${myColor}${p}`} pieceSet={pieceSet} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Player HUD Bar */}
+        <div
+          className={`relative w-full rounded-xl bg-[#161B26]/90 border px-3.5 py-2.5 flex items-center justify-between gap-2 transition ${isMyTurn
+              ? 'border-[#F5B82E]/65 shadow-[0_0_20px_-5px_rgba(245,184,46,0.38)]'
+              : 'border-white/10'
+            }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-lg bg-[#222938] border border-[#F5B82E]/40 flex items-center justify-center text-sm font-black text-white shrink-0">
+              🧑
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-white">You</span>
+                {isMyTurn && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#282214] border border-[#F5B82E]/50 text-[10px] font-bold uppercase tracking-wider text-[#F5B82E]">
+                    Your Turn
+                  </span>
+                )}
+                {localReaction && (
+                  <span className="px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-400/40 text-sm motion-safe:animate-bounce">
+                    {localReaction}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-0.5 min-h-[16px]">
+                {myCaptured.map((c, idx) => (
+                  <span key={idx} className="w-3.5 h-3.5 inline-block">
+                    <ChessPieceSvg code={c} pieceSet={pieceSet} />
+                  </span>
+                ))}
+                {myAdv > 0 && (
+                  <span className="text-[11px] font-bold text-[#F5B82E] ml-1">+{myAdv}</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {incFlash === yourRole && incSec > 0 && (
+              <span className="text-[11px] font-mono font-bold text-emerald-400">+{incSec}s</span>
+            )}
+            <div
+              className={`px-3 py-1.5 rounded-lg font-mono font-black text-base tabular-nums border transition ${isMyTurn
+                  ? myLowTime
+                    ? 'bg-[#3B1618] border-[#EF4444] text-[#FCA5A5] motion-safe:animate-pulse'
+                    : 'bg-[#282214] border-[#F5B82E]/70 text-[#FDE68A] shadow-[0_0_14px_-4px_rgba(245,184,46,0.45)]'
+                  : 'bg-[#202634] border-white/10 text-[#9CA3AF]'
+                }`}
+            >
+              {formatClock(myClockMs)}
+            </div>
+          </div>
+        </div>
       </div>
+
+      {/* Right Column: Compact Match Sidebar */}
+      <aside className="w-full max-w-[492px] lg:w-[290px] rounded-2xl bg-[#161B26]/90 border border-white/10 p-4 flex flex-col gap-3.5 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.75)]">
+        {/* Top Row: Opening Name + Board Tools */}
+        <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+          <div className="min-w-0">
+            <h3 className="text-xs font-black uppercase tracking-wider text-white/85">
+              Move History
+            </h3>
+            {openingName && (
+              <p className="text-[11px] text-[#F5B82E] font-medium truncate">{openingName}</p>
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setFlipped((f) => !f)}
+              title="Flip board"
+              aria-label="Flip board"
+              className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] text-white/75 hover:text-white transition"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowEvalBar((v) => !v)}
+              title="Toggle eval bar"
+              aria-label="Toggle evaluation bar"
+              className={`p-1.5 rounded-lg transition ${showEvalBar
+                  ? 'bg-[#F5B82E]/20 text-[#F5B82E]'
+                  : 'bg-white/[0.04] text-white/60 hover:text-white'
+                }`}
+            >
+              <BarChart2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen((o) => !o)}
+              title="Board & game settings"
+              aria-label="Board and game settings"
+              className={`p-1.5 rounded-lg transition ${settingsOpen
+                  ? 'bg-[#F5B82E]/20 text-[#F5B82E]'
+                  : 'bg-white/[0.04] text-white/75 hover:text-white'
+                }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Settings Drawer (Themes, Piece Set, Auto-Queen, Bot Options) */}
+        {settingsOpen && (
+          <div className="rounded-xl bg-[#10141D] border border-white/10 p-3 space-y-3 text-xs">
+            <div className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                Board Theme
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(Object.keys(BOARD_THEMES) as BoardThemeId[]).map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setBoardTheme(id)}
+                    className={`py-1 rounded-lg border font-semibold transition ${boardTheme === id
+                        ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
+                        : 'bg-white/[0.03] border-white/10 text-white/70'
+                      }`}
+                  >
+                    {BOARD_THEMES[id].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                Piece Set
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['staunton', 'minimal'] as ChessPieceSet[]).map((ps) => (
+                  <button
+                    key={ps}
+                    type="button"
+                    onClick={() => setPieceSet(ps)}
+                    className={`py-1 rounded-lg border font-semibold capitalize transition ${pieceSet === ps
+                        ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
+                        : 'bg-white/[0.03] border-white/10 text-white/70'
+                      }`}
+                  >
+                    {ps}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="flex items-center justify-between cursor-pointer">
+              <span className="text-white/80 font-medium">Auto-Queen promotion</span>
+              <input
+                type="checkbox"
+                checked={autoQueen}
+                onChange={(e) => setAutoQueen(e.target.checked)}
+                className="accent-[#F5B82E]"
+              />
+            </label>
+
+            {isBotMatch && (
+              <div className="border-t border-white/10 pt-2.5 space-y-2.5">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                    Bot Difficulty (New Game)
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['easy', 'medium', 'hard'] as DifficultyId[]).map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => onMove({ action: 'restart', difficulty: d })}
+                        className={`py-1 rounded-lg border font-semibold capitalize transition ${(state.difficulty ?? 'medium') === d
+                            ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
+                            : 'bg-white/[0.03] border-white/10 text-white/70'
+                          }`}
+                      >
+                        {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                    Time Control
+                  </span>
+                  <div className="grid grid-cols-4 gap-1">
+                    {TIME_CONTROLS.map((tc) => (
+                      <button
+                        key={tc.label}
+                        type="button"
+                        onClick={() => onMove({ action: 'restart', timeControl: tc })}
+                        className={`py-1 rounded-lg border font-mono font-bold transition ${(state.timeControl?.label ?? '2+1') === tc.label
+                            ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
+                            : 'bg-white/[0.03] border-white/10 text-white/70'
+                          }`}
+                      >
+                        {tc.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-white/75 font-medium">Play as</span>
+                  <div className="flex gap-1.5">
+                    {(['w', 'b'] as const).map((col) => (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => onMove({ action: 'restart', playerColor: col })}
+                        className={`px-2.5 py-1 rounded-lg border font-semibold transition ${myColor === col
+                            ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
+                            : 'bg-white/[0.03] border-white/10 text-white/70'
+                          }`}
+                      >
+                        {col === 'w' ? 'White' : 'Black'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between cursor-pointer">
+                  <span className="text-white/80 font-medium">Ranked (no takeback/hint)</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(state.ranked)}
+                    onChange={(e) => onMove({ action: 'restart', ranked: e.target.checked })}
+                    className="accent-[#F5B82E]"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Click-to-review Move History */}
+        <div
+          ref={moveListRef}
+          className="h-40 lg:h-52 overflow-y-auto pr-1 space-y-1 text-xs font-mono"
+        >
+          {movePairs.length === 0 ? (
+            <p className="text-white/35 text-center py-10 font-sans text-xs">
+              Make a move to start the game.
+            </p>
+          ) : (
+            movePairs.map((pair) => (
+              <div
+                key={pair.num}
+                className="grid grid-cols-[26px_1fr_1fr] items-center gap-1 py-0.5"
+              >
+                <span className="text-white/35">{pair.num}.</span>
+                <button
+                  type="button"
+                  onClick={() => setReviewPly(pair.wPly === moves.length ? null : pair.wPly)}
+                  className={`text-left px-2 py-0.5 rounded transition ${activeReviewPly === pair.wPly
+                      ? 'bg-[#282214] text-[#F5B82E] font-bold'
+                      : 'text-white/85 hover:bg-white/[0.06]'
+                    }`}
+                >
+                  {pair.white ?? ''}
+                </button>
+                {pair.black ? (
+                  <button
+                    type="button"
+                    onClick={() => setReviewPly(pair.bPly === moves.length ? null : pair.bPly)}
+                    className={`text-left px-2 py-0.5 rounded transition ${activeReviewPly === pair.bPly
+                        ? 'bg-[#282214] text-[#F5B82E] font-bold'
+                        : 'text-white/85 hover:bg-white/[0.06]'
+                      }`}
+                  >
+                    {pair.black}
+                  </button>
+                ) : (
+                  <span />
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Review Stepper Controls */}
+        {moves.length > 0 && (
+          <div className="flex items-center justify-between gap-1.5">
+            <button
+              type="button"
+              disabled={activeReviewPly <= 0}
+              onClick={() => setReviewPly(Math.max(0, activeReviewPly - 1))}
+              aria-label="Previous move"
+              className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-30 text-white/80"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            {isReviewing ? (
+              <button
+                type="button"
+                onClick={() => setReviewPly(null)}
+                className="flex-1 py-1 rounded-lg bg-[#F5B82E]/20 border border-[#F5B82E]/50 text-[11px] font-bold text-[#F5B82E]"
+              >
+                Back to live
+              </button>
+            ) : (
+              <span className="text-[11px] text-white/40 font-mono">{moves.length} ply</span>
+            )}
+            <button
+              type="button"
+              disabled={!isReviewing}
+              onClick={() =>
+                setReviewPly(activeReviewPly + 1 >= moves.length ? null : activeReviewPly + 1)
+              }
+              aria-label="Next move"
+              className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-30 text-white/80"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Draw Offer Banner */}
+        {oppOfferedDraw && !state.winner && (
+          <div className="rounded-xl bg-[#282214] border border-[#F5B82E]/50 p-2.5 flex items-center justify-between gap-2 text-xs">
+            <span className="text-[#FDE68A] font-semibold">Draw offered</span>
+            <button
+              type="button"
+              onClick={() => onMove({ action: 'accept_draw' })}
+              className="px-2.5 py-1 rounded-lg bg-[#F5B82E] text-[#0B1020] font-black text-[11px] hover:bg-[#F7C54F] transition"
+            >
+              Accept
+            </button>
+          </div>
+        )}
+
+        {/* Optional Takeback & Hint (disabled in Ranked) */}
+        {isBotMatch && !state.ranked && !state.winner && (
+          <div className="grid grid-cols-2 gap-1.5 border-t border-white/10 pt-2.5">
+            <button
+              type="button"
+              disabled={moves.length === 0 || isReviewing}
+              onClick={() => onMove({ action: 'takeback' })}
+              className="py-1.5 px-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-35 border border-white/10 text-[11px] font-semibold text-white/80 flex items-center justify-center gap-1.5 transition"
+            >
+              <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Takeback
+            </button>
+            <button
+              type="button"
+              disabled={!isMyTurn || isReviewing}
+              onClick={handleHint}
+              className="py-1.5 px-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-35 border border-white/10 text-[11px] font-semibold text-emerald-300 flex items-center justify-center gap-1.5 transition"
+            >
+              <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+              Hint
+            </button>
+          </div>
+        )}
+
+        {/* Lightweight Emoji Reactions */}
+        <div className="flex items-center justify-between gap-1.5 border-t border-white/10 pt-2.5">
+          {REACTIONS.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              disabled={reactionCooldown}
+              onClick={() => handleReactionClick(r.id, r.emoji)}
+              title={r.label}
+              aria-label={`Send ${r.label} reaction`}
+              className="flex-1 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-45 text-sm flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] transition active:scale-95"
+            >
+              <span>{r.emoji}</span>
+              <span className="text-[10px] font-bold text-white/70">{r.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Single Sound Toggle, Draw, and Resign with Confirmations */}
+        <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+            title={muted ? 'Unmute' : 'Mute'}
+            className="p-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-white/75 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] transition"
+          >
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            disabled={Boolean(state.winner) || iOfferedDraw}
+            onClick={() => {
+              if (confirmAction === 'draw') {
+                setConfirmAction(null);
+                onMove({ action: 'offer_draw' });
+              } else {
+                setConfirmAction('draw');
+              }
+            }}
+            aria-label={confirmAction === 'draw' ? 'Confirm draw offer' : 'Offer draw'}
+            className={`flex-1 py-2 px-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] disabled:opacity-40 transition ${confirmAction === 'draw'
+                ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
+                : 'bg-white/[0.04] hover:bg-white/[0.1] border-white/10 text-white/80'
+              }`}
+          >
+            <Handshake className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{iOfferedDraw ? 'Offered' : confirmAction === 'draw' ? 'Sure?' : 'Draw'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={Boolean(state.winner)}
+            onClick={() => {
+              if (confirmAction === 'resign') {
+                setConfirmAction(null);
+                onMove({ action: 'resign' });
+              } else {
+                setConfirmAction('resign');
+              }
+            }}
+            aria-label={confirmAction === 'resign' ? 'Confirm resign' : 'Resign match'}
+            className={`flex-1 py-2 px-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral-400 disabled:opacity-40 transition ${confirmAction === 'resign'
+                ? 'bg-coral-500/25 border-coral-400 text-coral-200'
+                : 'bg-white/[0.04] hover:bg-coral-500/15 border-white/10 text-coral-300'
+              }`}
+          >
+            <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{confirmAction === 'resign' ? 'Sure?' : 'Resign'}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Floating Ghost Piece while Dragging */}
+      {dragState && (
+        <div
+          className="fixed pointer-events-none z-50 w-14 h-14 -translate-x-1/2 -translate-y-1/2"
+          style={{ left: dragState.x, top: dragState.y }}
+          aria-hidden="true"
+        >
+          <ChessPieceSvg code={dragState.code} pieceSet={pieceSet} />
+        </div>
+      )}
+
+      {/* End-of-Game Modal */}
+      {state.winner && !dismissedEndModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="chess-end-title"
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-5"
+        >
+          <div className="max-w-sm w-full rounded-2xl bg-[#161B26] border border-[#F5B82E]/50 p-6 text-center space-y-4 shadow-2xl">
+            <h3 id="chess-end-title" className="text-2xl font-black text-white">
+              {state.winner === yourRole
+                ? 'You Win!'
+                : state.winner === 'draw'
+                  ? 'Draw'
+                  : `${opponentName} Wins`}
+            </h3>
+            <p className="text-sm font-medium text-[#F5B82E]">
+              {state.endReason ? END_REASON_LABELS[state.endReason] ?? '' : 'Match Complete'}
+            </p>
+            <div className="flex gap-2.5 pt-2">
+              {isBotMatch && (
+                <button
+                  type="button"
+                  onClick={() => onMove({ action: 'restart' })}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-[#F5B82E] hover:bg-[#F7C54F] text-[#0B1020] font-black text-sm flex items-center justify-center gap-1.5 transition"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  Rematch
+                </button>
+              )}
+              {onLeave && (
+                <button
+                  type="button"
+                  onClick={onLeave}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white font-bold text-sm flex items-center justify-center gap-1.5 transition"
+                >
+                  <Swords className="w-4 h-4" />
+                  New Game
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDismissedEndModal(true)}
+                className="px-3 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white/70 text-xs font-semibold transition"
+              >
+                Board
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

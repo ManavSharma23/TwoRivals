@@ -42,6 +42,9 @@ export function GameArena({
   onLeave: () => void;
 }) {
   const [muted, setMuted] = useState(sound.muted);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [sentReaction, setSentReaction] = useState<string | null>(null);
+  const [reactionCooldown, setReactionCooldown] = useState(false);
   const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
 
   const toggleMute = () => {
@@ -50,43 +53,110 @@ export function GameArena({
   };
 
   const handleMove = (m: unknown) => {
-    sound.click();
+    if (gameId !== 'chess' && gameId !== 'matching_fruit' && gameId !== 'wordle_race') sound.click();
     onMove(m);
+  };
+
+  const handleLeaveClick = () => {
+    const inProgress = !publicState?.winner;
+    if ((gameId === 'matching_fruit' || gameId === 'wordle_race') && inProgress && !confirmLeave) {
+      setConfirmLeave(true);
+      setTimeout(() => setConfirmLeave(false), 3000);
+      return;
+    }
+    setConfirmLeave(false);
+    onLeave();
+  };
+
+  const handleReactionClick = (id: ReactionId, label: string) => {
+    if (reactionCooldown) return;
+    onReaction(id);
+    setSentReaction(label);
+    setReactionCooldown(true);
+    setTimeout(() => setSentReaction(null), 1800);
+    setTimeout(() => setReactionCooldown(false), 2000);
   };
 
   const isGreedDice = gameId === 'greed_dice';
   const isConnect4 = gameId === 'connect_4';
+  const isMatchingFruit = gameId === 'matching_fruit';
+  const isChess = gameId === 'chess';
+  const isWordle = gameId === 'wordle_race';
+  const isCleanHeader = isGreedDice || isConnect4 || isMatchingFruit || isChess;
   const round = typeof publicState?.round === 'number' ? publicState.round : 1;
+  const fruitScores = publicState?.scores;
 
   return (
     <div
       className={
         isGreedDice
           ? 'max-w-2xl w-full text-white'
-          : isConnect4
+          : isChess
+          ? 'max-w-4xl w-full text-white'
+          : isWordle
+          ? 'max-w-3xl w-full rounded-3xl bg-[#1A1C2E]/95 border border-white/10 shadow-[0_28px_70px_-15px_rgba(0,0,0,0.85)] overflow-hidden text-white'
+          : isConnect4 || isMatchingFruit
           ? 'max-w-3xl w-full text-white'
           : 'max-w-4xl w-full rounded-3xl bg-[#070E1D]/95 border border-white/[0.08] shadow-[0_28px_70px_-15px_rgba(0,0,0,0.85)] overflow-hidden'
       }
     >
       {/* Compact Header */}
       <header
-        className={`flex items-center justify-between ${
+        className={`flex items-center justify-between gap-3 ${
           isGreedDice
             ? 'pb-4'
-            : isConnect4
-            ? 'pb-4 mb-2 border-b border-white/[0.08]'
+            : isConnect4 || isMatchingFruit || isChess
+            ? 'pb-4 mb-3 border-b border-white/[0.08]'
             : 'px-5 sm:px-7 py-3.5 border-b border-white/[0.06]'
         }`}
       >
         <div className="flex items-center gap-3 flex-wrap">
-          <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
-            {GAME_METADATA[gameId].name}
-          </h2>
+          {isChess ? (
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#161B26] border border-white/15 text-xs font-bold tracking-wide text-white">
+              <span className="w-2 h-2 rounded-full bg-[#F5B82E]" aria-hidden="true" />
+              Chess · {publicState?.timeControl?.label ?? '2+1'} Blitz
+            </span>
+          ) : isWordle ? (
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#22253A] border border-white/10 text-xs font-semibold text-blue-200">
+                You {publicState?.scores?.[yourRole] ?? seriesScores[yourRole]}
+                <span className="text-white/30">–</span>
+                <span className="text-coral-200">
+                  {publicState?.scores?.[oppRole] ?? seriesScores[oppRole]} {opponentName}
+                </span>
+              </span>
+              {sentReaction && (
+                <span className="px-2 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/50 text-[11px] font-bold text-indigo-100 motion-safe:animate-bounce">
+                  {sentReaction}
+                </span>
+              )}
+              <div
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#22253A] border border-white/10"
+                title={`Failed rounds streak: ${publicState?.failedRounds ?? 0} of 3`}
+                aria-label={`Failed rounds: ${publicState?.failedRounds ?? 0} of 3`}
+              >
+                {[0, 1, 2].map((idx) => (
+                  <span
+                    key={idx}
+                    className={`w-2.5 h-2.5 rounded-full border ${
+                      idx < (publicState?.failedRounds ?? 0)
+                        ? 'bg-[#F5B82E] border-[#F5B82E]'
+                        : 'border-white/35 bg-transparent'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : (
+            <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
+              {GAME_METADATA[gameId].name}
+            </h2>
+          )}
           {isGreedDice ? (
             <p className="text-xs font-medium text-[#8AA39B]">
               Round {round} · Series {seriesScores[yourRole]}–{seriesScores[oppRole]}
             </p>
-          ) : isConnect4 ? (
+          ) : isChess ? null : isConnect4 ? (
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1B2B48]/80 border border-[#3B82F6]/40 text-xs font-semibold text-blue-100">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#3B82F6] shadow-[0_0_6px_rgba(59,130,246,0.8)]" />
@@ -96,6 +166,65 @@ export function GameArena({
                 <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444] shadow-[0_0_6px_rgba(239,68,68,0.8)]" />
                 {opponentName}: {seriesScores[oppRole]}
               </span>
+            </div>
+          ) : isMatchingFruit ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition ${
+                  publicState?.turn === yourRole && !publicState?.winner
+                    ? 'bg-[#15352E] border-[#34D399] text-emerald-100 shadow-[0_0_14px_-3px_rgba(52,211,153,0.6)]'
+                    : 'bg-[#15352E]/60 border-[#34D399]/25 text-emerald-100/80'
+                }`}
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-[#34D399] shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+                You: {fruitScores?.[yourRole] ?? seriesScores[yourRole]}
+              </span>
+              {sentReaction && (
+                <span className="px-2 py-0.5 rounded-full bg-[#34D399]/20 border border-[#34D399]/50 text-[11px] font-bold text-emerald-200 motion-safe:animate-bounce">
+                  {sentReaction}
+                </span>
+              )}
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition ${
+                  publicState?.turn === oppRole && !publicState?.winner
+                    ? 'bg-[#3B1E21] border-[#F87171] text-red-100 shadow-[0_0_14px_-3px_rgba(248,113,113,0.6)]'
+                    : 'bg-[#2D1F21]/70 border-[#F87171]/25 text-red-100/80'
+                }`}
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-[#F87171]" />
+                {opponentName}: {fruitScores?.[oppRole] ?? seriesScores[oppRole]}
+              </span>
+            </div>
+          ) : isWordle ? (
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#22253A] border border-white/10 text-xs font-semibold text-blue-200">
+                You {publicState?.scores?.[yourRole] ?? seriesScores[yourRole]}
+                <span className="text-white/30">–</span>
+                <span className="text-coral-200">
+                  {publicState?.scores?.[oppRole] ?? seriesScores[oppRole]} {opponentName}
+                </span>
+              </span>
+              {sentReaction && (
+                <span className="px-2 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/50 text-[11px] font-bold text-indigo-100 motion-safe:animate-bounce">
+                  {sentReaction}
+                </span>
+              )}
+              <div
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#22253A] border border-white/10"
+                title={`Failed rounds streak: ${publicState?.failedRounds ?? 0} of 3`}
+                aria-label={`Failed rounds: ${publicState?.failedRounds ?? 0} of 3`}
+              >
+                {[0, 1, 2].map((idx) => (
+                  <span
+                    key={idx}
+                    className={`w-2.5 h-2.5 rounded-full border ${
+                      idx < (publicState?.failedRounds ?? 0)
+                        ? 'bg-[#F5B82E] border-[#F5B82E]'
+                        : 'border-white/35 bg-transparent'
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
           ) : (
             <p className="text-xs text-navy-300 flex items-center gap-1.5">
@@ -108,8 +237,19 @@ export function GameArena({
             </p>
           )}
         </div>
+        {isChess && (
+          <div className="hidden sm:flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#161B26] border border-white/10 text-xs font-semibold">
+            <span className="w-2 h-2 rounded-full bg-[#3B82F6]" aria-hidden="true" />
+            <span className="text-blue-200">You {seriesScores[yourRole]}</span>
+            <span className="text-white/30">—</span>
+            <span className="text-red-200">
+              {seriesScores[oppRole]} {opponentName}
+            </span>
+            <span className="w-2 h-2 rounded-full bg-[#EF4444]" aria-hidden="true" />
+          </div>
+        )}
         <div className="flex items-center gap-2">
-          {lastReaction && !isGreedDice && (
+          {lastReaction && !isGreedDice && !isChess && (
             <span
               role="status"
               aria-live="polite"
@@ -118,40 +258,44 @@ export function GameArena({
               {opponentName}: {lastReaction.toUpperCase()}
             </span>
           )}
+          {!isChess && (
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+              className={
+                isGreedDice
+                  ? 'w-9 h-9 rounded-lg border border-white/15 bg-white/[0.03] hover:bg-white/[0.08] text-[#B8CCC5] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] transition'
+                  : isCleanHeader
+                  ? 'w-9 h-9 rounded-lg text-[#B5CCC4] hover:text-white hover:bg-white/[0.06] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition'
+                  : 'p-2 rounded-lg text-navy-200 hover:text-white hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition'
+              }
+              title={muted ? 'Unmute' : 'Mute'}
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+          )}
           <button
             type="button"
-            onClick={toggleMute}
-            aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+            onClick={handleLeaveClick}
+            aria-label={confirmLeave ? 'Confirm leave match' : 'Leave match'}
             className={
               isGreedDice
                 ? 'w-9 h-9 rounded-lg border border-white/15 bg-white/[0.03] hover:bg-white/[0.08] text-[#B8CCC5] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] transition'
-                : isConnect4
-                ? 'w-9 h-9 rounded-lg text-[#B5AAA0] hover:text-white hover:bg-white/[0.06] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition'
-                : 'p-2 rounded-lg text-navy-200 hover:text-white hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition'
-            }
-            title={muted ? 'Unmute' : 'Mute'}
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={onLeave}
-            aria-label="Leave match"
-            className={
-              isGreedDice
-                ? 'w-9 h-9 rounded-lg border border-white/15 bg-white/[0.03] hover:bg-white/[0.08] text-[#B8CCC5] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] transition'
-                : isConnect4
-                ? 'w-9 h-9 rounded-lg text-[#E07A5F] hover:text-coral-200 hover:bg-white/[0.06] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral-400 transition'
+                : isCleanHeader
+                ? confirmLeave
+                  ? 'px-2.5 h-9 rounded-lg bg-coral-500/20 border border-coral-400 text-coral-200 text-xs font-bold flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral-400 transition'
+                  : 'w-9 h-9 rounded-lg text-[#E07A5F] hover:text-coral-200 hover:bg-white/[0.06] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral-400 transition'
                 : 'p-2 rounded-lg text-coral-300 hover:text-coral-200 hover:bg-coral-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral-400 transition'
             }
-            title="Leave match"
+            title={confirmLeave ? 'Click again to leave' : 'Leave match'}
           >
-            <LogOut className="w-4 h-4" />
+            {confirmLeave ? <span>Leave?</span> : <LogOut className="w-4 h-4" />}
           </button>
         </div>
       </header>
 
-      <div className={isGreedDice || isConnect4 ? 'pt-2' : 'px-5 sm:px-8 py-6'}>
+      <div className={isCleanHeader ? 'pt-2' : 'px-5 sm:px-8 py-6'}>
         {gameId === 'gods_trump_clash' && <GodsTrumpClashBoard state={publicState} yourRole={yourRole} onMove={handleMove} />}
         {gameId === 'tic_tac_toe' && <TicTacToeBoard state={publicState} yourRole={yourRole} onMove={handleMove} />}
         {gameId === 'connect_4' && (
@@ -171,24 +315,53 @@ export function GameArena({
             onMove={handleMove}
           />
         )}
-        {gameId === 'matching_fruit' && <MatchingFruitBoard state={publicState} yourRole={yourRole} onMove={handleMove} />}
-        {gameId === 'chess' && <ChessBoard state={publicState} yourRole={yourRole} onMove={handleMove} />}
+        {gameId === 'matching_fruit' && (
+          <MatchingFruitBoard
+            state={publicState}
+            yourRole={yourRole}
+            opponentName={opponentName}
+            onLeave={onLeave}
+            onMove={handleMove}
+          />
+        )}
+        {gameId === 'chess' && (
+          <ChessBoard
+            state={publicState}
+            yourRole={yourRole}
+            opponentName={opponentName}
+            lastReaction={lastReaction}
+            muted={muted}
+            onToggleMute={toggleMute}
+            onReaction={onReaction}
+            onLeave={onLeave}
+            onMove={handleMove}
+          />
+        )}
         {gameId === 'dots_and_boxes' && <DotsAndBoxesBoard state={publicState} yourRole={yourRole} onMove={handleMove} />}
         {gameId === 'mini_battleship' && <MiniBattleshipBoard state={publicState} yourRole={yourRole} onMove={handleMove} />}
-        {gameId === 'wordle_race' && <WordleRaceBoard state={publicState} onMove={handleMove} />}
+        {gameId === 'wordle_race' && (
+          <WordleRaceBoard
+            state={publicState}
+            yourRole={yourRole}
+            opponentName={opponentName}
+            onLeave={onLeave}
+            onMove={handleMove}
+          />
+        )}
       </div>
 
-      {!isGreedDice && (
+      {!isGreedDice && !isChess && !(isWordle && (publicState?.winner || publicState?.pendingNextRound)) && (
         <div
           aria-label="Quick chat reactions"
-          className="flex flex-wrap items-center justify-center gap-2 px-5 pb-5 pt-1"
+          className="flex flex-wrap items-center justify-center gap-2 px-5 pb-4 pt-3"
         >
           {REACTIONS.map((r) => (
             <button
               key={r.id}
               type="button"
-              onClick={() => onReaction(r.id)}
-              className="px-3 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.09] text-[11px] font-semibold text-navy-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition active:scale-95"
+              disabled={reactionCooldown}
+              onClick={() => handleReactionClick(r.id, r.label)}
+              className="px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] disabled:opacity-45 border border-white/15 text-xs font-bold text-white/90 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399] transition active:scale-95"
             >
               {r.label}
             </button>

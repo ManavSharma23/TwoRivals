@@ -64,9 +64,98 @@
   animation: rule-bar-shrink 6.5s linear forwards;
 }
 
+.perspective-800 {
+  perspective: 800px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+@keyframes card-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px) rotate(-2deg); }
+  40% { transform: translateX(5px) rotate(2deg); }
+  60% { transform: translateX(-4px) rotate(-1deg); }
+  80% { transform: translateX(4px) rotate(1deg); }
+}
+
+@keyframes card-match-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translateY(-10px) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(140px) rotate(320deg);
+  }
+}
+
+.animate-card-shake {
+  animation: card-shake 0.36s ease-in-out;
+}
+
+.animate-card-match-pop {
+  animation: card-match-pop 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-confetti-fall {
+  animation: confetti-fall 1.4s ease-out forwards;
+}
+
+@keyframes tile-pop {
+  0% { transform: scale(0.9); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes tile-flip-in {
+  0% { transform: rotateX(90deg); opacity: 0.7; }
+  100% { transform: rotateX(0deg); opacity: 1; }
+}
+
+@keyframes row-bounce {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-6px); }
+  70% { transform: translateY(2px); }
+}
+
+.animate-tile-pop {
+  animation: tile-pop 0.14s ease-out;
+}
+
+.animate-tile-flip {
+  animation: tile-flip-in 0.35s ease-out both;
+}
+
+.animate-row-bounce {
+  animation: row-bounce 0.45s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-dice-tumble,
-  .animate-rule-pop-in {
+  .animate-rule-pop-in,
+  .animate-card-shake,
+  .animate-card-match-pop,
+  .animate-confetti-fall,
+  .animate-tile-pop,
+  .animate-tile-flip,
+  .animate-row-bounce {
     animation: none;
   }
 }

@@ -108,6 +108,22 @@ export const greedDiceEngine: GameEngine<
         };
       }
       const turnPoints = state.turnPoints + roll;
+      if (state.scores[player] + turnPoints >= 50) {
+        const scores = { ...state.scores, [player]: state.scores[player] + turnPoints };
+        return {
+          state: {
+            ...state,
+            scores,
+            turnPoints: 0,
+            lastRoll: roll,
+            busted: false,
+            winner: player,
+          },
+          valid: true,
+          winner: player,
+          nextTurn: null,
+        };
+      }
       return {
         state: { ...state, turnPoints, lastRoll: roll, busted: false },
         valid: true,

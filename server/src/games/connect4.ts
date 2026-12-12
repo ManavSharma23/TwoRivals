@@ -1,75 +1,170 @@
 import { z } from 'zod';
 import { GameEngine, MoveResult, PlayerRole } from '@tworivals/shared';
 
+export type Connect4Difficulty = 'easy' | 'medium' | 'hard';
+
 export interface Connect4State {
-  grid: (PlayerRole | null)[][]; // 6 rows x 7 cols
+  grid: (PlayerRole | null)[][]; // 6 rows x 7 cols, row 0 = top
   turn: PlayerRole;
   winner: PlayerRole | 'draw' | null;
+  lastMove: { row: number; col: number } | null;
+  winLine: [number, number][] | null;
+  history: { row: number; col: number; player: PlayerRole }[];
+  startingPlayer: PlayerRole;
+  difficulty: Connect4Difficulty;
+  draws: number;
 }
 
-const MoveSchema = z.object({ col: z.number().int().min(0).max(6) });
+export const C4_ROWS = 6;
+export const C4_COLS = 7;
 
-function checkConnect4Winner(grid: (PlayerRole | null)[][]): PlayerRole | null {
-  const rows = 6;
-  const cols = 7;
-  const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
+const DropSchema = z.object({ col: z.number().int().min(0).max(6) });
+const ActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('undo') }),
+  z.object({ action: z.literal('restart'), firstPlayer: z.enum(['A', 'B']).optional() }),
+  z.object({ action: z.literal('set_difficulty'), difficulty: z.enum(['easy', 'medium', 'hard']) }),
+]);
+
+function emptyGrid(): (PlayerRole | null)[][] {
+  return Array.from({ length: C4_ROWS }, () => Array(C4_COLS).fill(null));
+}
+
+export function findWinLine(
+  grid: (PlayerRole | null)[][]
+): { player: PlayerRole; line: [number, number][] } | null {
+  const dirs = [
+    [0, 1],
+    [1, 0],
+    [1, 1],
+    [1, -1],
+  ];
+  for (let r = 0; r < C4_ROWS; r++) {
+    for (let c = 0; c < C4_COLS; c++) {
       const p = grid[r][c];
       if (!p) continue;
       for (const [dr, dc] of dirs) {
-        let count = 1;
+        const line: [number, number][] = [[r, c]];
         for (let k = 1; k < 4; k++) {
           const nr = r + dr * k;
           const nc = c + dc * k;
-          if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr][nc] !== p) break;
-          count++;
+          if (nr < 0 || nr >= C4_ROWS || nc < 0 || nc >= C4_COLS || grid[nr][nc] !== p) break;
+          line.push([nr, nc]);
         }
-        if (count === 4) return p;
+        if (line.length === 4) return { player: p, line };
       }
     }
   }
   return null;
 }
 
-export const connect4Engine: GameEngine<Connect4State, { col: number }, Connect4State> = {
+export function dropRow(grid: (PlayerRole | null)[][], col: number): number {
+  for (let r = C4_ROWS - 1; r >= 0; r--) {
+    if (grid[r][col] === null) return r;
+  }
+  return -1;
+}
+
+export const connect4Engine: GameEngine<Connect4State, unknown, Connect4State> = {
   id: 'connect_4',
   init(): Connect4State {
     return {
-      grid: Array.from({ length: 6 }, () => Array(7).fill(null)),
+      grid: emptyGrid(),
       turn: 'A',
       winner: null,
+      lastMove: null,
+      winLine: null,
+      history: [],
+      startingPlayer: 'A',
+      difficulty: 'medium',
+      draws: 0,
     };
   },
   validateAndApplyMove(state, player, rawMove): MoveResult<Connect4State> {
+    const action = ActionSchema.safeParse(rawMove);
+    if (action.success) {
+      const a = action.data;
+      if (a.action === 'set_difficulty') {
+        return {
+          state: { ...state, difficulty: a.difficulty },
+          valid: true,
+          nextTurn: state.winner ? null : state.turn,
+        };
+      }
+      if (a.action === 'restart') {
+        const first: PlayerRole =
+          a.firstPlayer ?? (state.startingPlayer === 'A' ? 'B' : 'A');
+        return {
+          state: {
+            ...state,
+            grid: emptyGrid(),
+            turn: first,
+            winner: null,
+            lastMove: null,
+            winLine: null,
+            history: [],
+            startingPlayer: first,
+          },
+          valid: true,
+          nextTurn: first,
+        };
+      }
+      // undo: roll back to before the requesting player's most recent disc
+      if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
+      if (state.turn !== player) return { state, valid: false, error: 'NOT_YOUR_TURN' };
+      const idx = state.history.map((h) => h.player).lastIndexOf(player);
+      if (idx === -1) return { state, valid: false, error: 'NOTHING_TO_UNDO' };
+      const history = state.history.slice(0, idx);
+      const grid = emptyGrid();
+      for (const h of history) grid[h.row][h.col] = h.player;
+      const last = history[history.length - 1];
+      return {
+        state: {
+          ...state,
+          grid,
+          history,
+          turn: player,
+          lastMove: last ? { row: last.row, col: last.col } : null,
+          winLine: null,
+        },
+        valid: true,
+        nextTurn: player,
+      };
+    }
+
     if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
     if (state.turn !== player) return { state, valid: false, error: 'NOT_YOUR_TURN' };
-    const parsed = MoveSchema.safeParse(rawMove);
+    const parsed = DropSchema.safeParse(rawMove);
     if (!parsed.success) return { state, valid: false, error: 'INVALID_MOVE' };
     const { col } = parsed.data;
 
-    let targetRow = -1;
-    for (let r = 5; r >= 0; r--) {
-      if (state.grid[r][col] === null) {
-        targetRow = r;
-        break;
-      }
-    }
-    if (targetRow === -1) return { state, valid: false, error: 'COLUMN_FULL' };
+    const row = dropRow(state.grid, col);
+    if (row === -1) return { state, valid: false, error: 'COLUMN_FULL' };
 
-    const grid = state.grid.map((row) => [...row]);
-    grid[targetRow][col] = player;
+    const grid = state.grid.map((r) => [...r]);
+    grid[row][col] = player;
+    const history = [...state.history, { row, col, player }];
+    const base = { ...state, grid, history, lastMove: { row, col } };
 
-    const win = checkConnect4Winner(grid);
+    const win = findWinLine(grid);
     if (win) {
-      return { state: { ...state, grid, winner: win }, valid: true, winner: win, nextTurn: null };
+      return {
+        state: { ...base, winner: win.player, winLine: win.line },
+        valid: true,
+        winner: win.player,
+        nextTurn: null,
+      };
     }
     if (grid[0].every((c) => c !== null)) {
-      return { state: { ...state, grid, winner: 'draw' }, valid: true, winner: 'draw', nextTurn: null };
+      return {
+        state: { ...base, winner: 'draw', draws: state.draws + 1 },
+        valid: true,
+        winner: 'draw',
+        nextTurn: null,
+      };
     }
 
     const nextTurn: PlayerRole = player === 'A' ? 'B' : 'A';
-    return { state: { ...state, grid, turn: nextTurn }, valid: true, nextTurn };
+    return { state: { ...base, turn: nextTurn }, valid: true, nextTurn };
   },
   maskStateForPlayer(state) {
     return state;

@@ -36,13 +36,11 @@ function DiceFace({
 
   return (
     <div
-      className={`relative w-36 h-36 sm:w-40 sm:h-40 rounded-3xl p-5 flex items-center justify-center transition-all duration-200 select-none ${
-        rolling ? 'animate-dice-tumble' : ''
-      } ${
-        isBust
+      className={`relative w-36 h-36 sm:w-40 sm:h-40 rounded-3xl p-5 flex items-center justify-center transition-all duration-200 select-none ${rolling ? 'animate-dice-tumble' : ''
+        } ${isBust
           ? 'bg-[#2C1817] border-2 border-[#F4846B] shadow-[0_8px_0_#7F2E24]'
           : 'bg-[#F4F0E6] shadow-[0_8px_0_#C8C2B4]'
-      }`}
+        }`}
       aria-label={value ? `Rolled ${value}` : 'Dice ready to roll'}
     >
       {value ? (
@@ -52,9 +50,8 @@ function DiceFace({
             return (
               <span
                 key={idx}
-                className={`w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-full ${
-                  active ? (isBust ? 'bg-[#F4846B]' : 'bg-[#132621]') : 'opacity-0'
-                }`}
+                className={`w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-full ${active ? (isBust ? 'bg-[#F4846B]' : 'bg-[#132621]') : 'opacity-0'
+                  }`}
               />
             );
           })}
@@ -268,17 +265,15 @@ export function GreedDiceBoard({
             return (
               <div
                 key={n}
-                className={`w-8 h-9 rounded-lg flex flex-col items-center justify-center leading-none gap-0.5 ${
-                  isDanger
+                className={`w-8 h-9 rounded-lg flex flex-col items-center justify-center leading-none gap-0.5 ${isDanger
                     ? 'bg-[#F4846B] text-[#0D1916]'
                     : 'bg-[#172B25] border border-white/10 text-white'
-                }`}
+                  }`}
               >
                 <span className="text-xs font-black">{n}</span>
                 <span
-                  className={`text-[9px] font-bold uppercase ${
-                    isDanger ? 'text-[#0D1916]/85' : 'text-[#8AA39B]'
-                  }`}
+                  className={`text-[9px] font-bold uppercase ${isDanger ? 'text-[#0D1916]/85' : 'text-[#8AA39B]'
+                    }`}
                 >
                   {isDanger ? 'BUST' : `+${n}`}
                 </span>
@@ -374,17 +369,15 @@ export function GreedDiceBoard({
                 return (
                   <div
                     key={n}
-                    className={`w-9 h-10 rounded-lg flex flex-col items-center justify-center leading-none gap-0.5 ${
-                      isDanger
+                    className={`w-9 h-10 rounded-lg flex flex-col items-center justify-center leading-none gap-0.5 ${isDanger
                         ? 'bg-[#F4846B] text-[#0D1916]'
                         : 'bg-[#172B25] border border-white/10 text-white'
-                    }`}
+                      }`}
                   >
                     <span className="text-xs font-black">{n}</span>
                     <span
-                      className={`text-[9px] font-bold uppercase ${
-                        isDanger ? 'text-[#0D1916]/85' : 'text-[#8AA39B]'
-                      }`}
+                      className={`text-[9px] font-bold uppercase ${isDanger ? 'text-[#0D1916]/85' : 'text-[#8AA39B]'
+                        }`}
                     >
                       {isDanger ? 'BUST' : `+${n}`}
                     </span>

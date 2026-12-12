@@ -22,6 +22,8 @@ export interface ActiveMatchRuntime {
   gameState?: any;
   gameTimer?: ReturnType<typeof setTimeout>;
   scheduledTimer?: ReturnType<typeof setTimeout>;
+  nextGameTimer?: ReturnType<typeof setTimeout>;
+  botTimer?: ReturnType<typeof setTimeout>;
   turnDeadlineMs: number;
 }
 
@@ -178,6 +180,33 @@ export class MatchOrchestrator {
     if (!rt || !rt.activeGameId) return 'NO_ACTIVE_GAME';
 
     const engine = GAME_REGISTRY[rt.activeGameId];
+
+    // Connect 4, Chess, Matching Fruit, & Wordle Race table controls
+    if (
+      (rt.activeGameId === 'connect_4' ||
+        rt.activeGameId === 'chess' ||
+        rt.activeGameId === 'matching_fruit' ||
+        rt.activeGameId === 'wordle_race') &&
+      move !== null &&
+      typeof move === 'object' &&
+      'action' in (move as Record<string, unknown>)
+    ) {
+      if (rt.nextGameTimer) return 'NEXT_GAME_PENDING';
+      const action = (move as { action: unknown }).action;
+      if (!room.state.isBot) {
+        const allowedVsHuman =
+          (rt.activeGameId === 'connect_4' &&
+            action === 'restart' &&
+            rt.gameState?.winner === 'draw') ||
+          (rt.activeGameId === 'chess' &&
+            (action === 'resign' || action === 'offer_draw' || action === 'accept_draw')) ||
+          (rt.activeGameId === 'wordle_race' && action === 'round_timeout');
+        if (!allowedVsHuman) {
+          return 'BOT_MATCH_ONLY';
+        }
+      }
+    }
+
     const res = engine.validateAndApplyMove(rt.gameState, role, move, Date.now());
     if (!res.valid) return res.error ?? 'INVALID_MOVE';
 
@@ -186,6 +215,10 @@ export class MatchOrchestrator {
     this.broadcastState(room, rt);
 
     if (res.scheduleMs && engine.onScheduledTick) {
+      if (rt.botTimer) {
+        clearTimeout(rt.botTimer);
+        rt.botTimer = undefined;
+      }
       if (rt.scheduledTimer) clearTimeout(rt.scheduledTimer);
       rt.scheduledTimer = setTimeout(() => {
         const tickRes = engine.onScheduledTick!(rt.gameState, Date.now());
@@ -197,6 +230,10 @@ export class MatchOrchestrator {
     }
 
     if (res.winner) {
+      if (rt.botTimer) {
+        clearTimeout(rt.botTimer);
+        rt.botTimer = undefined;
+      }
       this.handleGameOver(room, rt, res.winner, res.summary);
       return null;
     }
@@ -232,14 +269,30 @@ export class MatchOrchestrator {
     const engine = GAME_REGISTRY[rt.activeGameId];
     const turn = engine.getCurrentTurn(rt.gameState);
     if (turn === 'B' || turn === 'both') {
-      setTimeout(() => {
+      // In simultaneous-turn games (e.g. Wordle Race), don't re-schedule if bot timer is already ticking
+      if (turn === 'both' && rt.botTimer) return;
+      if (rt.botTimer) clearTimeout(rt.botTimer);
+
+      let delayMs = 450;
+      if (rt.activeGameId === 'wordle_race') {
+        const diff = rt.gameState?.difficulty ?? 'medium';
+        delayMs =
+          diff === 'hard'
+            ? 8_500 + Math.floor(Math.random() * 2500)
+            : diff === 'easy'
+            ? 15_500 + Math.floor(Math.random() * 4500)
+            : 11_000 + Math.floor(Math.random() * 3000);
+      }
+
+      rt.botTimer = setTimeout(() => {
         const currentRt = this.runtimes.get(room.state.roomId);
         if (!currentRt || !currentRt.activeGameId) return;
+        currentRt.botTimer = undefined;
         const botMove = pickBotMove(currentRt.activeGameId, currentRt.gameState);
         if (botMove) {
           this.handleMove(room, 'B', botMove);
         }
-      }, 450);
+      }, delayMs);
     }
   }
 
@@ -273,7 +326,8 @@ export class MatchOrchestrator {
 
     if (!seriesWinner && room.state.currentGameIndex + 1 < totalGames) {
       room.state.currentGameIndex += 1;
-      setTimeout(() => {
+      rt.nextGameTimer = setTimeout(() => {
+        rt.nextGameTimer = undefined;
         this.startNextGame(room, rt);
       }, 2000);
     }
@@ -285,6 +339,8 @@ export class MatchOrchestrator {
     if (rt.draftTimer) clearTimeout(rt.draftTimer);
     if (rt.gameTimer) clearTimeout(rt.gameTimer);
     if (rt.scheduledTimer) clearTimeout(rt.scheduledTimer);
+    if (rt.nextGameTimer) clearTimeout(rt.nextGameTimer);
+    if (rt.botTimer) clearTimeout(rt.botTimer);
     this.runtimes.delete(roomId);
   }
 }

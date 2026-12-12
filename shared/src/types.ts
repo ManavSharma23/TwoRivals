@@ -15,7 +15,7 @@ export type GameId = (typeof ALL_GAME_IDS)[number];
 
 export const GAME_METADATA: Record<GameId, { name: string; shortDesc: string }> = {
   gods_trump_clash: { name: 'Gods Trump Clash', shortDesc: '52 Deities, 14 Relics & Class Wheel' },
-  chess: { name: 'Chess (3+0 Blitz)', shortDesc: '3-minute blitz chess' },
+  chess: { name: 'Chess (2+1)', shortDesc: '2-minute blitz with 1s increment' },
   tic_tac_toe: { name: 'Tic-Tac-Toe', shortDesc: '3x3 with instant draw replay' },
   connect_4: { name: 'Connect 4', shortDesc: '7x6 gravity disc drop' },
   matching_fruit: { name: 'Matching Fruit', shortDesc: '4x4 memory grid' },

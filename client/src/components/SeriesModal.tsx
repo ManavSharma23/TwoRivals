@@ -6,6 +6,7 @@ export function SeriesModal({
   yourRole,
   opponentName,
   seriesScores,
+  revealedWord,
   onRematch,
   onNextStranger,
 }: {
@@ -13,6 +14,7 @@ export function SeriesModal({
   yourRole: PlayerRole;
   opponentName: string;
   seriesScores: SeriesScores;
+  revealedWord?: string;
   onRematch: () => void;
   onNextStranger: () => void;
 }) {
@@ -38,6 +40,14 @@ export function SeriesModal({
               {seriesScores[opp]} {opponentName}
             </span>
           </p>
+          {revealedWord && (
+            <p className="text-xs text-amber-300 mt-2">
+              Word was{' '}
+              <span className="font-mono font-black tracking-widest text-white">
+                {revealedWord}
+              </span>
+            </p>
+          )}
         </div>
         <div className="flex gap-2.5">
           <button

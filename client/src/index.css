@@ -2,6 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg: #0e1311;
+  --surface: #151c19;
+  --board: #18221e;
+  --border: #2a3a34;
+  --line-open: #6b7c75;
+  --dot: #e6f0ea;
+  --text: #eaf3ee;
+  --text-muted: #a8bdb4;
+  --you: #2dd4bf;
+  --you-soft: #5eead4;
+  --you-tint: #10302b;
+  --bot: #ffb547;
+  --bot-soft: #ffc766;
+  --bot-stripe: #ffe0a3;
+}
+
+.font-grotesk {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+}
+
+.font-inter {
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
 @layer base {
   body {
     background-color: #060d1c;

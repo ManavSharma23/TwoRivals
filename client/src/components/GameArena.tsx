@@ -29,6 +29,7 @@ export function GameArena({
   lastReaction,
   onMove,
   onReaction,
+  onRevealComplete,
   onLeave,
 }: {
   gameId: GameId;
@@ -39,6 +40,7 @@ export function GameArena({
   lastReaction: string | null;
   onMove: (move: unknown) => void;
   onReaction: (r: ReactionId) => void;
+  onRevealComplete?: () => void;
   onLeave: () => void;
 }) {
   const [muted, setMuted] = useState(sound.muted);
@@ -53,13 +55,27 @@ export function GameArena({
   };
 
   const handleMove = (m: unknown) => {
-    if (gameId !== 'chess' && gameId !== 'matching_fruit' && gameId !== 'wordle_race') sound.click();
+    if (
+      gameId !== 'chess' &&
+      gameId !== 'matching_fruit' &&
+      gameId !== 'wordle_race' &&
+      gameId !== 'dots_and_boxes'
+    ) {
+      sound.click();
+    }
     onMove(m);
   };
 
   const handleLeaveClick = () => {
     const inProgress = !publicState?.winner;
-    if ((gameId === 'matching_fruit' || gameId === 'wordle_race') && inProgress && !confirmLeave) {
+    if (
+      (gameId === 'matching_fruit' ||
+        gameId === 'wordle_race' ||
+        gameId === 'dots_and_boxes' ||
+        gameId === 'rps') &&
+      inProgress &&
+      !confirmLeave
+    ) {
       setConfirmLeave(true);
       setTimeout(() => setConfirmLeave(false), 3000);
       return;
@@ -82,7 +98,10 @@ export function GameArena({
   const isMatchingFruit = gameId === 'matching_fruit';
   const isChess = gameId === 'chess';
   const isWordle = gameId === 'wordle_race';
-  const isCleanHeader = isGreedDice || isConnect4 || isMatchingFruit || isChess;
+  const isDots = gameId === 'dots_and_boxes';
+  const isRps = gameId === 'rps';
+  const isTealTheme = isDots || isRps;
+  const isCleanHeader = isGreedDice || isConnect4 || isMatchingFruit || isChess || isTealTheme;
   const round = typeof publicState?.round === 'number' ? publicState.round : 1;
   const fruitScores = publicState?.scores;
 
@@ -91,6 +110,8 @@ export function GameArena({
       className={
         isGreedDice
           ? 'max-w-2xl w-full text-white'
+          : isTealTheme
+          ? 'max-w-5xl w-full text-[#eaf3ee] font-inter'
           : isChess
           ? 'max-w-4xl w-full text-white'
           : isWordle
@@ -105,6 +126,8 @@ export function GameArena({
         className={`flex items-center justify-between gap-3 ${
           isGreedDice
             ? 'pb-4'
+            : isTealTheme
+            ? 'pb-4 mb-2'
             : isConnect4 || isMatchingFruit || isChess
             ? 'pb-4 mb-3 border-b border-white/[0.08]'
             : 'px-5 sm:px-7 py-3.5 border-b border-white/[0.06]'
@@ -119,10 +142,10 @@ export function GameArena({
           ) : isWordle ? (
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#22253A] border border-white/10 text-xs font-semibold text-blue-200">
-                You {publicState?.scores?.[yourRole] ?? seriesScores[yourRole]}
+                You {seriesScores[yourRole]}
                 <span className="text-white/30">–</span>
                 <span className="text-coral-200">
-                  {publicState?.scores?.[oppRole] ?? seriesScores[oppRole]} {opponentName}
+                  {seriesScores[oppRole]} {opponentName}
                 </span>
               </span>
               {sentReaction && (
@@ -130,21 +153,19 @@ export function GameArena({
                   {sentReaction}
                 </span>
               )}
-              <div
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#22253A] border border-white/10"
-                title={`Failed rounds streak: ${publicState?.failedRounds ?? 0} of 3`}
-                aria-label={`Failed rounds: ${publicState?.failedRounds ?? 0} of 3`}
-              >
-                {[0, 1, 2].map((idx) => (
-                  <span
-                    key={idx}
-                    className={`w-2.5 h-2.5 rounded-full border ${
-                      idx < (publicState?.failedRounds ?? 0)
-                        ? 'bg-[#F5B82E] border-[#F5B82E]'
-                        : 'border-white/35 bg-transparent'
-                    }`}
-                  />
-                ))}
+            </div>
+          ) : isTealTheme ? (
+            <div className="flex items-center gap-3 flex-wrap">
+              <h2 className="font-grotesk text-lg sm:text-xl font-bold text-[#eaf3ee] tracking-tight">
+                {GAME_METADATA[gameId].name}
+              </h2>
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#151c19] border border-[#2a3a34] text-xs font-medium">
+                <span className="text-[#a8bdb4]">Series</span>
+                <span className="font-bold text-[#5eead4]">You {seriesScores[yourRole]}</span>
+                <span className="text-[#a8bdb4]">–</span>
+                <span className="font-bold text-[#ffc766]">
+                  {seriesScores[oppRole]} {opponentName}
+                </span>
               </div>
             </div>
           ) : (
@@ -198,10 +219,10 @@ export function GameArena({
           ) : isWordle ? (
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#22253A] border border-white/10 text-xs font-semibold text-blue-200">
-                You {publicState?.scores?.[yourRole] ?? seriesScores[yourRole]}
+                You {seriesScores[yourRole]}
                 <span className="text-white/30">–</span>
                 <span className="text-coral-200">
-                  {publicState?.scores?.[oppRole] ?? seriesScores[oppRole]} {opponentName}
+                  {seriesScores[oppRole]} {opponentName}
                 </span>
               </span>
               {sentReaction && (
@@ -209,21 +230,19 @@ export function GameArena({
                   {sentReaction}
                 </span>
               )}
-              <div
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#22253A] border border-white/10"
-                title={`Failed rounds streak: ${publicState?.failedRounds ?? 0} of 3`}
-                aria-label={`Failed rounds: ${publicState?.failedRounds ?? 0} of 3`}
-              >
-                {[0, 1, 2].map((idx) => (
-                  <span
-                    key={idx}
-                    className={`w-2.5 h-2.5 rounded-full border ${
-                      idx < (publicState?.failedRounds ?? 0)
-                        ? 'bg-[#F5B82E] border-[#F5B82E]'
-                        : 'border-white/35 bg-transparent'
-                    }`}
-                  />
-                ))}
+            </div>
+          ) : isTealTheme ? (
+            <div className="flex items-center gap-3 flex-wrap">
+              <h2 className="font-grotesk text-lg sm:text-xl font-bold text-[#eaf3ee] tracking-tight">
+                {GAME_METADATA[gameId].name}
+              </h2>
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#151c19] border border-[#2a3a34] text-xs font-medium">
+                <span className="text-[#a8bdb4]">Series</span>
+                <span className="font-bold text-[#5eead4]">You {seriesScores[yourRole]}</span>
+                <span className="text-[#a8bdb4]">–</span>
+                <span className="font-bold text-[#ffc766]">
+                  {seriesScores[oppRole]} {opponentName}
+                </span>
               </div>
             </div>
           ) : (
@@ -264,7 +283,9 @@ export function GameArena({
               onClick={toggleMute}
               aria-label={muted ? 'Unmute sound' : 'Mute sound'}
               className={
-                isGreedDice
+                isTealTheme
+                  ? 'w-11 h-11 rounded-xl border border-[#2a3a34] bg-[#151c19] hover:border-[#3f554b] text-[#eaf3ee] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf] transition'
+                  : isGreedDice
                   ? 'w-9 h-9 rounded-lg border border-white/15 bg-white/[0.03] hover:bg-white/[0.08] text-[#B8CCC5] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] transition'
                   : isCleanHeader
                   ? 'w-9 h-9 rounded-lg text-[#B5CCC4] hover:text-white hover:bg-white/[0.06] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition'
@@ -280,7 +301,11 @@ export function GameArena({
             onClick={handleLeaveClick}
             aria-label={confirmLeave ? 'Confirm leave match' : 'Leave match'}
             className={
-              isGreedDice
+              isTealTheme
+                ? confirmLeave
+                  ? 'px-3 h-11 rounded-xl bg-[#3a2208] border border-[#ffb547] text-[#ffc766] text-xs font-bold flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffb547] transition'
+                  : 'w-11 h-11 rounded-xl border border-[#2a3a34] bg-[#151c19] hover:border-[#ffb547] text-[#ffb547] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffb547] transition'
+                : isGreedDice
                 ? 'w-9 h-9 rounded-lg border border-white/15 bg-white/[0.03] hover:bg-white/[0.08] text-[#B8CCC5] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] transition'
                 : isCleanHeader
                 ? confirmLeave
@@ -296,22 +321,42 @@ export function GameArena({
       </header>
 
       <div className={isCleanHeader ? 'pt-2' : 'px-5 sm:px-8 py-6'}>
-        {gameId === 'gods_trump_clash' && <GodsTrumpClashBoard state={publicState} yourRole={yourRole} onMove={handleMove} />}
-        {gameId === 'tic_tac_toe' && <TicTacToeBoard state={publicState} yourRole={yourRole} onMove={handleMove} />}
+        {gameId === 'gods_trump_clash' && (
+          <GodsTrumpClashBoard state={publicState} yourRole={yourRole} onRevealComplete={onRevealComplete} onMove={handleMove} />
+        )}
+        {gameId === 'tic_tac_toe' && (
+          <TicTacToeBoard state={publicState} yourRole={yourRole} opponentName={opponentName} onRevealComplete={onRevealComplete} onMove={handleMove} />
+        )}
         {gameId === 'connect_4' && (
           <Connect4Board
             state={publicState}
             yourRole={yourRole}
             opponentName={opponentName}
+            seriesScores={seriesScores}
+            onLeave={onLeave}
+            onRevealComplete={onRevealComplete}
             onMove={handleMove}
           />
         )}
-        {gameId === 'rps' && <RpsBoard state={publicState} yourRole={yourRole} onMove={handleMove} />}
+        {gameId === 'rps' && (
+          <RpsBoard
+            state={publicState}
+            yourRole={yourRole}
+            opponentName={opponentName}
+            seriesScores={seriesScores}
+            sentReaction={sentReaction}
+            lastReaction={lastReaction}
+            onLeave={onLeave}
+            onRevealComplete={onRevealComplete}
+            onMove={handleMove}
+          />
+        )}
         {gameId === 'greed_dice' && (
           <GreedDiceBoard
             state={publicState}
             yourRole={yourRole}
             opponentName={opponentName}
+            onRevealComplete={onRevealComplete}
             onMove={handleMove}
           />
         )}
@@ -321,6 +366,7 @@ export function GameArena({
             yourRole={yourRole}
             opponentName={opponentName}
             onLeave={onLeave}
+            onRevealComplete={onRevealComplete}
             onMove={handleMove}
           />
         )}
@@ -334,26 +380,42 @@ export function GameArena({
             onToggleMute={toggleMute}
             onReaction={onReaction}
             onLeave={onLeave}
+            onRevealComplete={onRevealComplete}
             onMove={handleMove}
           />
         )}
-        {gameId === 'dots_and_boxes' && <DotsAndBoxesBoard state={publicState} yourRole={yourRole} onMove={handleMove} />}
-        {gameId === 'mini_battleship' && <MiniBattleshipBoard state={publicState} yourRole={yourRole} onMove={handleMove} />}
+        {gameId === 'dots_and_boxes' && (
+          <DotsAndBoxesBoard
+            state={publicState}
+            yourRole={yourRole}
+            opponentName={opponentName}
+            seriesScores={seriesScores}
+            sentReaction={sentReaction}
+            lastReaction={lastReaction}
+            onLeave={onLeave}
+            onRevealComplete={onRevealComplete}
+            onMove={handleMove}
+          />
+        )}
+        {gameId === 'mini_battleship' && (
+          <MiniBattleshipBoard state={publicState} yourRole={yourRole} onRevealComplete={onRevealComplete} onMove={handleMove} />
+        )}
         {gameId === 'wordle_race' && (
           <WordleRaceBoard
             state={publicState}
             yourRole={yourRole}
             opponentName={opponentName}
             onLeave={onLeave}
+            onRevealComplete={onRevealComplete}
             onMove={handleMove}
           />
         )}
       </div>
 
-      {!isGreedDice && !isChess && !(isWordle && (publicState?.winner || publicState?.pendingNextRound)) && (
+      {!isGreedDice && !isChess && !(isWordle && publicState?.winner) && (
         <div
           aria-label="Quick chat reactions"
-          className="flex flex-wrap items-center justify-center gap-2 px-5 pb-4 pt-3"
+          className="flex flex-wrap items-center justify-center gap-2.5 px-5 pb-4 pt-3"
         >
           {REACTIONS.map((r) => (
             <button
@@ -361,7 +423,11 @@ export function GameArena({
               type="button"
               disabled={reactionCooldown}
               onClick={() => handleReactionClick(r.id, r.label)}
-              className="px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] disabled:opacity-45 border border-white/15 text-xs font-bold text-white/90 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399] transition active:scale-95"
+              className={
+                isTealTheme
+                  ? 'h-11 px-5 rounded-full bg-[#151c19] hover:bg-[#1e2824] disabled:opacity-45 border border-[#2a3a34] hover:border-[#3f554b] text-sm font-semibold text-[#eaf3ee] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf] transition active:scale-95'
+                  : 'px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] disabled:opacity-45 border border-white/15 text-xs font-bold text-white/90 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399] transition active:scale-95'
+              }
             >
               {r.label}
             </button>

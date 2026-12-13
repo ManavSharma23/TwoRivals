@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DraftState,
   GameId,
@@ -38,6 +38,20 @@ export default function App() {
     seriesScores: SeriesScores;
   } | null>(null);
   const [seriesWinner, setSeriesWinner] = useState<PlayerRole | null>(null);
+  const pendingSeriesWinnerRef = useRef<PlayerRole | null>(null);
+  const seriesFallbackTimerRef = useRef<number | null>(null);
+
+  const flushPendingSeriesWinner = useCallback(() => {
+    if (seriesFallbackTimerRef.current !== null) {
+      window.clearTimeout(seriesFallbackTimerRef.current);
+      seriesFallbackTimerRef.current = null;
+    }
+    const sw = pendingSeriesWinnerRef.current;
+    if (sw) {
+      pendingSeriesWinnerRef.current = null;
+      setSeriesWinner(sw);
+    }
+  }, []);
   const [lastReaction, setLastReaction] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -78,6 +92,12 @@ export default function App() {
     socket.on(
       'game_start',
       (data: { gameId: GameId; seriesScores: SeriesScores; publicState: any }) => {
+        if (seriesFallbackTimerRef.current !== null) {
+          window.clearTimeout(seriesFallbackTimerRef.current);
+          seriesFallbackTimerRef.current = null;
+        }
+        pendingSeriesWinnerRef.current = null;
+        setSeriesWinner(null);
         setDraft(null);
         setActiveGame({
           gameId: data.gameId,
@@ -96,13 +116,20 @@ export default function App() {
     socket.on(
       'game_over',
       (data: {
+        gameId?: GameId;
         winner: PlayerRole | 'draw';
         seriesScores: SeriesScores;
         seriesWinner: PlayerRole | null;
       }) => {
         setActiveGame((prev) => (prev ? { ...prev, seriesScores: data.seriesScores } : null));
         if (data.seriesWinner) {
-          setSeriesWinner(data.seriesWinner);
+          pendingSeriesWinnerRef.current = data.seriesWinner;
+          if (seriesFallbackTimerRef.current !== null) {
+            window.clearTimeout(seriesFallbackTimerRef.current);
+          }
+          seriesFallbackTimerRef.current = window.setTimeout(() => {
+            flushPendingSeriesWinner();
+          }, 5000);
         }
       }
     );
@@ -138,6 +165,8 @@ export default function App() {
     const isMatchingFruit = activeGame?.gameId === 'matching_fruit';
     const isChess = activeGame?.gameId === 'chess';
     const isWordle = activeGame?.gameId === 'wordle_race';
+    const isDots = activeGame?.gameId === 'dots_and_boxes';
+    const isRps = activeGame?.gameId === 'rps';
     return (
       <div
         className={`min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 ${
@@ -151,6 +180,8 @@ export default function App() {
             ? 'bg-[#0B1020] text-white'
             : isWordle
             ? 'bg-[#111322] text-white'
+            : isDots || isRps
+            ? 'bg-[#0e1311] text-[#eaf3ee] font-inter'
             : 'text-navy-50'
         }`}
         style={
@@ -189,7 +220,13 @@ export default function App() {
             onReaction={(reactionId: ReactionId) =>
               socket.emit('send_reaction', { roomId: match.roomId, reactionId })
             }
+            onRevealComplete={flushPendingSeriesWinner}
             onLeave={() => {
+              if (seriesFallbackTimerRef.current !== null) {
+                window.clearTimeout(seriesFallbackTimerRef.current);
+                seriesFallbackTimerRef.current = null;
+              }
+              pendingSeriesWinnerRef.current = null;
               socket.emit('leave_room', { roomId: match.roomId });
               setMatch(null);
               setActiveGame(null);
@@ -218,6 +255,11 @@ export default function App() {
             yourRole={match.yourRole}
             opponentName={match.opponentName}
             seriesScores={activeGame.seriesScores}
+            revealedWord={
+              activeGame.gameId === 'wordle_race'
+                ? activeGame.publicState?.targetWord
+                : undefined
+            }
             onRematch={() => {
               sound.click();
               setSeriesWinner(null);

@@ -59,6 +59,9 @@ class WebAudioManager {
   missSound() {
     this.tone(240, 0.14, 'sine', 0.07, 170);
   }
+  boxPop() {
+    this.tone(520, 0.08, 'triangle', 0.1, 780);
+  }
   /** Disc landing: short falling thunk. */
   drop() { this.tone(340, 0.12, 'triangle', 0.1, 140); }
   chessMove() { this.tone(240, 0.06, 'triangle', 0.09, 150); }

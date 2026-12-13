@@ -157,19 +157,9 @@ export function GameArena({
               )}
             </div>
           ) : isTealTheme ? (
-            <div className="flex items-center gap-3 flex-wrap">
-              <h2 className="font-grotesk text-lg sm:text-xl font-bold text-[#eaf3ee] tracking-tight">
-                {GAME_METADATA[gameId].name}
-              </h2>
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#151c19] border border-[#2a3a34] text-xs font-medium">
-                <span className="text-[#a8bdb4]">Series</span>
-                <span className="font-bold text-[#5eead4]">You {seriesScores[yourRole]}</span>
-                <span className="text-[#a8bdb4]">–</span>
-                <span className="font-bold text-[#ffc766]">
-                  {seriesScores[oppRole]} {opponentName}
-                </span>
-              </div>
-            </div>
+            <h2 className="font-grotesk text-lg sm:text-xl font-bold text-[#eaf3ee] tracking-tight">
+              {GAME_METADATA[gameId].name}
+            </h2>
           ) : (
             <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
               {GAME_METADATA[gameId].name}
@@ -233,21 +223,7 @@ export function GameArena({
                 </span>
               )}
             </div>
-          ) : isTealTheme ? (
-            <div className="flex items-center gap-3 flex-wrap">
-              <h2 className="font-grotesk text-lg sm:text-xl font-bold text-[#eaf3ee] tracking-tight">
-                {GAME_METADATA[gameId].name}
-              </h2>
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#151c19] border border-[#2a3a34] text-xs font-medium">
-                <span className="text-[#a8bdb4]">Series</span>
-                <span className="font-bold text-[#5eead4]">You {seriesScores[yourRole]}</span>
-                <span className="text-[#a8bdb4]">–</span>
-                <span className="font-bold text-[#ffc766]">
-                  {seriesScores[oppRole]} {opponentName}
-                </span>
-              </div>
-            </div>
-          ) : (
+          ) : isTealTheme ? null : (
             <p className="text-xs text-navy-300 flex items-center gap-1.5">
               <span>Series</span>
               <span className="font-semibold text-blue-300">You {seriesScores[yourRole]}</span>
@@ -258,6 +234,16 @@ export function GameArena({
             </p>
           )}
         </div>
+        {isTealTheme && (
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#151c19] border border-[#2a3a34] text-xs font-medium">
+            <span className="text-[#a8bdb4]">Series</span>
+            <span className="font-bold text-[#5eead4]">You {seriesScores[yourRole]}</span>
+            <span className="text-[#a8bdb4]">–</span>
+            <span className="font-bold text-[#ffc766]">
+              {seriesScores[oppRole]} {opponentName}
+            </span>
+          </div>
+        )}
         {isChess && (
           <div className="hidden sm:flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#161B26] border border-white/10 text-xs font-semibold">
             <span className="w-2 h-2 rounded-full bg-[#3B82F6]" aria-hidden="true" />

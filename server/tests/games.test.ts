@@ -367,12 +367,13 @@ describe('All 10 Game Engines & Bot AI', () => {
     expect(s.phase).toBe('battle');
     expect((eng.maskStateForPlayer(s, 'A') as any).oppShips).toBeUndefined();
 
-    // Sink all 7 cells of B
+    // Sink all 7 cells of B (hit-streak keeps turn on A!)
     const bCells = shipsB.flatMap((sp) => sp.cells);
     bCells.forEach((c, idx) => {
       s = eng.validateAndApplyMove(s, 'A', { action: 'fire', x: c.x, y: c.y }, 1000).state;
       if (idx < bCells.length - 1) {
-        s = eng.validateAndApplyMove(s, 'B', { action: 'fire', x: 5, y: idx }, 1000).state;
+        expect(s.turn).toBe('A');
+        expect(s.streaks.A).toBe(idx + 1);
       }
     });
     expect(s.winner).toBe('A');
@@ -382,5 +383,19 @@ describe('All 10 Game Engines & Bot AI', () => {
     expect(restartRes.valid).toBe(true);
     expect((restartRes.state as any).phase).toBe('place');
     expect((restartRes.state as any).winner).toBeNull();
+
+    // Sonar Ping 2x2 scan: counts hidden segments and is usable once per match
+    let s2: any = eng.validateAndApplyMove(restartRes.state, 'A', { action: 'place', ships: shipsA }, 1000).state;
+    s2 = eng.validateAndApplyMove(s2, 'B', { action: 'place', ships: shipsB }, 1000).state;
+    const sonarRes = eng.validateAndApplyMove(s2, 'A', { action: 'sonar', x: 1, y: 1 }, 1000);
+    expect(sonarRes.valid).toBe(true);
+    expect((sonarRes.state as any).lastSonar.A).toEqual({ x: 1, y: 1, count: 2 });
+    expect((sonarRes.state as any).turn).toBe('B');
+
+    // B passes turn back with a miss, then A cannot use Sonar again
+    s2 = eng.validateAndApplyMove(sonarRes.state, 'B', { action: 'fire', x: 5, y: 5 }, 1000).state;
+    const secondSonar = eng.validateAndApplyMove(s2, 'A', { action: 'sonar', x: 0, y: 0 }, 1000);
+    expect(secondSonar.valid).toBe(false);
+    expect(secondSonar.error).toBe('SONAR_ALREADY_USED');
   });
 });

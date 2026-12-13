@@ -11,6 +11,8 @@ import { MiniBattleshipState } from '../games/miniBattleship.js';
 import { GreedDiceState } from '../games/greedDice.js';
 import { WORDLE_TARGET_WORDS } from '@tworivals/shared';
 import { WordleRaceState } from '../games/wordleRace.js';
+import { RpsChoice, RpsState } from '../games/rps.js';
+import { pickDotsAndBoxesMove } from './dotsAndBoxesAi.js';
 import { pickConnect4Col } from './connect4Ai.js';
 
 export function pickBotDraftGame(draft: DraftState): GameId | null {
@@ -110,23 +112,26 @@ export function pickBotMove(gameId: GameId, state: any): unknown {
       return { index: pool[crypto.randomInt(0, pool.length)] };
     }
     case 'rps': {
-      const choices = ['rock', 'paper', 'scissors'] as const;
+      const s = state as RpsState;
+      const choices: RpsChoice[] = ['rock', 'paper', 'scissors'];
+      const hist = s.playerAHistory ?? [];
+      // 70% unpredictable uniform random, 30% counter player's most frequent recent move
+      if (hist.length >= 2 && crypto.randomInt(0, 10) < 3) {
+        const recent = hist.slice(-4);
+        const counts: Record<RpsChoice, number> = { rock: 0, paper: 0, scissors: 0 };
+        for (const c of recent) counts[c] += 1;
+        const fav = (Object.keys(counts) as RpsChoice[]).sort((a, b) => counts[b] - counts[a])[0];
+        const counter: Record<RpsChoice, RpsChoice> = {
+          rock: 'paper',
+          paper: 'scissors',
+          scissors: 'rock',
+        };
+        return { choice: counter[fav] };
+      }
       return { choice: choices[crypto.randomInt(0, 3)] };
     }
     case 'dots_and_boxes': {
-      const s = state as DotsAndBoxesState;
-      const moves: { type: 'h' | 'v'; row: number; col: number }[] = [];
-      for (let r = 0; r < 4; r++) {
-        for (let c = 0; c < 3; c++) {
-          if (!s.hEdges[r][c]) moves.push({ type: 'h', row: r, col: c });
-        }
-      }
-      for (let r = 0; r < 3; r++) {
-        for (let c = 0; c < 4; c++) {
-          if (!s.vEdges[r][c]) moves.push({ type: 'v', row: r, col: c });
-        }
-      }
-      return moves.length ? moves[crypto.randomInt(0, moves.length)] : null;
+      return pickDotsAndBoxesMove(state as DotsAndBoxesState);
     }
     case 'mini_battleship': {
       const s = state as MiniBattleshipState;
@@ -160,7 +165,7 @@ export function pickBotMove(gameId: GameId, state: any): unknown {
     }
     case 'wordle_race': {
       const s = state as WordleRaceState;
-      if (s.pendingNextRound || s.winner || s.guesses.B.length >= 6) return null;
+      if (s.winner || s.guesses.B.length >= 6) return null;
       const used = new Set(s.guesses.B.map((g) => g.word));
       let candidates = WORDLE_TARGET_WORDS.filter((w) => !used.has(w));
       const diff = s.difficulty ?? 'medium';

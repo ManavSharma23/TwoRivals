@@ -38,6 +38,7 @@ export interface MatchingFruitState {
   tiles: FruitType[];
   matched: boolean[];
   matchedBy: (PlayerRole | null)[];
+  lastMatchedPair?: [number, number] | null;
   flipped: number[];
   seenIndices: number[];
   pendingReset: boolean;
@@ -178,6 +179,7 @@ export const matchingFruitEngine: GameEngine<
           flipped: [],
           seenIndices,
           lastOutcome: 'match',
+          lastMatchedPair: [i1, i2],
           moves,
           scores,
           winner,

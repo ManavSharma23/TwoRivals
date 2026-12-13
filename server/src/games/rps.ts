@@ -2,25 +2,36 @@ import { z } from 'zod';
 import { GameEngine, MoveResult, PlayerRole } from '@tworivals/shared';
 
 export type RpsChoice = 'rock' | 'paper' | 'scissors';
+export type RpsBestOf = 1 | 3 | 5;
 
 export interface RpsState {
   round: number;
+  bestOf: RpsBestOf;
   scores: { A: number; B: number };
   locked: Partial<Record<PlayerRole, RpsChoice>>;
   lastRound: { A: RpsChoice; B: RpsChoice; winner: PlayerRole | 'draw' } | null;
+  history: (PlayerRole | 'draw')[];
+  playerAHistory: RpsChoice[];
   winner: PlayerRole | null;
 }
 
 export interface RpsPublicState {
   round: number;
+  bestOf: RpsBestOf;
   scores: { A: number; B: number };
   myChoice: RpsChoice | null;
   oppLocked: boolean;
   lastRound: { A: RpsChoice; B: RpsChoice; winner: PlayerRole | 'draw' } | null;
+  history: (PlayerRole | 'draw')[];
   winner: PlayerRole | null;
 }
 
-const MoveSchema = z.object({ choice: z.enum(['rock', 'paper', 'scissors']) });
+const ChoiceSchema = z.object({ choice: z.enum(['rock', 'paper', 'scissors']) });
+const RestartSchema = z.object({
+  action: z.literal('restart'),
+  bestOf: z.union([z.literal(1), z.literal(3), z.literal(5)]).optional(),
+});
+const MoveSchema = z.union([ChoiceSchema, RestartSchema]);
 
 function rpsWinner(a: RpsChoice, b: RpsChoice): PlayerRole | 'draw' {
   if (a === b) return 'draw';
@@ -34,16 +45,35 @@ function rpsWinner(a: RpsChoice, b: RpsChoice): PlayerRole | 'draw' {
   return 'B';
 }
 
-export const rpsEngine: GameEngine<RpsState, { choice: RpsChoice }, RpsPublicState> = {
+function createInitialState(bestOf: RpsBestOf = 3): RpsState {
+  return {
+    round: 1,
+    bestOf,
+    scores: { A: 0, B: 0 },
+    locked: {},
+    lastRound: null,
+    history: [],
+    playerAHistory: [],
+    winner: null,
+  };
+}
+
+export const rpsEngine: GameEngine<RpsState, unknown, RpsPublicState> = {
   id: 'rps',
   init(): RpsState {
-    return { round: 1, scores: { A: 0, B: 0 }, locked: {}, lastRound: null, winner: null };
+    return createInitialState(3);
   },
   validateAndApplyMove(state, player, rawMove): MoveResult<RpsState> {
-    if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
-    if (state.locked[player]) return { state, valid: false, error: 'ALREADY_LOCKED' };
     const parsed = MoveSchema.safeParse(rawMove);
     if (!parsed.success) return { state, valid: false, error: 'INVALID_MOVE' };
+
+    if ('action' in parsed.data) {
+      const next = createInitialState(parsed.data.bestOf ?? state.bestOf ?? 3);
+      return { state: next, valid: true, nextTurn: 'both' };
+    }
+
+    if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
+    if (state.locked[player]) return { state, valid: false, error: 'ALREADY_LOCKED' };
 
     const locked = { ...state.locked, [player]: parsed.data.choice };
     if (!locked.A || !locked.B) {
@@ -55,13 +85,23 @@ export const rpsEngine: GameEngine<RpsState, { choice: RpsChoice }, RpsPublicSta
     if (rw === 'A') scores.A += 1;
     if (rw === 'B') scores.B += 1;
 
-    const matchWinner: PlayerRole | null = scores.A >= 3 ? 'A' : scores.B >= 3 ? 'B' : null;
+    const bestOf = state.bestOf ?? 3;
+    const needed = Math.ceil(bestOf / 2);
+    const matchWinner: PlayerRole | null =
+      scores.A >= needed ? 'A' : scores.B >= needed ? 'B' : null;
+
+    // A tie replays the round without advancing the round counter
+    const nextRound = rw === 'draw' ? state.round : state.round + 1;
+
     return {
       state: {
-        round: state.round + 1,
+        round: nextRound,
+        bestOf,
         scores,
         locked: {},
         lastRound: { A: locked.A, B: locked.B, winner: rw },
+        history: [...(state.history ?? []), rw],
+        playerAHistory: [...(state.playerAHistory ?? []), locked.A],
         winner: matchWinner,
       },
       valid: true,
@@ -73,10 +113,12 @@ export const rpsEngine: GameEngine<RpsState, { choice: RpsChoice }, RpsPublicSta
     const opp: PlayerRole = player === 'A' ? 'B' : 'A';
     return {
       round: state.round,
+      bestOf: state.bestOf ?? 3,
       scores: state.scores,
       myChoice: state.locked[player] ?? null,
       oppLocked: Boolean(state.locked[opp]),
       lastRound: state.lastRound,
+      history: state.history ?? [],
       winner: state.winner,
     };
   },

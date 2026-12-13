@@ -2,57 +2,47 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
   GameEngine,
-  isValidWordleWord,
   MoveResult,
   PlayerRole,
   WORDLE_TARGET_WORDS,
 } from '@tworivals/shared';
 
 export const MAX_GUESSES = 6;
-export const MAX_FAILED_ROUNDS = 3;
-export const ROUND_DURATION_MS = 180_000;
+export const MATCH_DURATION_MS = 120_000; // 120-second shared match clock
 
-export type LetterEval = 'correct' | 'present' | 'absent';
+export type TileState = 'correct' | 'present' | 'absent';
+export type LetterEval = TileState;
 export type WordleDifficulty = 'easy' | 'medium' | 'hard';
+export type WordleEndReason =
+  | 'solved'
+  | 'most_greens'
+  | 'fewest_guesses'
+  | 'earliest_best_row'
+  | 'draw';
 
 export interface WordleGuess {
   word: string;
-  evals: LetterEval[];
-}
-
-export interface WordleRoundResult {
-  winner: PlayerRole | null;
-  answer: string;
-  round: number;
+  evals: TileState[];
 }
 
 export interface WordleRaceState {
   target: string;
-  usedTargets: string[];
   guesses: { A: WordleGuess[]; B: WordleGuess[] };
-  scores: { A: number; B: number };
-  failedRounds: number;
-  missedWords: string[];
-  round: number;
-  roundDeadlineMs: number;
-  pendingNextRound: boolean;
-  roundResult: WordleRoundResult | null;
+  matchDeadlineMs: number;
   difficulty: WordleDifficulty;
   winner: PlayerRole | 'draw' | null;
+  endReason?: WordleEndReason;
 }
 
 export interface WordleRacePublicState {
   myGuesses: WordleGuess[];
-  oppEvals: LetterEval[][];
-  scores: { A: number; B: number };
-  failedRounds: number;
-  missedWords: string[];
-  round: number;
-  roundDeadlineMs: number;
-  pendingNextRound: boolean;
-  roundResult: WordleRoundResult | null;
+  oppEvals: TileState[][];
+  matchDeadlineMs: number;
   difficulty: WordleDifficulty;
   winner: PlayerRole | 'draw' | null;
+  endReason?: WordleEndReason;
+  /** Only revealed once the match has ended (winner !== null) */
+  targetWord?: string;
 }
 
 const GuessMoveSchema = z.object({
@@ -65,131 +55,99 @@ const ActionMoveSchema = z.discriminatedUnion('action', [
     difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
   }),
   z.object({ action: z.literal('round_timeout') }),
+  z.object({ action: z.literal('timeout') }),
 ]);
 
 const MoveSchema = z.union([GuessMoveSchema, ActionMoveSchema]);
 
-function pickNextWord(usedTargets: string[]): string {
-  const unused = WORDLE_TARGET_WORDS.filter((w) => !usedTargets.includes(w));
-  const pool = unused.length > 0 ? unused : WORDLE_TARGET_WORDS;
-  return pool[crypto.randomInt(0, pool.length)];
+/** Exact two-pass duplicate-letter-safe tile evaluation */
+export function evaluateGuess(guess: string, target: string): TileState[] {
+  const g = guess.toUpperCase();
+  const t = target.toUpperCase();
+  const result: TileState[] = Array(5).fill('absent');
+  const remaining: Record<string, number> = {};
+
+  // Pass 1: Mark exact matches (green) and count unmatched target letters
+  for (let i = 0; i < 5; i++) {
+    if (g[i] === t[i]) {
+      result[i] = 'correct';
+    } else {
+      remaining[t[i]] = (remaining[t[i]] || 0) + 1;
+    }
+  }
+
+  // Pass 2: Mark misplaced letters (yellow) only if count remains > 0
+  for (let i = 0; i < 5; i++) {
+    if (result[i] === 'correct') continue;
+    const ch = g[i];
+    if (remaining[ch] && remaining[ch] > 0) {
+      result[i] = 'present';
+      remaining[ch]--;
+    }
+  }
+
+  return result;
 }
 
-function evaluateGuess(guess: string, target: string): LetterEval[] {
-  const res: LetterEval[] = Array(5).fill('absent');
-  const counts: Record<string, number> = {};
-  for (let i = 0; i < 5; i++) {
-    if (guess[i] === target[i]) {
-      res[i] = 'correct';
-    } else {
-      counts[target[i]] = (counts[target[i]] ?? 0) + 1;
+export function countUniqueGreens(guesses: WordleGuess[]): number {
+  const locked = new Set<number>();
+  for (const g of guesses) {
+    for (let i = 0; i < 5; i++) {
+      if (g.evals[i] === 'correct') locked.add(i);
     }
   }
-  for (let i = 0; i < 5; i++) {
-    if (res[i] === 'correct') continue;
-    if ((counts[guess[i]] ?? 0) > 0) {
-      res[i] = 'present';
-      counts[guess[i]] -= 1;
+  return locked.size;
+}
+
+function earliestBestRow(guesses: WordleGuess[]): number {
+  let bestCount = -1;
+  let bestRow = Infinity;
+  guesses.forEach((g, idx) => {
+    const greens = g.evals.filter((e) => e === 'correct').length;
+    if (greens > bestCount) {
+      bestCount = greens;
+      bestRow = idx;
     }
+  });
+  return bestCount > 0 ? bestRow : Infinity;
+}
+
+export function resolveTieBreak(state: WordleRaceState): {
+  winner: PlayerRole | 'draw';
+  reason: WordleEndReason;
+} {
+  const greensA = countUniqueGreens(state.guesses.A);
+  const greensB = countUniqueGreens(state.guesses.B);
+  if (greensA !== greensB) {
+    return { winner: greensA > greensB ? 'A' : 'B', reason: 'most_greens' };
   }
-  return res;
+
+  const lenA = state.guesses.A.length;
+  const lenB = state.guesses.B.length;
+  if (lenA !== lenB) {
+    return { winner: lenA < lenB ? 'A' : 'B', reason: 'fewest_guesses' };
+  }
+
+  const rowA = earliestBestRow(state.guesses.A);
+  const rowB = earliestBestRow(state.guesses.B);
+  if (rowA !== rowB) {
+    return { winner: rowA < rowB ? 'A' : 'B', reason: 'earliest_best_row' };
+  }
+
+  return { winner: 'draw', reason: 'draw' };
 }
 
 function createInitialState(
   difficulty: WordleDifficulty = 'medium',
   nowMs = Date.now()
 ): WordleRaceState {
-  const target = pickNextWord([]);
+  const target = WORDLE_TARGET_WORDS[crypto.randomInt(0, WORDLE_TARGET_WORDS.length)];
   return {
     target,
-    usedTargets: [target],
     guesses: { A: [], B: [] },
-    scores: { A: 0, B: 0 },
-    failedRounds: 0,
-    missedWords: [],
-    round: 1,
-    roundDeadlineMs: nowMs + ROUND_DURATION_MS,
-    pendingNextRound: false,
-    roundResult: null,
+    matchDeadlineMs: nowMs + MATCH_DURATION_MS,
     difficulty,
     winner: null,
-  };
-}
-
-function endRound(
-  state: WordleRaceState,
-  roundWinner: PlayerRole | null
-): MoveResult<WordleRaceState> {
-  const roundResult: WordleRoundResult = {
-    winner: roundWinner,
-    answer: state.target,
-    round: state.round,
-  };
-
-  if (roundWinner) {
-    const scores = { ...state.scores, [roundWinner]: state.scores[roundWinner] + 1 };
-    const seriesWin = scores[roundWinner] >= 3 ? roundWinner : null;
-    if (seriesWin) {
-      return {
-        state: {
-          ...state,
-          scores,
-          failedRounds: 0,
-          roundResult,
-          pendingNextRound: false,
-          winner: seriesWin,
-        },
-        valid: true,
-        winner: seriesWin,
-        nextTurn: null,
-      };
-    }
-
-    return {
-      state: {
-        ...state,
-        scores,
-        failedRounds: 0,
-        roundResult,
-        pendingNextRound: true,
-      },
-      valid: true,
-      winner: null,
-      nextTurn: null,
-      scheduleMs: 3200,
-    };
-  }
-
-  const failedRounds = state.failedRounds + 1;
-  const missedWords = [...state.missedWords, state.target];
-  if (failedRounds >= MAX_FAILED_ROUNDS) {
-    return {
-      state: {
-        ...state,
-        failedRounds,
-        missedWords,
-        roundResult,
-        pendingNextRound: false,
-        winner: 'draw',
-      },
-      valid: true,
-      winner: 'draw',
-      nextTurn: null,
-    };
-  }
-
-  return {
-    state: {
-      ...state,
-      failedRounds,
-      missedWords,
-      roundResult,
-      pendingNextRound: true,
-    },
-    valid: true,
-    winner: null,
-    nextTurn: null,
-    scheduleMs: 3400,
   };
 }
 
@@ -214,59 +172,68 @@ export const wordleRaceEngine: GameEngine<
         );
         return { state: next, valid: true, nextTurn: 'both' };
       }
-      if (parsed.data.action === 'round_timeout') {
-        if (state.winner || state.pendingNextRound) return { state, valid: false, error: 'ROUND_ENDED' };
-        if (nowMs < state.roundDeadlineMs) return { state, valid: false, error: 'TIMER_NOT_EXPIRED' };
-        return endRound(state, null);
+      if (parsed.data.action === 'timeout' || parsed.data.action === 'round_timeout') {
+        if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
+        if (nowMs < state.matchDeadlineMs) {
+          return { state, valid: false, error: 'TIMER_NOT_EXPIRED' };
+        }
+        const resolved = resolveTieBreak(state);
+        return {
+          state: { ...state, winner: resolved.winner, endReason: resolved.reason },
+          valid: true,
+          winner: resolved.winner,
+          nextTurn: null,
+        };
       }
     }
 
     if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
-    if (state.pendingNextRound) return { state, valid: false, error: 'ROUND_TRANSITION' };
+
+    if (nowMs >= state.matchDeadlineMs) {
+      const resolved = resolveTieBreak(state);
+      return {
+        state: { ...state, winner: resolved.winner, endReason: resolved.reason },
+        valid: true,
+        winner: resolved.winner,
+        nextTurn: null,
+      };
+    }
+
     if (state.guesses[player].length >= MAX_GUESSES) {
       return { state, valid: false, error: 'NO_GUESSES_LEFT' };
     }
 
     const word = (parsed.data as { word: string }).word;
-    if (!isValidWordleWord(word)) {
-      return { state, valid: false, error: 'NOT_IN_WORD_LIST' };
-    }
-
     const evals = evaluateGuess(word, state.target);
     const myGuesses = [...state.guesses[player], { word, evals }];
     const guesses = { ...state.guesses, [player]: myGuesses };
-    const updatedState = { ...state, guesses };
+    const updated = { ...state, guesses };
 
+    // 1. First to solve wins immediately
     if (word === state.target) {
-      return endRound(updatedState, player);
+      return {
+        state: { ...updated, winner: player, endReason: 'solved' },
+        valid: true,
+        winner: player,
+        nextTurn: null,
+      };
     }
 
+    // 2. If both players have used all 6 guesses without solving -> tie-break
     if (guesses.A.length >= MAX_GUESSES && guesses.B.length >= MAX_GUESSES) {
-      return endRound(updatedState, null);
+      const resolved = resolveTieBreak(updated);
+      return {
+        state: { ...updated, winner: resolved.winner, endReason: resolved.reason },
+        valid: true,
+        winner: resolved.winner,
+        nextTurn: null,
+      };
     }
 
     return {
-      state: updatedState,
+      state: updated,
       valid: true,
       winner: null,
-      nextTurn: 'both',
-    };
-  },
-  onScheduledTick(state, nowMs): MoveResult<WordleRaceState> {
-    if (!state.pendingNextRound || state.winner) return { state, valid: true };
-    const nextTarget = pickNextWord(state.usedTargets);
-    return {
-      state: {
-        ...state,
-        target: nextTarget,
-        usedTargets: [...state.usedTargets, nextTarget],
-        guesses: { A: [], B: [] },
-        round: state.round + 1,
-        roundDeadlineMs: nowMs + ROUND_DURATION_MS,
-        pendingNextRound: false,
-        roundResult: null,
-      },
-      valid: true,
       nextTurn: 'both',
     };
   },
@@ -275,18 +242,14 @@ export const wordleRaceEngine: GameEngine<
     return {
       myGuesses: state.guesses[player],
       oppEvals: state.guesses[opp].map((g) => g.evals),
-      scores: state.scores,
-      failedRounds: state.failedRounds,
-      missedWords: state.missedWords,
-      round: state.round,
-      roundDeadlineMs: state.roundDeadlineMs,
-      pendingNextRound: state.pendingNextRound,
-      roundResult: state.roundResult,
+      matchDeadlineMs: state.matchDeadlineMs,
       difficulty: state.difficulty,
       winner: state.winner,
+      endReason: state.endReason,
+      ...(state.winner ? { targetWord: state.target } : {}),
     };
   },
   getCurrentTurn(state) {
-    return state.winner || state.pendingNextRound ? null : 'both';
+    return state.winner ? null : 'both';
   },
 };

@@ -9,6 +9,8 @@ export interface Connect4State {
   winner: PlayerRole | 'draw' | null;
   lastMove: { row: number; col: number } | null;
   winLine: [number, number][] | null;
+  winDirection?: 'horizontal' | 'vertical' | 'diagonal' | null;
+  winReason?: string | null;
   history: { row: number; col: number; player: PlayerRole }[];
   startingPlayer: PlayerRole;
   difficulty: Connect4Difficulty;
@@ -29,20 +31,22 @@ function emptyGrid(): (PlayerRole | null)[][] {
   return Array.from({ length: C4_ROWS }, () => Array(C4_COLS).fill(null));
 }
 
+export type Connect4WinDirection = 'horizontal' | 'vertical' | 'diagonal';
+
 export function findWinLine(
   grid: (PlayerRole | null)[][]
-): { player: PlayerRole; line: [number, number][] } | null {
-  const dirs = [
-    [0, 1],
-    [1, 0],
-    [1, 1],
-    [1, -1],
+): { player: PlayerRole; line: [number, number][]; direction: Connect4WinDirection } | null {
+  const dirs: [number, number, Connect4WinDirection][] = [
+    [0, 1, 'horizontal'],
+    [1, 0, 'vertical'],
+    [1, 1, 'diagonal'],
+    [1, -1, 'diagonal'],
   ];
   for (let r = 0; r < C4_ROWS; r++) {
     for (let c = 0; c < C4_COLS; c++) {
       const p = grid[r][c];
       if (!p) continue;
-      for (const [dr, dc] of dirs) {
+      for (const [dr, dc, direction] of dirs) {
         const line: [number, number][] = [[r, c]];
         for (let k = 1; k < 4; k++) {
           const nr = r + dr * k;
@@ -50,7 +54,7 @@ export function findWinLine(
           if (nr < 0 || nr >= C4_ROWS || nc < 0 || nc >= C4_COLS || grid[nr][nc] !== p) break;
           line.push([nr, nc]);
         }
-        if (line.length === 4) return { player: p, line };
+        if (line.length === 4) return { player: p, line, direction };
       }
     }
   }
@@ -73,6 +77,8 @@ export const connect4Engine: GameEngine<Connect4State, unknown, Connect4State> =
       winner: null,
       lastMove: null,
       winLine: null,
+      winDirection: null,
+      winReason: null,
       history: [],
       startingPlayer: 'A',
       difficulty: 'medium',
@@ -101,6 +107,8 @@ export const connect4Engine: GameEngine<Connect4State, unknown, Connect4State> =
             winner: null,
             lastMove: null,
             winLine: null,
+            winDirection: null,
+            winReason: null,
             history: [],
             startingPlayer: first,
           },
@@ -148,7 +156,13 @@ export const connect4Engine: GameEngine<Connect4State, unknown, Connect4State> =
     const win = findWinLine(grid);
     if (win) {
       return {
-        state: { ...base, winner: win.player, winLine: win.line },
+        state: {
+          ...base,
+          winner: win.player,
+          winLine: win.line,
+          winDirection: win.direction,
+          winReason: `Four in a row (${win.direction})`,
+        },
         valid: true,
         winner: win.player,
         nextTurn: null,
@@ -156,7 +170,13 @@ export const connect4Engine: GameEngine<Connect4State, unknown, Connect4State> =
     }
     if (grid[0].every((c) => c !== null)) {
       return {
-        state: { ...base, winner: 'draw', draws: state.draws + 1 },
+        state: {
+          ...base,
+          winner: 'draw',
+          winDirection: null,
+          winReason: 'Board full, draw',
+          draws: state.draws + 1,
+        },
         valid: true,
         winner: 'draw',
         nextTurn: null,

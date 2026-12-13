@@ -6,6 +6,8 @@ export interface TicTacToeState {
   turn: PlayerRole;
   subRound: number;
   winner: PlayerRole | null;
+  winLine?: number[] | null;
+  winReason?: string | null;
 }
 
 const MoveSchema = z.object({ index: z.number().int().min(0).max(8) });
@@ -16,10 +18,11 @@ const WIN_LINES = [
   [0, 4, 8], [2, 4, 6],
 ];
 
-function checkWinner(board: (PlayerRole | null)[]): PlayerRole | null {
-  for (const [a, b, c] of WIN_LINES) {
+function checkWinner(board: (PlayerRole | null)[]): { winner: PlayerRole; line: number[] } | null {
+  for (const line of WIN_LINES) {
+    const [a, b, c] = line;
     if (board[a] && board[a] === board[b] && board[a] === board[c]) {
-      return board[a];
+      return { winner: board[a]!, line };
     }
   }
   return null;
@@ -28,7 +31,7 @@ function checkWinner(board: (PlayerRole | null)[]): PlayerRole | null {
 export const ticTacToeEngine: GameEngine<TicTacToeState, { index: number }, TicTacToeState> = {
   id: 'tic_tac_toe',
   init(): TicTacToeState {
-    return { board: Array(9).fill(null), turn: 'A', subRound: 1, winner: null };
+    return { board: Array(9).fill(null), turn: 'A', subRound: 1, winner: null, winLine: null, winReason: null };
   },
   validateAndApplyMove(state, player, rawMove): MoveResult<TicTacToeState> {
     if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
@@ -40,12 +43,12 @@ export const ticTacToeEngine: GameEngine<TicTacToeState, { index: number }, TicT
 
     const board = [...state.board];
     board[index] = player;
-    const winner = checkWinner(board);
-    if (winner) {
+    const win = checkWinner(board);
+    if (win) {
       return {
-        state: { ...state, board, winner },
+        state: { ...state, board, winner: win.winner, winLine: win.line, winReason: 'Three in a row' },
         valid: true,
-        winner,
+        winner: win.winner,
         nextTurn: null,
       };
     }

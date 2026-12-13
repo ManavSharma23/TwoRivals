@@ -181,12 +181,14 @@ export class MatchOrchestrator {
 
     const engine = GAME_REGISTRY[rt.activeGameId];
 
-    // Connect 4, Chess, Matching Fruit, & Wordle Race table controls
+    // Connect 4, Chess, Matching Fruit, Wordle Race, Dots & Boxes, & RPS table controls
     if (
       (rt.activeGameId === 'connect_4' ||
         rt.activeGameId === 'chess' ||
         rt.activeGameId === 'matching_fruit' ||
-        rt.activeGameId === 'wordle_race') &&
+        rt.activeGameId === 'wordle_race' ||
+        rt.activeGameId === 'dots_and_boxes' ||
+        rt.activeGameId === 'rps') &&
       move !== null &&
       typeof move === 'object' &&
       'action' in (move as Record<string, unknown>)
@@ -274,7 +276,9 @@ export class MatchOrchestrator {
       if (rt.botTimer) clearTimeout(rt.botTimer);
 
       let delayMs = 450;
-      if (rt.activeGameId === 'wordle_race') {
+      if (rt.activeGameId === 'dots_and_boxes') {
+        delayMs = 650;
+      } else if (rt.activeGameId === 'wordle_race') {
         const diff = rt.gameState?.difficulty ?? 'medium';
         delayMs =
           diff === 'hard'
@@ -329,7 +333,7 @@ export class MatchOrchestrator {
       rt.nextGameTimer = setTimeout(() => {
         rt.nextGameTimer = undefined;
         this.startNextGame(room, rt);
-      }, 2000);
+      }, 2600);
     }
   }
 

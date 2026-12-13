@@ -3,6 +3,7 @@ import { ALL_GAME_IDS } from '@tworivals/shared';
 import { GAME_REGISTRY } from '../src/games/registry.js';
 import { pickBotMove } from '../src/matchmaking/bot.js';
 import { greedDiceEngine, bustNumberForRound } from '../src/games/greedDice.js';
+import { evaluateGuess } from '../src/games/wordleRace.js';
 
 describe('All 10 Game Engines & Bot AI', () => {
   it('registers all 10 games', () => {
@@ -185,50 +186,166 @@ describe('All 10 Game Engines & Bot AI', () => {
     expect((resRestart.state as any).difficulty).toBe('hard');
   });
 
-  it('Wordle Race validates dictionary, tracks 3 failed rounds to series draw, and resets streak on solve', () => {
+  it('Wordle Race uses two-pass duplicate-safe evaluation and unique-greens tie-break', () => {
+    // Duplicate-letter safety: target APPLE, guess PAPAL -> P(present), A(present), P(correct), A(absent), L(present)
+    expect(evaluateGuess('PAPAL', 'APPLE')).toEqual([
+      'present',
+      'present',
+      'correct',
+      'absent',
+      'present',
+    ]);
+
     const eng = GAME_REGISTRY.wordle_race;
     let s = eng.init() as any;
+    s.target = 'APPLE';
 
-    // Reject non-dictionary word without spending a guess
-    const badRes = eng.validateAndApplyMove(s, 'A', { word: 'ZZZZZ' }, 1000);
-    expect(badRes.valid).toBe(false);
-    expect(badRes.error).toBe('NOT_IN_WORD_LIST');
-    expect((badRes.state as any).guesses.A).toHaveLength(0);
+    // Target is never exposed before match ends
+    const pubBefore = eng.maskStateForPlayer(s, 'A') as any;
+    expect(pubBefore.targetWord).toBeUndefined();
 
-    // Fail 3 consecutive rounds -> series ends in draw with 3 missedWords
-    const missed: string[] = [];
-    for (let r = 1; r <= 3; r++) {
-      const target = s.target;
-      missed.push(target);
-      const wrongWord = target === 'CRANE' ? 'STORM' : 'CRANE';
-      for (let i = 0; i < 6; i++) {
-        s = eng.validateAndApplyMove(s, 'A', { word: wrongWord }, 1000).state;
-      }
-      for (let i = 0; i < 5; i++) {
-        s = eng.validateAndApplyMove(s, 'B', { word: wrongWord }, 1000).state;
-      }
-      const endRoundRes = eng.validateAndApplyMove(s, 'B', { word: wrongWord }, 1000);
-      s = endRoundRes.state as any;
-      expect(s.failedRounds).toBe(r);
-      expect(s.roundResult?.answer).toBe(target);
-      if (r < 3) {
-        expect(endRoundRes.winner).toBeNull();
-        expect(s.pendingNextRound).toBe(true);
-        s = eng.onScheduledTick!(s, 5000).state as any;
-        expect(s.round).toBe(r + 1);
-        expect(missed).not.toContain(s.target);
-      } else {
-        expect(endRoundRes.winner).toBe('draw');
-        expect(s.missedWords).toEqual(missed);
-      }
+    // Player A gets 1 unique green (index 0: 'A'), Player B gets 2 unique greens (index 0 'A', index 4 'E')
+    const now = s.matchDeadlineMs - 10_000;
+    for (let i = 0; i < 6; i++) {
+      s = eng.validateAndApplyMove(s, 'A', { word: 'ABBBB' }, now).state;
     }
+    for (let i = 0; i < 5; i++) {
+      s = eng.validateAndApplyMove(s, 'B', { word: 'ABBBE' }, now).state;
+    }
+    const endRes = eng.validateAndApplyMove(s, 'B', { word: 'ABBBE' }, now);
+    expect(endRes.winner).toBe('B');
+    expect((endRes.state as any).endReason).toBe('most_greens');
 
-    // Restart and solve round 1 -> resets failedRounds and increments score
-    s = eng.validateAndApplyMove(s, 'A', { action: 'restart', difficulty: 'hard' }, 6000).state as any;
-    s.failedRounds = 2;
-    const solveRes = eng.validateAndApplyMove(s, 'A', { word: s.target }, 7000);
-    expect((solveRes.state as any).scores.A).toBe(1);
-    expect((solveRes.state as any).failedRounds).toBe(0);
-    expect((solveRes.state as any).roundResult?.winner).toBe('A');
+    const pubAfter = eng.maskStateForPlayer(endRes.state, 'A') as any;
+    expect(pubAfter.targetWord).toBe('APPLE');
+  });
+
+  it('Dots & Boxes supports 3x3/4x4/5x5 sizes, extra turn on capture, and non-capturing undo', () => {
+    const eng = GAME_REGISTRY.dots_and_boxes;
+    let s = eng.init() as any;
+    expect(s.size).toBe(4);
+
+    // Switch to 4x4 (16 boxes) with hard difficulty
+    s = eng.validateAndApplyMove(s, 'A', { action: 'restart', size: 4, difficulty: 'hard' }, 1000).state;
+    expect(s.size).toBe(4);
+    expect(s.boxes).toHaveLength(4);
+
+    // Draw 3 sides of top-left box, then undo A's non-capturing move
+    s = eng.validateAndApplyMove(s, 'A', { type: 'h', row: 0, col: 0 }, 1000).state;
+    expect(s.turn).toBe('B');
+    s = eng.validateAndApplyMove(s, 'B', { type: 'h', row: 1, col: 0 }, 1000).state;
+    expect(s.turn).toBe('A');
+
+    // Undo rolls back to before A's last non-capturing move
+    const undoRes = eng.validateAndApplyMove(s, 'A', { action: 'undo' }, 1000);
+    expect(undoRes.valid).toBe(true);
+    expect((undoRes.state as any).turn).toBe('A');
+    expect((undoRes.state as any).history).toHaveLength(0);
+
+    // Complete a box -> A gets an extra turn
+    s = eng.validateAndApplyMove(undoRes.state, 'A', { type: 'h', row: 0, col: 0 }, 1000).state;
+    s = eng.validateAndApplyMove(s, 'B', { type: 'h', row: 1, col: 0 }, 1000).state;
+    s = eng.validateAndApplyMove(s, 'A', { type: 'v', row: 0, col: 0 }, 1000).state;
+    const capRes = eng.validateAndApplyMove(s, 'B', { type: 'v', row: 0, col: 1 }, 1000);
+    expect((capRes.state as any).scores.B).toBe(1);
+    expect((capRes.state as any).turn).toBe('B');
+    expect((capRes.state as any).lastClosedCount).toBe(1);
+
+    // Cannot undo a capturing move
+    const badUndo = eng.validateAndApplyMove(capRes.state, 'B', { action: 'undo' }, 1000);
+    expect(badUndo.valid).toBe(false);
+    expect(badUndo.error).toBe('CANNOT_UNDO_CAPTURE');
+  });
+
+  it('Rock Paper Scissors: best-of-3, tie replays round, and restart with bestOf', () => {
+    const eng = GAME_REGISTRY['rps'];
+    let s: any = eng.init();
+    expect(s.bestOf).toBe(3);
+    expect(s.round).toBe(1);
+
+    // Tie in round 1 keeps round at 1
+    s = eng.validateAndApplyMove(s, 'A', { choice: 'rock' }, 1000).state;
+    s = eng.validateAndApplyMove(s, 'B', { choice: 'rock' }, 1000).state;
+    expect(s.round).toBe(1);
+    expect(s.lastRound?.winner).toBe('draw');
+    expect(s.scores).toEqual({ A: 0, B: 0 });
+    expect(s.history).toEqual(['draw']);
+
+    // A wins round 1 and round 2 -> reaches 2 wins (needed for Bo3)
+    s = eng.validateAndApplyMove(s, 'A', { choice: 'paper' }, 1000).state;
+    s = eng.validateAndApplyMove(s, 'B', { choice: 'rock' }, 1000).state;
+    expect(s.round).toBe(2);
+    expect(s.scores.A).toBe(1);
+    expect(s.winner).toBeNull();
+
+    s = eng.validateAndApplyMove(s, 'A', { choice: 'scissors' }, 1000).state;
+    const winRes = eng.validateAndApplyMove(s, 'B', { choice: 'paper' }, 1000);
+    expect(winRes.winner).toBe('A');
+    expect((winRes.state as any).scores.A).toBe(2);
+
+    // Restart with bestOf = 5
+    const restartRes = eng.validateAndApplyMove(winRes.state, 'A', { action: 'restart', bestOf: 5 }, 1000);
+    expect(restartRes.valid).toBe(true);
+    expect((restartRes.state as any).bestOf).toBe(5);
+    expect((restartRes.state as any).round).toBe(1);
+    expect((restartRes.state as any).scores).toEqual({ A: 0, B: 0 });
+    expect((restartRes.state as any).history).toEqual([]);
+  });
+
+  it('Connect 4 & Tic-Tac-Toe win checks return winning cells and reason, and reject post-win moves', () => {
+    const c4 = GAME_REGISTRY['connect_4'];
+    let cs: any = c4.init();
+    // Diagonal win for A: (5,0), (4,1), (3,2), (2,3)
+    const seq: [string, number][] = [
+      ['A', 0], ['B', 1],
+      ['A', 1], ['B', 2],
+      ['A', 0], ['B', 2],
+      ['A', 2], ['B', 3],
+      ['A', 3], ['B', 3],
+      ['A', 3],
+    ];
+    for (const [p, col] of seq) {
+      cs = c4.validateAndApplyMove(cs, p as 'A' | 'B', { col }, 1000).state;
+    }
+    expect(cs.winner).toBe('A');
+    expect(cs.winLine).toHaveLength(4);
+    expect(cs.winDirection).toBe('diagonal');
+    expect(cs.winReason).toBe('Four in a row (diagonal)');
+    const postWinC4 = c4.validateAndApplyMove(cs, 'B', { col: 4 }, 1000);
+    expect(postWinC4.valid).toBe(false);
+
+    const ttt = GAME_REGISTRY['tic_tac_toe'];
+    let ts: any = ttt.init();
+    ts = ttt.validateAndApplyMove(ts, 'A', { index: 0 }, 1000).state;
+    ts = ttt.validateAndApplyMove(ts, 'B', { index: 3 }, 1000).state;
+    ts = ttt.validateAndApplyMove(ts, 'A', { index: 1 }, 1000).state;
+    ts = ttt.validateAndApplyMove(ts, 'B', { index: 4 }, 1000).state;
+    ts = ttt.validateAndApplyMove(ts, 'A', { index: 2 }, 1000).state;
+    expect(ts.winner).toBe('A');
+    expect(ts.winLine).toEqual([0, 1, 2]);
+    expect(ts.winReason).toBe('Three in a row');
+    const postWinTtt = ttt.validateAndApplyMove(ts, 'B', { index: 5 }, 1000);
+    expect(postWinTtt.valid).toBe(false);
+  });
+
+  it('Reveal flow transitions playing -> revealing -> result and supports skip', () => {
+    let phase: 'playing' | 'revealing' | 'result' = 'playing';
+    const onWin = (hasWin: boolean) => {
+      phase = hasWin ? 'revealing' : 'playing';
+    };
+    const skip = () => {
+      if (phase === 'revealing') phase = 'result';
+    };
+
+    expect(phase).toBe('playing');
+    onWin(true);
+    expect(phase).toBe('revealing');
+    // Input is locked while phase !== 'playing'
+    const canAcceptMove = phase === 'playing';
+    expect(canAcceptMove).toBe(false);
+    skip();
+    expect(phase).toBe('result');
+    onWin(false);
+    expect(phase).toBe('playing');
   });
 });

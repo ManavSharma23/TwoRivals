@@ -1,61 +1,169 @@
 import { z } from 'zod';
 import { GameEngine, MoveResult, PlayerRole } from '@tworivals/shared';
 
-// 4x4 dots = 3x3 boxes (9 boxes), 12 horizontal edges + 12 vertical edges = 24 edges
-export interface DotsAndBoxesState {
-  hEdges: boolean[][]; // 4 rows x 3 cols
-  vEdges: boolean[][]; // 3 rows x 4 cols
-  boxes: (PlayerRole | null)[][]; // 3 rows x 3 cols
-  scores: { A: number; B: number };
-  turn: PlayerRole;
-  winner: PlayerRole | null;
+export type DotsSize = 3 | 4 | 5;
+export type DotsDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface DotsEdgeMove {
+  type: 'h' | 'v';
+  row: number;
+  col: number;
 }
 
-const MoveSchema = z.object({
+export interface DotsHistoryEntry extends DotsEdgeMove {
+  player: PlayerRole;
+  closed: number;
+}
+
+export interface DotsAndBoxesState {
+  size: DotsSize;
+  hEdges: (PlayerRole | null)[][]; // (size + 1) rows x size cols
+  vEdges: (PlayerRole | null)[][]; // size rows x (size + 1) cols
+  boxes: (PlayerRole | null)[][]; // size rows x size cols
+  scores: { A: number; B: number };
+  turn: PlayerRole;
+  startingPlayer: PlayerRole;
+  round: number;
+  winner: PlayerRole | 'draw' | null;
+  winReason?: string | null;
+  lastEdge: (DotsEdgeMove & { player: PlayerRole }) | null;
+  lastClosedCount: number;
+  history: DotsHistoryEntry[];
+  difficulty: DotsDifficulty;
+}
+
+const EdgeMoveSchema = z.object({
   type: z.enum(['h', 'v']),
-  row: z.number().int().min(0).max(3),
-  col: z.number().int().min(0).max(3),
+  row: z.number().int().min(0).max(5),
+  col: z.number().int().min(0).max(5),
 });
+
+const ActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('undo') }),
+  z.object({
+    action: z.literal('restart'),
+    size: z.union([z.literal(3), z.literal(4), z.literal(5)]).optional(),
+    difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
+  }),
+]);
+
+const MoveSchema = z.union([EdgeMoveSchema, ActionSchema]);
+
+function createEmptyBoard(
+  size: DotsSize = 3,
+  difficulty: DotsDifficulty = 'medium',
+  startingPlayer: PlayerRole = 'A',
+  round = 1
+): DotsAndBoxesState {
+  return {
+    size,
+    hEdges: Array.from({ length: size + 1 }, () => Array(size).fill(null)),
+    vEdges: Array.from({ length: size }, () => Array(size + 1).fill(null)),
+    boxes: Array.from({ length: size }, () => Array(size).fill(null)),
+    scores: { A: 0, B: 0 },
+    turn: startingPlayer,
+    startingPlayer,
+    round,
+    winner: null,
+    winReason: null,
+    lastEdge: null,
+    lastClosedCount: 0,
+    history: [],
+    difficulty,
+  };
+}
 
 export const dotsAndBoxesEngine: GameEngine<
   DotsAndBoxesState,
-  { type: 'h' | 'v'; row: number; col: number },
+  unknown,
   DotsAndBoxesState
 > = {
   id: 'dots_and_boxes',
   init(): DotsAndBoxesState {
-    return {
-      hEdges: Array.from({ length: 4 }, () => Array(3).fill(false)),
-      vEdges: Array.from({ length: 3 }, () => Array(4).fill(false)),
-      boxes: Array.from({ length: 3 }, () => Array(3).fill(null)),
-      scores: { A: 0, B: 0 },
-      turn: 'A',
-      winner: null,
-    };
+    return createEmptyBoard(4, 'medium');
   },
   validateAndApplyMove(state, player, rawMove): MoveResult<DotsAndBoxesState> {
-    if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
-    if (state.turn !== player) return { state, valid: false, error: 'NOT_YOUR_TURN' };
     const parsed = MoveSchema.safeParse(rawMove);
     if (!parsed.success) return { state, valid: false, error: 'INVALID_MOVE' };
 
+    if ('action' in parsed.data) {
+      const act = parsed.data;
+      if (act.action === 'restart') {
+        const swapFirst = act.size === undefined && act.difficulty === undefined;
+        const nextStarter: PlayerRole = swapFirst
+          ? (state.startingPlayer ?? 'A') === 'A'
+            ? 'B'
+            : 'A'
+          : 'A';
+        const nextRound = swapFirst ? (state.round ?? 1) + 1 : 1;
+        const next = createEmptyBoard(
+          act.size ?? state.size ?? 3,
+          act.difficulty ?? state.difficulty ?? 'medium',
+          nextStarter,
+          nextRound
+        );
+        return { state: next, valid: true, nextTurn: next.turn };
+      }
+
+      // undo: allow rolling back the requesting player's last non-capturing move
+      if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
+      if (state.turn !== player) return { state, valid: false, error: 'NOT_YOUR_TURN' };
+      const history = state.history ?? [];
+      const lastPlayerIdx = history.map((h) => h.player).lastIndexOf(player);
+      if (lastPlayerIdx === -1) return { state, valid: false, error: 'NOTHING_TO_UNDO' };
+      if (history[lastPlayerIdx].closed > 0) {
+        return { state, valid: false, error: 'CANNOT_UNDO_CAPTURE' };
+      }
+
+      const trimmed = history.slice(0, lastPlayerIdx);
+      const rebuilt = createEmptyBoard(state.size ?? 3, state.difficulty ?? 'medium');
+      let cur = rebuilt;
+      for (const h of trimmed) {
+        cur = dotsAndBoxesEngine.validateAndApplyMove(
+          cur,
+          h.player,
+          { type: h.type, row: h.row, col: h.col },
+          0
+        ).state;
+      }
+      return {
+        state: { ...cur, turn: player },
+        valid: true,
+        nextTurn: player,
+      };
+    }
+
+    if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
+    if (state.turn !== player) return { state, valid: false, error: 'NOT_YOUR_TURN' };
+
+    const size = state.size ?? 3;
     const { type, row, col } = parsed.data;
     const hEdges = state.hEdges.map((r) => [...r]);
     const vEdges = state.vEdges.map((r) => [...r]);
     const boxes = state.boxes.map((r) => [...r]);
 
     if (type === 'h') {
-      if (row > 3 || col > 2 || hEdges[row][col]) return { state, valid: false, error: 'INVALID_EDGE' };
-      hEdges[row][col] = true;
+      if (row > size || col >= size || hEdges[row][col] !== null) {
+        return { state, valid: false, error: 'INVALID_EDGE' };
+      }
+      hEdges[row][col] = player;
     } else {
-      if (row > 2 || col > 3 || vEdges[row][col]) return { state, valid: false, error: 'INVALID_EDGE' };
-      vEdges[row][col] = true;
+      if (row >= size || col > size || vEdges[row][col] !== null) {
+        return { state, valid: false, error: 'INVALID_EDGE' };
+      }
+      vEdges[row][col] = player;
     }
 
     let closed = 0;
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 3; c++) {
-        if (boxes[r][c] === null && hEdges[r][c] && hEdges[r + 1][c] && vEdges[r][c] && vEdges[r][c + 1]) {
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (
+          boxes[r][c] === null &&
+          hEdges[r][c] !== null &&
+          hEdges[r + 1][c] !== null &&
+          vEdges[r][c] !== null &&
+          vEdges[r][c + 1] !== null
+        ) {
           boxes[r][c] = player;
           closed++;
         }
@@ -64,12 +172,33 @@ export const dotsAndBoxesEngine: GameEngine<
 
     const scores = { ...state.scores, [player]: state.scores[player] + closed };
     const totalClosed = scores.A + scores.B;
-    const winner: PlayerRole | null =
-      totalClosed === 9 ? (scores.A > scores.B ? 'A' : 'B') : null;
+    const totalBoxes = size * size;
+    let winner: PlayerRole | 'draw' | null = null;
+    let winReason: string | null = null;
+    if (totalClosed === totalBoxes) {
+      winner = scores.A > scores.B ? 'A' : scores.B > scores.A ? 'B' : 'draw';
+      const hi = Math.max(scores.A, scores.B);
+      const lo = Math.min(scores.A, scores.B);
+      winReason = winner === 'draw' ? `${hi}–${lo} draw` : `${hi}–${lo} boxes`;
+    }
     const nextTurn: PlayerRole = closed > 0 ? player : player === 'A' ? 'B' : 'A';
+    const history = [...(state.history ?? []), { type, row, col, player, closed }];
 
     return {
-      state: { hEdges, vEdges, boxes, scores, turn: nextTurn, winner },
+      state: {
+        ...state,
+        size,
+        hEdges,
+        vEdges,
+        boxes,
+        scores,
+        turn: nextTurn,
+        winner,
+        winReason,
+        lastEdge: { type, row, col, player },
+        lastClosedCount: closed,
+        history,
+      },
       valid: true,
       winner,
       nextTurn: winner ? null : nextTurn,

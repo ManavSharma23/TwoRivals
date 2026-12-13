@@ -542,8 +542,8 @@ export function RpsBoard({
 
       {/* PHASE 2: 3-2-1 SHAKE REVEAL ANIMATION */}
       {phase === 'counting' && (
-        <div className="w-full max-w-md py-14 flex flex-col items-center justify-center gap-3">
-          <div className="w-24 h-24 rounded-full bg-[#10302b] border-2 border-[#2dd4bf] flex items-center justify-center shadow-[0_0_32px_rgba(45,212,191,0.25)] animate-bounce">
+        <div className="animate-phase-fade w-full max-w-md py-14 flex flex-col items-center justify-center gap-3">
+          <div className="w-24 h-24 rounded-full bg-[#10302b] border-2 border-[#2dd4bf] flex items-center justify-center shadow-[0_0_32px_rgba(45,212,191,0.25)] transition-transform duration-200 scale-105">
             <span className="font-grotesk font-bold text-4xl text-[#2dd4bf] tabular-nums">
               {countdownStep}
             </span>
@@ -559,7 +559,7 @@ export function RpsBoard({
           <div className="w-full flex items-center justify-center gap-4 sm:gap-8">
             {/* YOU */}
             <div
-              className={`flex-1 max-w-[230px] aspect-[4/3.6] rounded-3xl p-5 flex flex-col items-center justify-center gap-3 border-2 transition-all ${
+              className={`animate-rps-left-in flex-1 max-w-[230px] aspect-[4/3.6] rounded-3xl p-5 flex flex-col items-center justify-center gap-3 border-2 transition-all duration-300 ${
                 lastOutcome === 'win'
                   ? `bg-[#10302b] border-[#2dd4bf] shadow-[0_0_32px_rgba(45,212,191,0.28)] ${!reducedMotion ? 'animate-pulse' : ''}`
                   : lastOutcome === 'loss'
@@ -601,7 +601,7 @@ export function RpsBoard({
 
             {/* ATLASBOT */}
             <div
-              className={`flex-1 max-w-[230px] aspect-[4/3.6] rounded-3xl p-5 flex flex-col items-center justify-center gap-3 border-2 transition-all ${
+              className={`animate-rps-right-in flex-1 max-w-[230px] aspect-[4/3.6] rounded-3xl p-5 flex flex-col items-center justify-center gap-3 border-2 transition-all duration-300 ${
                 lastOutcome === 'loss'
                   ? `bg-[#2b1e08] border-[#ffb547] shadow-[0_0_32px_rgba(255,181,71,0.28)] ${!reducedMotion ? 'animate-pulse' : ''}`
                   : lastOutcome === 'win'
@@ -683,12 +683,12 @@ export function RpsBoard({
       {/* SERIES-END RESULT MODAL (modeled after Dots & Boxes) */}
       {showSeriesModal && state.winner && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          className="animate-modal-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="rps-result-title"
         >
-          <div className="w-full max-w-md rounded-3xl bg-[#151c19] border border-[#2a3a34] p-7 text-center shadow-2xl">
+          <div className="animate-modal-card-in w-full max-w-md rounded-3xl bg-[#151c19] border border-[#2a3a34] p-7 text-center shadow-2xl">
             <div
               className={`mx-auto mb-4 w-14 h-14 rounded-full flex items-center justify-center border ${
                 state.winner === yourRole

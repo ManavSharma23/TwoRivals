@@ -466,9 +466,9 @@ export function DotsAndBoxesBoard({
           role="dialog"
           aria-modal="true"
           aria-labelledby="dots-result-title"
-          className="fixed inset-0 z-50 bg-[#0e1311]/85 backdrop-blur-sm flex items-center justify-center p-5"
+          className="animate-modal-fade-in fixed inset-0 z-50 bg-[#0e1311]/85 backdrop-blur-sm flex items-center justify-center p-5"
         >
-          <div className="max-w-md w-full rounded-3xl bg-[#151c19] border border-[#2a3a34] p-7 text-center space-y-5 shadow-2xl">
+          <div className="animate-modal-card-in max-w-md w-full rounded-3xl bg-[#151c19] border border-[#2a3a34] p-7 text-center space-y-5 shadow-2xl">
             <div className="w-14 h-14 rounded-full bg-[#10302b] border border-[#2dd4bf] flex items-center justify-center mx-auto">
               <Trophy className="w-7 h-7 text-[#2dd4bf]" aria-hidden="true" />
             </div>

@@ -172,6 +172,72 @@
   animation: row-bounce 0.45s ease-out;
 }
 
+@keyframes modal-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-card-in {
+  0% { opacity: 0; transform: scale(0.94) translateY(10px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes phase-fade {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes disc-drop {
+  0% { transform: translateY(-280%); opacity: 0.85; }
+  75% { transform: translateY(6%); opacity: 1; }
+  88% { transform: translateY(-4%); }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes svg-line-draw {
+  from { stroke-dashoffset: 160; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes rps-left-in {
+  0% { opacity: 0; transform: translateX(-22px) scale(0.92); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes rps-right-in {
+  0% { opacity: 0; transform: translateX(22px) scale(0.92); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+.animate-modal-fade-in {
+  animation: modal-fade-in 0.22s ease-out both;
+}
+
+.animate-modal-card-in {
+  animation: modal-card-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-phase-fade {
+  animation: phase-fade 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-disc-drop {
+  animation: disc-drop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-svg-line-draw {
+  stroke-dasharray: 160;
+  animation: svg-line-draw 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-rps-left-in {
+  animation: rps-left-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-rps-right-in {
+  animation: rps-right-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-dice-tumble,
   .animate-rule-pop-in,
@@ -180,7 +246,14 @@
   .animate-confetti-fall,
   .animate-tile-pop,
   .animate-tile-flip,
-  .animate-row-bounce {
+  .animate-row-bounce,
+  .animate-modal-fade-in,
+  .animate-modal-card-in,
+  .animate-phase-fade,
+  .animate-disc-drop,
+  .animate-svg-line-draw,
+  .animate-rps-left-in,
+  .animate-rps-right-in {
     animation: none;
   }
 }

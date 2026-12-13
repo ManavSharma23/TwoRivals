@@ -208,6 +208,7 @@ export function Connect4Board({
                   strokeWidth="2.8"
                   strokeLinecap="round"
                   strokeOpacity="0.9"
+                  className={!reducedMotion ? 'animate-svg-line-draw' : undefined}
                 />
               </svg>
             )}
@@ -253,7 +254,11 @@ export function Connect4Board({
                               ? { animationDelay: `${winIdx * 120}ms` }
                               : undefined
                           }
-                          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full transition-all duration-300 flex items-center justify-center ${
+                          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full transition-all duration-500 ease-out flex items-center justify-center ${
+                            state.lastMove?.row === r && state.lastMove?.col === c && !reducedMotion
+                              ? 'animate-disc-drop'
+                              : ''
+                          } ${
                             isMine
                               ? 'bg-gradient-to-br from-[#60A5FA] via-[#3B82F6] to-[#1D4ED8] shadow-[inset_0_3px_5px_rgba(255,255,255,0.45),inset_0_-4px_6px_rgba(0,0,0,0.45),0_2px_6px_rgba(0,0,0,0.5)] ring-2 ring-inset ring-blue-300/30'
                               : 'bg-gradient-to-br from-[#FB7185] via-[#EF4444] to-[#B91C1C] shadow-[inset_0_3px_5px_rgba(255,255,255,0.4),inset_0_-4px_6px_rgba(0,0,0,0.45),0_2px_6px_rgba(0,0,0,0.5)] ring-2 ring-inset ring-red-300/30'
@@ -294,12 +299,12 @@ export function Connect4Board({
       {/* Result Modal (shown only after reveal phase completes) */}
       {isResult && winInfo && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          className="animate-modal-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="c4-result-title"
         >
-          <div className="w-full max-w-md rounded-3xl bg-[#151c19] border border-[#2a3a34] p-7 text-center shadow-2xl">
+          <div className="animate-modal-card-in w-full max-w-md rounded-3xl bg-[#151c19] border border-[#2a3a34] p-7 text-center shadow-2xl">
             <div
               className={`mx-auto mb-4 w-14 h-14 rounded-full flex items-center justify-center border ${
                 winInfo.winner === yourRole

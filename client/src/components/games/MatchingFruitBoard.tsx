@@ -411,7 +411,7 @@ export function MatchingFruitBoard({
       {isRevealing && winInfo && (
         <div
           onClick={skip}
-          className="inline-flex items-center gap-3 px-4 py-2 rounded-full bg-[#152D28] border border-[#34D399]/60 shadow-xl text-xs sm:text-sm font-bold text-white cursor-pointer"
+          className="animate-phase-fade inline-flex items-center gap-3 px-4 py-2 rounded-full bg-[#152D28] border border-[#34D399]/60 shadow-xl text-xs sm:text-sm font-bold text-white cursor-pointer"
         >
           <span className="text-[#34D399]">{winInfo.reason}</span>
           <button
@@ -429,7 +429,7 @@ export function MatchingFruitBoard({
 
       {/* End-of-Game Banner & Confetti (shown only after reveal phase) */}
       {isResult && winInfo && (
-        <div className="relative w-full max-w-md rounded-2xl bg-[#152D28] border border-[#34D399]/50 p-5 text-center space-y-3 shadow-2xl overflow-hidden">
+        <div className="animate-modal-card-in relative w-full max-w-md rounded-2xl bg-[#152D28] border border-[#34D399]/50 p-5 text-center space-y-3 shadow-2xl overflow-hidden">
           {state.winner === yourRole && (
             <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
               {Array.from({ length: 16 }).map((_, idx) => (

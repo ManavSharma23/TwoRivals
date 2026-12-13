@@ -495,7 +495,7 @@ export function WordleRaceBoard({
       {isRevealing && winInfo && (
         <div
           onClick={skip}
-          className="w-full max-w-md rounded-2xl bg-[#22253A] border border-emerald-400/50 p-4 text-center space-y-2 shadow-xl cursor-pointer"
+          className="animate-phase-fade w-full max-w-md rounded-2xl bg-[#22253A] border border-emerald-400/50 p-4 text-center space-y-2 shadow-xl cursor-pointer"
         >
           <p className="text-sm font-extrabold text-emerald-300">{winInfo.reason}</p>
           {state.targetWord && (
@@ -526,7 +526,7 @@ export function WordleRaceBoard({
 
       {/* Match Over Banner (shown only after reveal phase completes) */}
       {isResult && winInfo && (
-        <div className="w-full max-w-md rounded-2xl bg-[#22253A] border border-indigo-400/50 p-5 text-center space-y-3 shadow-2xl">
+        <div className="animate-modal-card-in w-full max-w-md rounded-2xl bg-[#22253A] border border-indigo-400/50 p-5 text-center space-y-3 shadow-2xl">
           <h3 className="text-xl font-black text-white">
             {state.winner === 'draw'
               ? 'Draw!'

@@ -21,8 +21,8 @@ export function SeriesModal({
   const won = seriesWinner === yourRole;
   const opp: PlayerRole = yourRole === 'A' ? 'B' : 'A';
   return (
-    <div className="fixed inset-0 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-6 z-50">
-      <div className="max-w-sm w-full bg-navy-900 border border-navy-700/80 rounded-2xl p-6 text-center space-y-5 shadow-navy-card">
+    <div className="animate-modal-fade-in fixed inset-0 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-6 z-50">
+      <div className="animate-modal-card-in max-w-sm w-full bg-navy-900 border border-navy-700/80 rounded-2xl p-6 text-center space-y-5 shadow-navy-card">
         <div
           className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto border ${
             won

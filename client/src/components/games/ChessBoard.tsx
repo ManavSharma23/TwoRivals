@@ -277,6 +277,7 @@ export function ChessBoard({
   const [reactionCooldown, setReactionCooldown] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [dismissedEndModal, setDismissedEndModal] = useState(false);
+  const [glide, setGlide] = useState<{ sq: string; dxPct: number; dyPct: number; active: boolean } | null>(null);
 
   const moveListRef = useRef<HTMLDivElement | null>(null);
   const prevMovesLenRef = useRef<number>(state.moves?.length ?? 0);
@@ -362,9 +363,29 @@ export function ChessBoard({
         setIncFlash(mover);
         setTimeout(() => setIncFlash(null), 900);
       }
+
+      if (state.lastMove && !reducedMotion) {
+        const fFiles = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+        const ff = fFiles.indexOf(state.lastMove.from[0]);
+        const fr = 8 - Number(state.lastMove.from[1]);
+        const tf = fFiles.indexOf(state.lastMove.to[0]);
+        const tr = 8 - Number(state.lastMove.to[1]);
+        if (ff >= 0 && tf >= 0) {
+          const whiteBottom = (myColor === 'w') !== flipped;
+          const dxVisual = whiteBottom ? ff - tf : tf - ff;
+          const dyVisual = whiteBottom ? fr - tr : tr - fr;
+          const targetSq = state.lastMove.to;
+          setGlide({ sq: targetSq, dxPct: dxVisual * 100, dyPct: dyVisual * 100, active: false });
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              setGlide((prev) => (prev && prev.sq === targetSq ? { ...prev, active: true } : prev));
+            });
+          });
+        }
+      }
     }
     prevMovesLenRef.current = len;
-  }, [moves, state.turn, state.winner, state.timeControl?.incMs]);
+  }, [moves, state.turn, state.winner, state.timeControl?.incMs, state.lastMove, reducedMotion, myColor, flipped]);
 
   useEffect(() => {
     if (state.winner && state.winner !== prevWinnerRef.current) {
@@ -790,6 +811,7 @@ export function ChessBoard({
                         stroke="#EF4444"
                         strokeWidth="1.6"
                         strokeOpacity="0.88"
+                        className={!reducedMotion ? 'animate-svg-line-draw' : undefined}
                         markerEnd="url(#chess-mate-arrow)"
                       />
                     );
@@ -929,14 +951,24 @@ export function ChessBoard({
                         />
                       )}
 
-                      {pieceCode && !isBeingDragged && (
-                        <div
-                          className={`relative z-10 w-[84%] h-[84%] transition-transform duration-[140ms] ease-out ${canDrag ? 'cursor-grab active:cursor-grabbing hover:scale-[1.04]' : ''
-                            } ${isSel ? 'scale-105' : ''}`}
-                        >
-                          <ChessPieceSvg code={pieceCode} pieceSet={pieceSet} />
-                        </div>
-                      )}
+                      {pieceCode && !isBeingDragged && (() => {
+                        const isGliding = glide?.sq === sq;
+                        const style = isGliding
+                          ? {
+                              transform: glide.active ? 'translate(0%, 0%)' : `translate(${glide.dxPct}%, ${glide.dyPct}%)`,
+                              transition: glide.active ? 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+                            }
+                          : undefined;
+                        return (
+                          <div
+                            style={style}
+                            className={`relative z-10 w-[84%] h-[84%] transition-transform duration-[160ms] ease-out ${canDrag ? 'cursor-grab active:cursor-grabbing hover:scale-[1.04]' : ''
+                              } ${isSel ? 'scale-105' : ''}`}
+                          >
+                            <ChessPieceSvg code={pieceCode} pieceSet={pieceSet} />
+                          </div>
+                        );
+                      })()}
                     </button>
                   );
                 })
@@ -1414,7 +1446,7 @@ export function ChessBoard({
       {isRevealing && winInfo && (
         <div
           onClick={skip}
-          className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2 rounded-full bg-[#161B26]/95 border border-[#F5B82E]/60 shadow-2xl text-xs sm:text-sm font-bold text-white cursor-pointer ${!reducedMotion ? 'animate-pulse' : ''}`}
+          className="animate-phase-fade fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2 rounded-full bg-[#161B26]/95 border border-[#F5B82E]/60 shadow-2xl text-xs sm:text-sm font-bold text-white cursor-pointer"
         >
           <span className="text-[#F5B82E]">{winInfo.reason}</span>
           <span className="text-white/40">·</span>
@@ -1444,9 +1476,9 @@ export function ChessBoard({
           role="dialog"
           aria-modal="true"
           aria-labelledby="chess-end-title"
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-5"
+          className="animate-modal-fade-in fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-5"
         >
-          <div className="max-w-sm w-full rounded-2xl bg-[#161B26] border border-[#F5B82E]/50 p-6 text-center space-y-4 shadow-2xl">
+          <div className="animate-modal-card-in max-w-sm w-full rounded-2xl bg-[#161B26] border border-[#F5B82E]/50 p-6 text-center space-y-4 shadow-2xl">
             <h3 id="chess-end-title" className="text-2xl font-black text-white">
               {state.winner === yourRole
                 ? 'You Win!'

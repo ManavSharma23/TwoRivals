@@ -1,8 +1,11 @@
+import { useMemo } from 'react';
 import { PlayerRole } from '@tworivals/shared';
+import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 
 export function MiniBattleshipBoard({
   state,
   yourRole,
+  onRevealComplete,
   onMove,
 }: {
   state: {
@@ -11,10 +14,20 @@ export function MiniBattleshipBoard({
     oppPlaced: boolean;
     myShots: { x: number; y: number; hit: boolean }[];
     turn: PlayerRole;
+    winner?: PlayerRole | null;
   };
   yourRole: PlayerRole;
+  onRevealComplete?: () => void;
   onMove: (m: unknown) => void;
 }) {
+  const winInfo: WinInfo | null = useMemo(() => {
+    if (!state.winner) return null;
+    return { winner: state.winner, reason: 'All enemy ships sunk!' };
+  }, [state.winner]);
+
+  const { isRevealing, skip } = useRevealThenResult(winInfo, 2000, {
+    onResult: onRevealComplete,
+  });
   const autoPlace = () => {
     onMove({
       action: 'place',
@@ -44,10 +57,32 @@ export function MiniBattleshipBoard({
     );
   }
 
-  const isMyTurn = state.turn === yourRole;
+  const isMyTurn = state.turn === yourRole && !state.winner && !isRevealing;
   return (
-    <div className="flex flex-col items-center gap-3">
-      <div className="text-xs text-navy-200">{isMyTurn ? 'Your Turn — Fire!' : "Opponent's Turn"}</div>
+    <div className="flex flex-col items-center gap-3" onClick={isRevealing ? skip : undefined}>
+      <div className="flex items-center gap-2 text-xs text-navy-200">
+        <span>
+          {state.winner
+            ? state.winner === yourRole
+              ? 'All enemy ships sunk!'
+              : 'Your fleet was sunk!'
+            : isMyTurn
+              ? 'Your Turn — Fire!'
+              : "Opponent's Turn"}
+        </span>
+        {isRevealing && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              skip();
+            }}
+            className="px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white"
+          >
+            Skip
+          </button>
+        )}
+      </div>
       <div className="grid grid-cols-6 gap-1.5">
         {Array.from({ length: 6 }).map((_, y) =>
           Array.from({ length: 6 }).map((__, x) => {

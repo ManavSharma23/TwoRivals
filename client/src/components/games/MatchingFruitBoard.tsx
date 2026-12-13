@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlayerRole } from '@tworivals/shared';
 import { ArrowDown, RotateCcw, Sparkles, Swords, Timer } from 'lucide-react';
 import { sound } from '../../lib/sound';
+import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 
 type GridSize = '4x3' | '4x4' | '6x4' | '6x6';
 type Difficulty = 'easy' | 'medium' | 'hard';
@@ -40,6 +41,7 @@ export function MatchingFruitBoard({
   yourRole,
   opponentName = 'Opponent',
   onLeave,
+  onRevealComplete,
   onMove,
 }: {
   state: {
@@ -48,6 +50,7 @@ export function MatchingFruitBoard({
     turn: PlayerRole;
     pendingReset?: boolean;
     lastOutcome?: 'match' | 'mismatch' | null;
+    lastMatchedPair?: [number, number] | null;
     moves?: number;
     gridSize?: GridSize;
     difficulty?: Difficulty;
@@ -56,6 +59,7 @@ export function MatchingFruitBoard({
   yourRole: PlayerRole;
   opponentName?: string;
   onLeave?: () => void;
+  onRevealComplete?: () => void;
   onMove: (
     m:
       | { index: number }
@@ -63,6 +67,21 @@ export function MatchingFruitBoard({
   ) => void;
 }) {
   const isBotMatch = opponentName === 'AtlasBot';
+  const totalPairsForWin = Math.floor(state.tiles.length / 2);
+
+  const winInfo: WinInfo | null = useMemo(() => {
+    if (!state.winner) return null;
+    return {
+      winner: state.winner,
+      reason: `You matched ${state.scores[yourRole]} of ${totalPairsForWin} pairs`,
+    };
+  }, [state.winner, state.scores, yourRole, totalPairsForWin]);
+
+  const { isRevealing, isResult, reducedMotion, skip } = useRevealThenResult(
+    winInfo,
+    2200,
+    { onResult: onRevealComplete },
+  );
   const gridSize: GridSize = state.gridSize ?? '4x4';
   const difficulty: Difficulty = state.difficulty ?? 'medium';
   const cols = gridSize === '6x4' || gridSize === '6x6' ? 6 : 4;
@@ -345,11 +364,18 @@ export function MatchingFruitBoard({
 
                   {/* Card Front (Revealed Fruit) */}
                   <div
-                    className={`backface-hidden rotate-y-180 absolute inset-0 rounded-xl flex items-center justify-center ${
-                      isYours
-                        ? 'bg-[#ECFDF5] border-2 border-solid border-[#34D399] shadow-[0_0_16px_rgba(52,211,153,0.3)]'
+                    style={
+                      isRevealing && isMatched && !state.lastMatchedPair?.includes(i) && !reducedMotion
+                        ? { animationDelay: `${i * 45}ms` }
+                        : undefined
+                    }
+                    className={`backface-hidden rotate-y-180 absolute inset-0 rounded-xl flex items-center justify-center transition-all ${
+                      isRevealing && state.lastMatchedPair?.includes(i)
+                        ? 'bg-[#ECFDF5] border-2 border-[#F5B82E] ring-4 ring-[#F5B82E]/80 scale-105 shadow-[0_0_24px_rgba(245,184,46,0.75)]'
+                        : isYours
+                        ? `bg-[#ECFDF5] border-2 border-solid border-[#34D399] shadow-[0_0_16px_rgba(52,211,153,0.3)] ${isRevealing && isMatched && !reducedMotion ? 'animate-pulse' : ''}`
                         : isOppClaim
-                        ? 'bg-[#FEF2F2] border-2 border-dashed border-[#F87171] shadow-[0_0_14px_rgba(248,113,113,0.25)]'
+                        ? `bg-[#FEF2F2] border-2 border-dashed border-[#F87171] shadow-[0_0_14px_rgba(248,113,113,0.25)] ${isRevealing && isMatched && !reducedMotion ? 'animate-pulse' : ''}`
                         : isBotFlip
                         ? `${meta?.faceBg ?? 'bg-[#FEF9E7]'} border-2 border-[#F87171] ring-2 ring-[#F87171]/60 shadow-[0_0_18px_rgba(248,113,113,0.4)]`
                         : `${meta?.faceBg ?? 'bg-[#FEF9E7]'} border-2 border-[#FDE68A] shadow-[0_0_18px_rgba(253,230,138,0.38)]`
@@ -381,8 +407,28 @@ export function MatchingFruitBoard({
         </div>
       </div>
 
-      {/* End-of-Game Banner & Confetti */}
-      {state.winner && (
+      {/* Reveal Banner during revealing phase */}
+      {isRevealing && winInfo && (
+        <div
+          onClick={skip}
+          className="inline-flex items-center gap-3 px-4 py-2 rounded-full bg-[#152D28] border border-[#34D399]/60 shadow-xl text-xs sm:text-sm font-bold text-white cursor-pointer"
+        >
+          <span className="text-[#34D399]">{winInfo.reason}</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              skip();
+            }}
+            className="px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold"
+          >
+            Skip
+          </button>
+        </div>
+      )}
+
+      {/* End-of-Game Banner & Confetti (shown only after reveal phase) */}
+      {isResult && winInfo && (
         <div className="relative w-full max-w-md rounded-2xl bg-[#152D28] border border-[#34D399]/50 p-5 text-center space-y-3 shadow-2xl overflow-hidden">
           {state.winner === yourRole && (
             <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
@@ -402,7 +448,7 @@ export function MatchingFruitBoard({
 
           <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#34D399]">
             <Sparkles className="w-4 h-4" aria-hidden="true" />
-            Match Complete
+            {winInfo.reason}
           </div>
           <h3 className="text-2xl font-black text-white">
             {state.winner === yourRole

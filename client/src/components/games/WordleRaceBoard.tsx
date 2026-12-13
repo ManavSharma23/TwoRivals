@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isValidWordleWord, PlayerRole } from '@tworivals/shared';
+import { PlayerRole } from '@tworivals/shared';
 import { Delete, Eye, RotateCcw, Swords } from 'lucide-react';
 import { sound } from '../../lib/sound';
+import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 
-type EvalState = 'correct' | 'present' | 'absent';
+type TileState = 'correct' | 'present' | 'absent';
 type Difficulty = 'easy' | 'medium' | 'hard';
+type EndReason = 'solved' | 'most_greens' | 'fewest_guesses' | 'earliest_best_row' | 'draw';
 
 const KEYBOARD_ROWS = [
   ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
@@ -12,10 +14,18 @@ const KEYBOARD_ROWS = [
   ['ENTER', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'BACK'],
 ];
 
-const EVAL_PRIORITY: Record<EvalState, number> = {
+const EVAL_PRIORITY: Record<TileState, number> = {
   absent: 1,
   present: 2,
   correct: 3,
+};
+
+const END_REASON_TEXT: Record<EndReason, string> = {
+  solved: 'First to solve the word!',
+  most_greens: 'Tie-break: Most unique green positions!',
+  fewest_guesses: 'Tie-break: Fewest guesses used!',
+  earliest_best_row: 'Tie-break: Earliest best row!',
+  draw: 'Evenly matched — Draw!',
 };
 
 function formatTime(ms: number): string {
@@ -25,38 +35,44 @@ function formatTime(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+function countUniqueGreens(rows: TileState[][]): number {
+  const locked = new Set<number>();
+  for (const row of rows) {
+    for (let i = 0; i < 5; i++) {
+      if (row[i] === 'correct') locked.add(i);
+    }
+  }
+  return locked.size;
+}
+
 export function WordleRaceBoard({
   state,
   yourRole = 'A',
   opponentName = 'Opponent',
   onLeave,
+  onRevealComplete,
   onMove,
 }: {
   state: {
-    myGuesses: { word: string; evals: EvalState[] }[];
-    oppEvals: EvalState[][];
-    scores?: { A: number; B: number };
-    failedRounds?: number;
-    missedWords?: string[];
-    round?: number;
-    roundDeadlineMs?: number;
-    pendingNextRound?: boolean;
-    roundResult?: { winner: PlayerRole | null; answer: string; round: number } | null;
+    myGuesses: { word: string; evals: TileState[] }[];
+    oppEvals: TileState[][];
+    matchDeadlineMs?: number;
     difficulty?: Difficulty;
     winner?: PlayerRole | 'draw' | null;
+    endReason?: EndReason;
+    targetWord?: string;
   };
   yourRole?: PlayerRole;
   opponentName?: string;
   onLeave?: () => void;
+  onRevealComplete?: () => void;
   onMove: (
     m:
       | { word: string }
-      | { action: 'restart' | 'round_timeout'; difficulty?: Difficulty }
+      | { action: 'restart' | 'timeout'; difficulty?: Difficulty }
   ) => void;
 }) {
   const isBotMatch = opponentName === 'AtlasBot';
-  const round = state.round ?? 1;
-  const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
   const difficulty: Difficulty = state.difficulty ?? 'medium';
 
   const [currentGuess, setCurrentGuess] = useState('');
@@ -71,17 +87,35 @@ export function WordleRaceBoard({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [announcement, setAnnouncement] = useState('');
 
-  const timeoutSentRoundRef = useRef<number | null>(null);
+  const timeoutSentRef = useRef<number | null>(null);
   const prevGuessCountRef = useRef(state.myGuesses.length);
   const prevOppCountRef = useRef(state.oppEvals.length);
 
-  const isSolved = state.myGuesses.some((g) => g.evals.every((e) => e === 'correct'));
+  const isSolvedRowIdx = state.myGuesses.findIndex((g) => g.evals.every((e) => e === 'correct'));
+  const isSolved = isSolvedRowIdx !== -1;
   const oppSolvedRowIdx = state.oppEvals.findIndex((row) =>
     row.every((e) => e === 'correct')
   );
   const oppSolved = oppSolvedRowIdx !== -1;
-  const lockedByRound = Boolean(state.winner || state.pendingNextRound || oppSolved || isSolved);
-  const canType = !lockedByRound && state.myGuesses.length < 6;
+  const canType = !state.winner && !oppSolved && !isSolved && state.myGuesses.length < 6;
+
+  const winInfo: WinInfo | null = useMemo(() => {
+    if (!state.winner) return null;
+    let reason = state.endReason ? END_REASON_TEXT[state.endReason] : 'Match complete';
+    if (state.winner === yourRole && isSolved) {
+      const n = isSolvedRowIdx + 1;
+      reason = `Solved in ${n} ${n === 1 ? 'guess' : 'guesses'}`;
+    } else if (state.winner !== 'draw' && state.winner !== yourRole && oppSolved) {
+      reason = `${opponentName} solved it in ${oppSolvedRowIdx + 1}`;
+    }
+    return { winner: state.winner, reason };
+  }, [state.winner, state.endReason, yourRole, isSolved, isSolvedRowIdx, oppSolved, oppSolvedRowIdx, opponentName]);
+
+  const { isRevealing, isResult, reducedMotion, skip } = useRevealThenResult(
+    winInfo,
+    2000,
+    { onResult: onRevealComplete },
+  );
 
   useEffect(() => {
     try {
@@ -92,28 +126,31 @@ export function WordleRaceBoard({
   }, [colorBlind]);
 
   useEffect(() => {
-    setCurrentGuess('');
-    setShakeMsg(null);
-  }, [round]);
+    if (state.myGuesses.length === 0) {
+      setCurrentGuess('');
+      setShakeMsg(null);
+      timeoutSentRef.current = null;
+    }
+  }, [state.myGuesses.length, state.matchDeadlineMs]);
 
-  // Round countdown timer
+  // 120-second shared match clock
   useEffect(() => {
-    if (!state.roundDeadlineMs || state.winner || state.pendingNextRound) return;
+    if (!state.matchDeadlineMs || state.winner) return;
     setNowMs(Date.now());
     const id = setInterval(() => {
       const now = Date.now();
       setNowMs(now);
       if (
-        state.roundDeadlineMs &&
-        now >= state.roundDeadlineMs &&
-        timeoutSentRoundRef.current !== round
+        state.matchDeadlineMs &&
+        now >= state.matchDeadlineMs &&
+        timeoutSentRef.current !== state.matchDeadlineMs
       ) {
-        timeoutSentRoundRef.current = round;
-        onMove({ action: 'round_timeout' });
+        timeoutSentRef.current = state.matchDeadlineMs;
+        onMove({ action: 'timeout' });
       }
     }, 500);
     return () => clearInterval(id);
-  }, [state.roundDeadlineMs, state.winner, state.pendingNextRound, round, onMove]);
+  }, [state.matchDeadlineMs, state.winner, onMove]);
 
   // Sound + screen-reader announcements
   useEffect(() => {
@@ -153,10 +190,6 @@ export function WordleRaceBoard({
     if (!canType) return;
     if (currentGuess.length < 5) {
       triggerShake('Not enough letters');
-      return;
-    }
-    if (!isValidWordleWord(currentGuess)) {
-      triggerShake('Not in word list');
       return;
     }
     onMove({ word: currentGuess });
@@ -203,7 +236,7 @@ export function WordleRaceBoard({
   }, [handleKey]);
 
   const keyStates = useMemo(() => {
-    const map: Record<string, EvalState> = {};
+    const map: Record<string, TileState> = {};
     for (const guess of state.myGuesses) {
       guess.word.split('').forEach((ch, idx) => {
         const ev = guess.evals[idx];
@@ -215,6 +248,15 @@ export function WordleRaceBoard({
     }
     return map;
   }, [state.myGuesses]);
+
+  const myUniqueGreens = useMemo(
+    () => countUniqueGreens(state.myGuesses.map((g) => g.evals)),
+    [state.myGuesses]
+  );
+  const oppUniqueGreens = useMemo(
+    () => countUniqueGreens(state.oppEvals),
+    [state.oppEvals]
+  );
 
   const correctClass = colorBlind
     ? 'bg-[#EA580C] shadow-[0_2px_8px_rgba(234,88,12,0.4)]'
@@ -231,8 +273,9 @@ export function WordleRaceBoard({
     ? `${opponentName} is out of guesses`
     : `${opponentName} is guessing... (${state.oppEvals.length}/6)`;
 
-  const remainingMs = state.roundDeadlineMs ? Math.max(0, state.roundDeadlineMs - nowMs) : null;
-  const timerPct = remainingMs !== null ? Math.min(100, (remainingMs / 180_000) * 100) : 100;
+  const remainingMs = state.matchDeadlineMs ? Math.max(0, state.matchDeadlineMs - nowMs) : null;
+  const timerPct = remainingMs !== null ? Math.min(100, (remainingMs / 120_000) * 100) : 100;
+  const lowTime = remainingMs !== null && remainingMs < 20_000;
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -240,15 +283,20 @@ export function WordleRaceBoard({
         {announcement}
       </div>
 
-      {/* Single Top Info Row + Difficulty + Color-Blind Toggle */}
+      {/* Single Info Row + 120s Clock + Difficulty + Color-Blind Toggle */}
       <div className="w-full flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-semibold text-white/75">
-          Round {round} · Your guess {Math.min(6, state.myGuesses.length + (canType ? 1 : 0))}/6
+          Your guess {Math.min(6, state.myGuesses.length + (canType ? 1 : 0))}/6 ·{' '}
+          <span className="text-emerald-300">{myUniqueGreens}/5 greens</span>
         </span>
 
         <div className="flex items-center gap-2">
-          {remainingMs !== null && !state.winner && !state.pendingNextRound && (
-            <span className="font-mono font-bold text-white/65 tabular-nums">
+          {remainingMs !== null && !state.winner && (
+            <span
+              className={`font-mono font-black tabular-nums px-2 py-0.5 rounded-md ${
+                lowTime ? 'bg-coral-500/20 text-coral-300' : 'text-white/80'
+              }`}
+            >
               {formatTime(remainingMs)}
             </span>
           )}
@@ -289,17 +337,19 @@ export function WordleRaceBoard({
         </div>
       </div>
 
-      {/* Thin Round Timer Bar */}
-      {remainingMs !== null && !state.winner && !state.pendingNextRound && (
+      {/* Thin 120s Clock Bar */}
+      {remainingMs !== null && !state.winner && (
         <div className="w-full h-1 rounded-full bg-white/[0.07] overflow-hidden">
           <div
-            className="h-full bg-indigo-400 transition-all duration-500"
+            className={`h-full transition-all duration-500 ${
+              lowTime ? 'bg-coral-400' : 'bg-indigo-400'
+            }`}
             style={{ width: `${timerPct}%` }}
           />
         </div>
       )}
 
-      {/* Invalid Word / Waiting / Opponent Solved Banners */}
+      {/* Short Guess / Waiting / Opponent Solved Banners */}
       {shakeMsg && (
         <div
           role="alert"
@@ -309,7 +359,7 @@ export function WordleRaceBoard({
         </div>
       )}
 
-      {!state.winner && !state.pendingNextRound && state.myGuesses.length >= 6 && !isSolved && (
+      {!state.winner && state.myGuesses.length >= 6 && !isSolved && (
         <div className="px-4 py-1.5 rounded-full bg-white/[0.07] border border-white/15 text-xs font-semibold text-white/85">
           Out of guesses — Waiting for opponent…
         </div>
@@ -318,30 +368,6 @@ export function WordleRaceBoard({
       {!state.winner && oppSolved && !isSolved && (
         <div className="px-4 py-1.5 rounded-full bg-coral-500/20 border border-coral-400/50 text-xs font-bold text-coral-200">
           {opponentName} solved it in {oppSolvedRowIdx + 1}!
-        </div>
-      )}
-
-      {/* Round Result Card (between rounds) */}
-      {state.pendingNextRound && state.roundResult && (
-        <div className="w-full max-w-md rounded-2xl bg-[#22253A] border border-[#F5B82E]/50 p-4 text-center space-y-1.5 shadow-xl">
-          <p className="text-sm font-black text-white">
-            {state.roundResult.winner === yourRole
-              ? `You won Round ${state.roundResult.round}!`
-              : state.roundResult.winner
-              ? `${opponentName} won Round ${state.roundResult.round}`
-              : `Draw – nobody got the word`}
-          </p>
-          <p className="text-xs text-[#FDE68A]">
-            The word was{' '}
-            <span className="font-mono font-black tracking-widest text-white">
-              {state.roundResult.answer}
-            </span>
-          </p>
-          {state.roundResult.winner === null && (
-            <p className="text-[11px] text-white/60">
-              Failed rounds: {state.failedRounds ?? 0} of 3 — starting next word…
-            </p>
-          )}
         </div>
       )}
 
@@ -365,12 +391,15 @@ export function WordleRaceBoard({
                   if (submitted) {
                     const ch = submitted.word[colIdx] ?? '';
                     const ev = submitted.evals[colIdx];
+                    const isWinningRow = isSolved && rowIdx === isSolvedRowIdx;
                     return (
                       <div
                         key={colIdx}
                         aria-label={`Row ${rowIdx + 1}, letter ${colIdx + 1}, ${ch}, ${ev}`}
-                        style={{ animationDelay: `${colIdx * 75}ms` }}
-                        className={`animate-tile-flip relative w-11 h-11 sm:w-12 sm:h-12 rounded-lg flex items-center justify-center font-black text-lg text-white select-none ${
+                        style={{ animationDelay: `${colIdx * (isWinningRow ? 90 : 75)}ms` }}
+                        className={`${
+                          isWinningRow && !reducedMotion ? 'animate-bounce ring-2 ring-emerald-300/80' : 'animate-tile-flip'
+                        } relative w-11 h-11 sm:w-12 sm:h-12 rounded-lg flex items-center justify-center font-black text-lg text-white select-none ${
                           ev === 'correct'
                             ? correctClass
                             : ev === 'present'
@@ -413,7 +442,7 @@ export function WordleRaceBoard({
           })}
         </div>
 
-        {/* Right: Opponent Mini-Grid Card */}
+        {/* Right: Opponent Mini-Grid Card (Zero Spoilers) */}
         <div className="rounded-2xl bg-[#22253A]/90 border border-white/10 p-4 flex flex-col justify-between gap-3 w-full sm:w-auto sm:min-w-[210px] max-w-[260px]">
           <div className="flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
@@ -422,6 +451,7 @@ export function WordleRaceBoard({
                 {opponentName} · {state.oppEvals.length}/6
               </span>
             </div>
+            <span className="text-[11px] font-mono text-white/50">{oppUniqueGreens}/5</span>
           </div>
 
           <div className="space-y-1.5 mx-auto" aria-label="Opponent progress grid">
@@ -461,44 +491,57 @@ export function WordleRaceBoard({
         </div>
       </div>
 
-      {/* End-of-Series Modal/Banner */}
-      {state.winner && (
+      {/* Reveal Banner (hold ~2s before showing result card) */}
+      {isRevealing && winInfo && (
+        <div
+          onClick={skip}
+          className="w-full max-w-md rounded-2xl bg-[#22253A] border border-emerald-400/50 p-4 text-center space-y-2 shadow-xl cursor-pointer"
+        >
+          <p className="text-sm font-extrabold text-emerald-300">{winInfo.reason}</p>
+          {state.targetWord && (
+            <div className="flex items-center justify-center gap-1.5" aria-label={`Answer: ${state.targetWord}`}>
+              {state.targetWord.split('').map((ch, idx) => (
+                <span
+                  key={idx}
+                  style={!reducedMotion ? { animationDelay: `${idx * 90}ms` } : undefined}
+                  className={`w-8 h-8 rounded-md bg-emerald-600/90 border border-emerald-300/60 flex items-center justify-center font-mono font-black text-sm text-white ${!reducedMotion ? 'animate-tile-flip' : ''}`}
+                >
+                  {ch}
+                </span>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              skip();
+            }}
+            className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition"
+          >
+            Skip
+          </button>
+        </div>
+      )}
+
+      {/* Match Over Banner (shown only after reveal phase completes) */}
+      {isResult && winInfo && (
         <div className="w-full max-w-md rounded-2xl bg-[#22253A] border border-indigo-400/50 p-5 text-center space-y-3 shadow-2xl">
           <h3 className="text-xl font-black text-white">
             {state.winner === 'draw'
-              ? 'No one cracked it in 3 rounds'
+              ? 'Draw!'
               : state.winner === yourRole
-              ? 'You Win the Race!'
+              ? 'You Win!'
               : `${opponentName} Wins!`}
           </h3>
-          <p className="text-xs text-white/70">
-            Final Score: You {state.scores?.[yourRole] ?? 0} –{' '}
-            {state.scores?.[oppRole] ?? 0} {opponentName}
-          </p>
-          {state.roundResult?.answer && state.winner !== 'draw' && (
+          <p className="text-xs font-semibold text-indigo-200">{winInfo.reason}</p>
+          {state.targetWord && (
             <p className="text-xs text-[#FDE68A]">
-              Final word:{' '}
-              <span className="font-mono font-black tracking-widest text-white">
-                {state.roundResult.answer}
+              Answer:{' '}
+              <span className="font-mono font-black tracking-widest text-white text-sm">
+                {state.targetWord}
               </span>
             </p>
-          )}
-          {state.winner === 'draw' && (state.missedWords?.length ?? 0) > 0 && (
-            <div className="space-y-1">
-              <p className="text-[11px] text-white/50 uppercase font-bold tracking-wider">
-                Unsolved Words
-              </p>
-              <div className="flex flex-wrap justify-center gap-1.5">
-                {state.missedWords!.map((w, i) => (
-                  <span
-                    key={i}
-                    className="px-2.5 py-0.5 rounded-md bg-white/[0.08] font-mono font-bold text-xs text-white"
-                  >
-                    {w}
-                  </span>
-                ))}
-              </div>
-            </div>
           )}
           <div className="flex gap-2.5 pt-1">
             {isBotMatch && (

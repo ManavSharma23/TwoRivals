@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   GodCard as GodCardType,
   GodClass,
@@ -9,6 +9,7 @@ import {
 } from '@tworivals/shared';
 import { Sparkles, Lock, Eye } from 'lucide-react';
 import { GodArt, RelicArt } from './CardArt';
+import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 
 interface GodsPublicState {
   round: number;
@@ -33,6 +34,7 @@ interface GodsPublicState {
     winner: PlayerRole | 'draw';
     pointsAwarded: number;
   } | null;
+  winner?: PlayerRole | null;
 }
 
 const CLASS_STYLES: Record<GodClass, { border: string; badge: string; text: string }> = {
@@ -56,13 +58,21 @@ function ClassCrest({ godClass }: { godClass: GodClass }) {
 export function GodsTrumpClashBoard({
   state,
   yourRole,
+  onRevealComplete,
   onMove,
 }: {
   state: GodsPublicState;
   yourRole: PlayerRole;
+  onRevealComplete?: () => void;
   onMove: (move: { cardId: string; relicId?: RelicId }) => void;
 }) {
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
+  const winInfo: WinInfo | null = useMemo(() => {
+    if (!state.winner) return null;
+    return { winner: state.winner, reason: 'Final clash resolved!' };
+  }, [state.winner]);
+
+  useRevealThenResult(winInfo, 2000, { onResult: onRevealComplete });
   const [selectedRelic, setSelectedRelic] = useState<RelicId | undefined>(undefined);
 
   const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';

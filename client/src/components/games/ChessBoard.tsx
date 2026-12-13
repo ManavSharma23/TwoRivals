@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ChessPieceSet, ChessPieceSvg } from './ChessPieces';
 import { sound } from '../../lib/sound';
+import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 
 type BoardThemeId = 'slate' | 'emerald' | 'walnut';
 type DifficultyId = 'easy' | 'medium' | 'hard';
@@ -186,6 +187,7 @@ export function ChessBoard({
   onToggleMute,
   onReaction,
   onLeave,
+  onRevealComplete,
   onMove,
 }: {
   state: {
@@ -211,6 +213,7 @@ export function ChessBoard({
   onToggleMute?: () => void;
   onReaction?: (r: ReactionId) => void;
   onLeave?: () => void;
+  onRevealComplete?: () => void;
   onMove: (
     m:
       | { from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' }
@@ -284,8 +287,29 @@ export function ChessBoard({
   const fenHistory = state.fenHistory ?? [state.fen];
   const hasStarted = moves.length > 0;
   const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
-  const isMyTurn = state.turn === yourRole && !state.winner;
   const isReviewing = reviewPly !== null && reviewPly < moves.length;
+
+  const winInfo: WinInfo | null = useMemo(() => {
+    if (!state.winner) return null;
+    let reason = state.endReason ? END_REASON_LABELS[state.endReason] ?? 'Match Complete' : 'Match Complete';
+    if (state.endReason === 'resignation') {
+      reason = state.winner === yourRole ? `${opponentName} resigned` : 'You resigned';
+    } else if (state.endReason === 'timeout') {
+      reason = 'Time out';
+    }
+    return {
+      winner: state.winner,
+      reason,
+    };
+  }, [state.winner, state.endReason, yourRole, opponentName]);
+
+  const { isRevealing, isResult, reducedMotion, skip } = useRevealThenResult(
+    winInfo,
+    2500,
+    { onResult: onRevealComplete },
+  );
+
+  const isMyTurn = state.turn === yourRole && !state.winner && !isRevealing;
 
   // Persist theme & piece set
   useEffect(() => {
@@ -474,6 +498,62 @@ export function ChessBoard({
     }
     return null;
   }, [chess, board]);
+
+  const checkmateAttackers = useMemo(() => {
+    if (state.endReason !== 'checkmate' || !checkedKingSquare || isReviewing) return [];
+    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const attackerColor = chess.turn() === 'w' ? 'b' : 'w';
+    const kf = files.indexOf(checkedKingSquare[0]);
+    const kr = 8 - Number(checkedKingSquare[1]);
+    const attackers: string[] = [];
+
+    const inBounds = (r: number, c: number) => r >= 0 && r < 8 && c >= 0 && c < 8;
+    // Knight attacks
+    for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+      const r = kr + dr, c = kf + dc;
+      if (inBounds(r, c) && board[r][c]?.color === attackerColor && board[r][c]?.type === 'n') {
+        attackers.push(`${files[c]}${8 - r}`);
+      }
+    }
+    // Pawn attacks
+    const pawnDir = attackerColor === 'w' ? 1 : -1;
+    for (const dc of [-1, 1]) {
+      const r = kr + pawnDir, c = kf + dc;
+      if (inBounds(r, c) && board[r][c]?.color === attackerColor && board[r][c]?.type === 'p') {
+        attackers.push(`${files[c]}${8 - r}`);
+      }
+    }
+    // Sliding rays (rook/queen + bishop/queen)
+    const rookDirs = [[1,0],[-1,0],[0,1],[0,-1]];
+    for (const [dr, dc] of rookDirs) {
+      for (let k = 1; k < 8; k++) {
+        const r = kr + dr * k, c = kf + dc * k;
+        if (!inBounds(r, c)) break;
+        const p = board[r][c];
+        if (p) {
+          if (p.color === attackerColor && (p.type === 'r' || p.type === 'q')) {
+            attackers.push(`${files[c]}${8 - r}`);
+          }
+          break;
+        }
+      }
+    }
+    const bishopDirs = [[1,1],[1,-1],[-1,1],[-1,-1]];
+    for (const [dr, dc] of bishopDirs) {
+      for (let k = 1; k < 8; k++) {
+        const r = kr + dr * k, c = kf + dc * k;
+        if (!inBounds(r, c)) break;
+        const p = board[r][c];
+        if (p) {
+          if (p.color === attackerColor && (p.type === 'b' || p.type === 'q')) {
+            attackers.push(`${files[c]}${8 - r}`);
+          }
+          break;
+        }
+      }
+    }
+    return attackers;
+  }, [state.endReason, checkedKingSquare, isReviewing, chess, board]);
 
   const material = useMemo(() => computeMaterial(chess), [chess]);
   const myCaptured = myColor === 'w' ? material.capturedByWhite : material.capturedByBlack;
@@ -670,8 +750,52 @@ export function ChessBoard({
               tabIndex={0}
               onKeyDown={handleBoardKeyDown}
               aria-label="Chessboard. Use arrow keys to move focus and Enter to select or move."
-              className="grid grid-cols-8 rounded-lg overflow-hidden border border-black/40 aspect-square w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E]"
+              className="relative grid grid-cols-8 rounded-lg overflow-hidden border border-black/40 aspect-square w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E]"
             >
+              {!isReviewing && state.endReason === 'checkmate' && checkedKingSquare && checkmateAttackers.length > 0 && (
+                <svg
+                  viewBox="0 0 100 100"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 w-full h-full z-20"
+                >
+                  <defs>
+                    <marker
+                      id="chess-mate-arrow"
+                      markerWidth="5"
+                      markerHeight="5"
+                      refX="3.5"
+                      refY="2.5"
+                      orient="auto"
+                    >
+                      <polygon points="0 0, 5 2.5, 0 5" fill="#EF4444" fillOpacity="0.9" />
+                    </marker>
+                  </defs>
+                  {checkmateAttackers.map((attSq) => {
+                    const af = files.indexOf(attSq[0]);
+                    const ar = 8 - Number(attSq[1]);
+                    const kf = files.indexOf(checkedKingSquare[0]);
+                    const kr = 8 - Number(checkedKingSquare[1]);
+                    const avCol = colIndices.indexOf(af);
+                    const avRow = rowIndices.indexOf(ar);
+                    const kvCol = colIndices.indexOf(kf);
+                    const kvRow = rowIndices.indexOf(kr);
+                    if (avCol < 0 || avRow < 0 || kvCol < 0 || kvRow < 0) return null;
+                    return (
+                      <line
+                        key={attSq}
+                        x1={(avCol + 0.5) * 12.5}
+                        y1={(avRow + 0.5) * 12.5}
+                        x2={(kvCol + 0.5) * 12.5}
+                        y2={(kvRow + 0.5) * 12.5}
+                        stroke="#EF4444"
+                        strokeWidth="1.6"
+                        strokeOpacity="0.88"
+                        markerEnd="url(#chess-mate-arrow)"
+                      />
+                    );
+                  })}
+                </svg>
+              )}
               {rowIndices.map((r, visualRow) =>
                 colIndices.map((c, visualCol) => {
                   const piece = board[r][c];
@@ -684,6 +808,9 @@ export function ChessBoard({
                   const isHint = hintMove?.from === sq || hintMove?.to === sq;
                   const isLegal = legalTargets.has(sq);
                   const isCheckedKing = checkedKingSquare === sq;
+                  const isAttacker = checkmateAttackers.includes(sq);
+                  const isCheckmateReveal =
+                    !isReviewing && state.endReason === 'checkmate' && Boolean(checkedKingSquare);
                   const canDrag = Boolean(
                     isMyTurn && !isReviewing && piece && piece.color === myColor
                   );
@@ -695,7 +822,13 @@ export function ChessBoard({
                       key={sq}
                       type="button"
                       tabIndex={-1}
-                      onClick={() => handleSquareClick(sq)}
+                      onClick={() => {
+                        if (isRevealing) {
+                          skip();
+                          return;
+                        }
+                        handleSquareClick(sq);
+                      }}
                       onPointerDown={(e) => {
                         if (!canDrag || !pieceCode) return;
                         setSelected(sq);
@@ -744,6 +877,26 @@ export function ChessBoard({
                           }}
                           aria-hidden="true"
                         />
+                      )}
+                      {isAttacker && (
+                        <span
+                          className="absolute inset-0 ring-3 ring-inset ring-amber-400/90 bg-amber-400/20 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isCheckmateReveal && !isCheckedKing && !isAttacker && !isLastMove && (
+                        <span
+                          className="absolute inset-0 bg-black/25 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isCheckmateReveal && isCheckedKing && (
+                        <span
+                          className="absolute top-0.5 right-0.5 z-20 px-1 py-0.5 rounded bg-red-600 text-white text-[9px] sm:text-[10px] font-black leading-none shadow"
+                          title="Checkmate"
+                        >
+                          #
+                        </span>
                       )}
 
                       {visualCol === 0 && (
@@ -1257,8 +1410,36 @@ export function ChessBoard({
         </div>
       )}
 
-      {/* End-of-Game Modal */}
-      {state.winner && !dismissedEndModal && (
+      {/* Reveal Banner during revealing phase */}
+      {isRevealing && winInfo && (
+        <div
+          onClick={skip}
+          className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2 rounded-full bg-[#161B26]/95 border border-[#F5B82E]/60 shadow-2xl text-xs sm:text-sm font-bold text-white cursor-pointer ${!reducedMotion ? 'animate-pulse' : ''}`}
+        >
+          <span className="text-[#F5B82E]">{winInfo.reason}</span>
+          <span className="text-white/40">·</span>
+          <span>
+            {winInfo.winner === yourRole
+              ? 'You win!'
+              : winInfo.winner === 'draw'
+                ? 'Draw'
+                : `${opponentName} wins`}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              skip();
+            }}
+            className="ml-1 px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold"
+          >
+            Skip
+          </button>
+        </div>
+      )}
+
+      {/* End-of-Game Modal (shown only after reveal phase) */}
+      {isResult && winInfo && !dismissedEndModal && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1274,7 +1455,7 @@ export function ChessBoard({
                   : `${opponentName} Wins`}
             </h3>
             <p className="text-sm font-medium text-[#F5B82E]">
-              {state.endReason ? END_REASON_LABELS[state.endReason] ?? '' : 'Match Complete'}
+              {winInfo.reason}
             </p>
             <div className="flex gap-2.5 pt-2">
               {isBotMatch && (
@@ -1300,9 +1481,9 @@ export function ChessBoard({
               <button
                 type="button"
                 onClick={() => setDismissedEndModal(true)}
-                className="px-3 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white/70 text-xs font-semibold transition"
+                className="px-3 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white/80 text-xs font-semibold transition"
               >
-                Board
+                Review game
               </button>
             </div>
           </div>

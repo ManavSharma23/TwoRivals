@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlayerRole } from '@tworivals/shared';
 import { Dices, Sparkles } from 'lucide-react';
+import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 
 interface GreedDicePublicState {
   scores: { A: number; B: number };
@@ -70,17 +71,33 @@ export function GreedDiceBoard({
   state,
   yourRole,
   opponentName = 'Opponent',
+  onRevealComplete,
   onMove,
 }: {
   state: GreedDicePublicState;
   yourRole: PlayerRole;
   opponentName?: string;
+  onRevealComplete?: () => void;
   onMove: (m: { action: 'roll' | 'bank' }) => void;
 }) {
   const opp: PlayerRole = yourRole === 'A' ? 'B' : 'A';
   const myScore = state.scores[yourRole];
   const oppScore = state.scores[opp];
-  const isMyTurn = state.turn === yourRole && !state.winner;
+  const winInfo: WinInfo | null = useMemo(() => {
+    if (!state.winner) return null;
+    return {
+      winner: state.winner,
+      reason: `Reached 50 points (${state.scores[state.winner]} pts)`,
+    };
+  }, [state.winner, state.scores]);
+
+  const { isRevealing, skip } = useRevealThenResult(
+    winInfo,
+    2000,
+    { onResult: onRevealComplete },
+  );
+
+  const isMyTurn = state.turn === yourRole && !state.winner && !isRevealing;
   const isBust = Boolean(state.busted);
   const round = state.round ?? 1;
   const bustNumber = state.bustNumber ?? ((round - 1) % 6) + 1;
@@ -338,6 +355,25 @@ export function GreedDiceBoard({
           </span>
         </button>
       </div>
+
+      {isRevealing && winInfo && (
+        <div
+          onClick={skip}
+          className="inline-flex items-center gap-3 px-4 py-2 rounded-full bg-[#132621] border border-[#F5B82E]/60 text-xs sm:text-sm font-bold text-white cursor-pointer"
+        >
+          <span className="text-[#F5B82E]">{winInfo.reason}</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              skip();
+            }}
+            className="px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold"
+          >
+            Skip
+          </button>
+        </div>
+      )}
 
       {/* Round Bust Number Pop-up */}
       {rulePopupRound !== null && (

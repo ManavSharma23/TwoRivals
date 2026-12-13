@@ -74,6 +74,12 @@ class WebAudioManager {
     this.tone(220, 0.06, 'triangle', 0.08, 150);
     setTimeout(() => this.tone(280, 0.07, 'triangle', 0.08, 180), 80);
   }
+  chessPromote() {
+    this.tone(440, 0.07, 'triangle', 0.09);
+    setTimeout(() => this.tone(660, 0.09, 'triangle', 0.09), 65);
+    setTimeout(() => this.tone(880, 0.14, 'triangle', 0.09), 130);
+  }
+  lowTimeTick() { this.tone(920, 0.045, 'square', 0.045); }
   win() {
     this.tone(523, 0.14, 'triangle');
     setTimeout(() => this.tone(659, 0.14, 'triangle'), 110);

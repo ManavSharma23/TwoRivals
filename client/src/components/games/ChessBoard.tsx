@@ -15,6 +15,8 @@ import {
   ChevronRight,
   RotateCcw,
   Swords,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { ChessPieceSet, ChessPieceSvg } from './ChessPieces';
 import { sound } from '../../lib/sound';
@@ -97,6 +99,7 @@ const OPENINGS: [string, string][] = [
   ['d4 Nf6 c4', 'Indian Defense'],
   ['c4', 'English Opening'],
   ['Nf3', 'Réti Opening'],
+  ['g4', 'Grob Opening'],
   ['e4 e5', "King's Pawn Game"],
   ['d4 d5', "Queen's Pawn Game"],
 ];
@@ -278,6 +281,12 @@ export function ChessBoard({
   const [announcement, setAnnouncement] = useState('');
   const [dismissedEndModal, setDismissedEndModal] = useState(false);
   const [glide, setGlide] = useState<{ sq: string; dxPct: number; dyPct: number; active: boolean } | null>(null);
+  const [premove, setPremove] = useState<{ from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' } | null>(null);
+  const [userHighlights, setUserHighlights] = useState<string[]>([]);
+  const [userArrows, setUserArrows] = useState<{ from: string; to: string }[]>([]);
+  const [rightDragStart, setRightDragStart] = useState<string | null>(null);
+  const [copiedPgn, setCopiedPgn] = useState(false);
+  const lastLowTickSecRef = useRef<number | null>(null);
 
   const moveListRef = useRef<HTMLDivElement | null>(null);
   const prevMovesLenRef = useRef<number>(state.moves?.length ?? 0);
@@ -348,6 +357,8 @@ export function ChessBoard({
 
       if (lastSan.includes('#')) {
         // handled by winner effect
+      } else if (lastSan.includes('=')) {
+        sound.chessPromote();
       } else if (lastSan.includes('+')) {
         sound.chessCheck();
       } else if (lastSan === 'O-O' || lastSan === 'O-O-O') {
@@ -498,6 +509,40 @@ export function ChessBoard({
       ? Math.max(0, state.clocksMs[oppRole] - activeElapsed)
       : state.clocksMs[oppRole];
 
+  // Low-time 10-second tick cue
+  useEffect(() => {
+    if (!isMyTurn || state.winner || !hasStarted) {
+      lastLowTickSecRef.current = null;
+      return;
+    }
+    const sec = Math.ceil(myClockMs / 1000);
+    if (sec <= 10 && sec > 0 && lastLowTickSecRef.current !== sec) {
+      lastLowTickSecRef.current = sec;
+      sound.lowTimeTick();
+    }
+  }, [isMyTurn, state.winner, hasStarted, myClockMs]);
+
+  // Execute queued premove immediately when our turn arrives
+  useEffect(() => {
+    if (!isMyTurn || !premove || isReviewing) return;
+    const queued = premove;
+    setPremove(null);
+    const live = new Chess(state.fen);
+    const legal = live.moves({ square: queued.from as Square, verbose: true });
+    const match = legal.find((m) => m.to === queued.to);
+    if (match) {
+      const promo = match.promotion ? (queued.promotion ?? 'q') : undefined;
+      onMove({ from: queued.from, to: queued.to, promotion: promo });
+    }
+  }, [isMyTurn, premove, isReviewing, state.fen, onMove]);
+
+  // Clear premove on game over / restart
+  useEffect(() => {
+    if (state.winner || moves.length === 0) {
+      setPremove(null);
+    }
+  }, [state.winner, moves.length]);
+
   const activeSource = selected ?? dragState?.from ?? null;
   const legalTargets = useMemo(() => {
     if (!activeSource || !isMyTurn || isReviewing) return new Set<string>();
@@ -582,6 +627,47 @@ export function ChessBoard({
   const myAdv = myColor === 'w' ? material.whiteAdv : material.blackAdv;
   const oppAdv = myColor === 'w' ? material.blackAdv : material.whiteAdv;
   const evalPercent = Math.min(95, Math.max(5, 50 + material.balance * 4));
+  const evalLabel = useMemo(() => {
+    if (chess.isCheckmate()) return 'M#';
+    const b = material.balance;
+    if (b === 0) return '0.0';
+    return `${b > 0 ? '+' : ''}${b.toFixed(1)}`;
+  }, [chess, material.balance]);
+
+  const { moveQualities, accuracyStats } = useMemo(() => {
+    const qualities: (string | null)[] = [];
+    let bestCount = 0;
+    let blunderCount = 0;
+    let totalMyMoves = 0;
+    let accSum = 0;
+
+    for (let i = 1; i < fenHistory.length; i++) {
+      const prevBal = computeMaterial(new Chess(fenHistory[i - 1])).balance;
+      const curBal = computeMaterial(new Chess(fenHistory[i])).balance;
+      const isWhiteMove = i % 2 === 1;
+      const deltaForMover = isWhiteMove ? curBal - prevBal : prevBal - curBal;
+      let tag: string | null = null;
+      if (deltaForMover >= 2) tag = '!';
+      else if (deltaForMover <= -3) tag = '??';
+      else if (deltaForMover <= -1.5) tag = '?!';
+      qualities.push(tag);
+
+      const isMine = (isWhiteMove && myColor === 'w') || (!isWhiteMove && myColor === 'b');
+      if (isMine) {
+        totalMyMoves++;
+        if (deltaForMover >= 1) bestCount++;
+        if (deltaForMover <= -3) blunderCount++;
+        const penalty = Math.max(0, -deltaForMover) * 12;
+        accSum += Math.max(25, 100 - penalty);
+      }
+    }
+    const accuracy = totalMyMoves > 0 ? Math.round(accSum / totalMyMoves) : 100;
+    return {
+      moveQualities: qualities,
+      accuracyStats: { accuracy, bestCount, blunderCount },
+    };
+  }, [fenHistory, myColor]);
+
   const openingName = useMemo(() => detectOpening(moves), [moves]);
 
   const movePairs = useMemo(() => {
@@ -605,8 +691,36 @@ export function ChessBoard({
 
   const handleSquareClick = (sq: string) => {
     setFocusedSq(sq);
-    if (!isMyTurn || isReviewing) return;
+    if (userHighlights.length > 0 || userArrows.length > 0) {
+      setUserHighlights([]);
+      setUserArrows([]);
+    }
+    if (isReviewing || state.winner) return;
+
     const pieceAtSq = chess.get(sq as Square);
+
+    // Premove queuing during opponent's turn
+    if (!isMyTurn) {
+      if (!selected) {
+        if (pieceAtSq && pieceAtSq.color === myColor) {
+          setSelected(sq);
+        } else {
+          setPremove(null);
+        }
+        return;
+      }
+      if (selected === sq) {
+        setSelected(null);
+        return;
+      }
+      const movingPiece = chess.get(selected as Square);
+      const isPawnPromo =
+        movingPiece?.type === 'p' &&
+        ((myColor === 'w' && sq[1] === '8') || (myColor === 'b' && sq[1] === '1'));
+      setPremove({ from: selected, to: sq, promotion: isPawnPromo ? 'q' : undefined });
+      setSelected(null);
+      return;
+    }
 
     if (!selected) {
       if (pieceAtSq && pieceAtSq.color === myColor) {
@@ -753,15 +867,24 @@ export function ChessBoard({
         <div className="w-full flex items-stretch gap-2">
           {showEvalBar && (
             <div
-              className="w-3 rounded-full bg-[#242830] border border-white/15 overflow-hidden flex flex-col shrink-0"
-              title={`Material balance: ${material.balance >= 0 ? '+' : ''}${material.balance}`}
-              aria-label="Evaluation bar"
+              className="relative w-6 rounded-lg bg-[#242830] border border-white/15 overflow-hidden flex flex-col shrink-0"
+              title={`Evaluation: ${evalLabel}`}
+              aria-label={`Evaluation bar ${evalLabel}`}
             >
               <div
                 className="w-full bg-[#1E222B] transition-all duration-300"
                 style={{ height: `${whiteAtBottom ? 100 - evalPercent : evalPercent}%` }}
               />
               <div className="w-full flex-1 bg-[#F5F2E8]" />
+              <span
+                className={`pointer-events-none absolute left-0 right-0 text-center text-[9px] font-mono font-black leading-none px-0.5 ${
+                  (whiteAtBottom ? material.balance >= 0 : material.balance < 0)
+                    ? 'bottom-1.5 text-[#181A1F]'
+                    : 'top-1.5 text-white/90'
+                }`}
+              >
+                {evalLabel}
+              </span>
             </div>
           )}
 
@@ -770,10 +893,12 @@ export function ChessBoard({
               ref={boardGridRef}
               tabIndex={0}
               onKeyDown={handleBoardKeyDown}
+              onContextMenu={(e) => e.preventDefault()}
               aria-label="Chessboard. Use arrow keys to move focus and Enter to select or move."
               className="relative grid grid-cols-8 rounded-lg overflow-hidden border border-black/40 aspect-square w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E]"
             >
-              {!isReviewing && state.endReason === 'checkmate' && checkedKingSquare && checkmateAttackers.length > 0 && (
+              {((!isReviewing && state.endReason === 'checkmate' && checkedKingSquare && checkmateAttackers.length > 0) ||
+                userArrows.length > 0) && (
                 <svg
                   viewBox="0 0 100 100"
                   aria-hidden="true"
@@ -790,29 +915,66 @@ export function ChessBoard({
                     >
                       <polygon points="0 0, 5 2.5, 0 5" fill="#EF4444" fillOpacity="0.9" />
                     </marker>
+                    <marker
+                      id="chess-tactical-arrow"
+                      markerWidth="5"
+                      markerHeight="5"
+                      refX="3.5"
+                      refY="2.5"
+                      orient="auto"
+                    >
+                      <polygon points="0 0, 5 2.5, 0 5" fill="#34D399" fillOpacity="0.9" />
+                    </marker>
                   </defs>
-                  {checkmateAttackers.map((attSq) => {
-                    const af = files.indexOf(attSq[0]);
-                    const ar = 8 - Number(attSq[1]);
-                    const kf = files.indexOf(checkedKingSquare[0]);
-                    const kr = 8 - Number(checkedKingSquare[1]);
+                  {!isReviewing &&
+                    state.endReason === 'checkmate' &&
+                    checkedKingSquare &&
+                    checkmateAttackers.map((attSq) => {
+                      const af = files.indexOf(attSq[0]);
+                      const ar = 8 - Number(attSq[1]);
+                      const kf = files.indexOf(checkedKingSquare[0]);
+                      const kr = 8 - Number(checkedKingSquare[1]);
+                      const avCol = colIndices.indexOf(af);
+                      const avRow = rowIndices.indexOf(ar);
+                      const kvCol = colIndices.indexOf(kf);
+                      const kvRow = rowIndices.indexOf(kr);
+                      if (avCol < 0 || avRow < 0 || kvCol < 0 || kvRow < 0) return null;
+                      return (
+                        <line
+                          key={attSq}
+                          x1={(avCol + 0.5) * 12.5}
+                          y1={(avRow + 0.5) * 12.5}
+                          x2={(kvCol + 0.5) * 12.5}
+                          y2={(kvRow + 0.5) * 12.5}
+                          stroke="#EF4444"
+                          strokeWidth="1.6"
+                          strokeOpacity="0.88"
+                          className={!reducedMotion ? 'animate-svg-line-draw' : undefined}
+                          markerEnd="url(#chess-mate-arrow)"
+                        />
+                      );
+                    })}
+                  {userArrows.map((arr) => {
+                    const af = files.indexOf(arr.from[0]);
+                    const ar = 8 - Number(arr.from[1]);
+                    const tf = files.indexOf(arr.to[0]);
+                    const tr = 8 - Number(arr.to[1]);
                     const avCol = colIndices.indexOf(af);
                     const avRow = rowIndices.indexOf(ar);
-                    const kvCol = colIndices.indexOf(kf);
-                    const kvRow = rowIndices.indexOf(kr);
-                    if (avCol < 0 || avRow < 0 || kvCol < 0 || kvRow < 0) return null;
+                    const tvCol = colIndices.indexOf(tf);
+                    const tvRow = rowIndices.indexOf(tr);
+                    if (avCol < 0 || avRow < 0 || tvCol < 0 || tvRow < 0) return null;
                     return (
                       <line
-                        key={attSq}
+                        key={`${arr.from}-${arr.to}`}
                         x1={(avCol + 0.5) * 12.5}
                         y1={(avRow + 0.5) * 12.5}
-                        x2={(kvCol + 0.5) * 12.5}
-                        y2={(kvRow + 0.5) * 12.5}
-                        stroke="#EF4444"
-                        strokeWidth="1.6"
-                        strokeOpacity="0.88"
-                        className={!reducedMotion ? 'animate-svg-line-draw' : undefined}
-                        markerEnd="url(#chess-mate-arrow)"
+                        x2={(tvCol + 0.5) * 12.5}
+                        y2={(tvRow + 0.5) * 12.5}
+                        stroke="#34D399"
+                        strokeWidth="1.8"
+                        strokeOpacity="0.85"
+                        markerEnd="url(#chess-tactical-arrow)"
                       />
                     );
                   })}
@@ -828,6 +990,8 @@ export function ChessBoard({
                   const isLastMove =
                     !isReviewing && (state.lastMove?.from === sq || state.lastMove?.to === sq);
                   const isHint = hintMove?.from === sq || hintMove?.to === sq;
+                  const isPremoveSq = !isReviewing && (premove?.from === sq || premove?.to === sq);
+                  const isUserHighlighted = userHighlights.includes(sq);
                   const isLegal = legalTargets.has(sq);
                   const isCheckedKing = checkedKingSquare === sq;
                   const isAttacker = checkmateAttackers.includes(sq);
@@ -852,6 +1016,11 @@ export function ChessBoard({
                         handleSquareClick(sq);
                       }}
                       onPointerDown={(e) => {
+                        if (e.button === 2) {
+                          e.preventDefault();
+                          setRightDragStart(sq);
+                          return;
+                        }
                         if (!canDrag || !pieceCode) return;
                         setSelected(sq);
                         setDragState({
@@ -861,6 +1030,27 @@ export function ChessBoard({
                           y: e.clientY,
                         });
                       }}
+                      onPointerUp={(e) => {
+                        if (e.button !== 2 || !rightDragStart) return;
+                        const start = rightDragStart;
+                        setRightDragStart(null);
+                        if (start === sq) {
+                          if (premove) {
+                            setPremove(null);
+                            return;
+                          }
+                          setUserHighlights((prev) =>
+                            prev.includes(sq) ? prev.filter((s) => s !== sq) : [...prev, sq],
+                          );
+                        } else {
+                          setUserArrows((prev) => {
+                            const exists = prev.some((a) => a.from === start && a.to === sq);
+                            return exists
+                              ? prev.filter((a) => !(a.from === start && a.to === sq))
+                              : [...prev, { from: start, to: sq }];
+                          });
+                        }
+                      }}
                       aria-label={`Square ${sq}${piece ? `, ${piece.color === 'w' ? 'white' : 'black'} ${PIECE_NAMES[piece.type]}` : ''
                         }`}
                       className={`relative aspect-square flex items-center justify-center select-none ${dark ? theme.dark : theme.light
@@ -869,6 +1059,18 @@ export function ChessBoard({
                       {isLastMove && !isSel && (
                         <span
                           className="absolute inset-0 bg-[#F5B82E]/35 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isPremoveSq && (
+                        <span
+                          className="absolute inset-0 bg-fuchsia-500/35 ring-2 ring-inset ring-rose-400/75 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isUserHighlighted && (
+                        <span
+                          className="absolute inset-0 bg-emerald-500/45 pointer-events-none"
                           aria-hidden="true"
                         />
                       )}
@@ -975,28 +1177,44 @@ export function ChessBoard({
               )}
             </div>
 
-            {/* Promotion Picker Overlay */}
-            {pendingPromo && (
-              <div
-                role="dialog"
-                aria-label="Choose promotion piece"
-                className="absolute inset-0 z-30 bg-black/60 backdrop-blur-[2px] flex items-center justify-center rounded-2xl"
-              >
-                <div className="bg-[#161B26] border border-[#F5B82E]/60 rounded-2xl p-3 flex items-center gap-2 shadow-2xl">
-                  {(['q', 'r', 'b', 'n'] as const).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => submitMove(pendingPromo.from, pendingPromo.to, p)}
-                      aria-label={`Promote to ${PIECE_NAMES[p]}`}
-                      className="w-12 h-12 rounded-xl bg-[#222938] hover:bg-[#F5B82E]/25 border border-white/15 p-1.5 transition"
-                    >
-                      <ChessPieceSvg code={`${myColor}${p}`} pieceSet={pieceSet} />
-                    </button>
-                  ))}
+            {/* Inline 4-Piece Promotion Picker Anchored Over Promotion Square */}
+            {pendingPromo && (() => {
+              const fIdx = files.indexOf(pendingPromo.to[0]);
+              const vCol = Math.max(0, Math.min(7, colIndices.indexOf(fIdx)));
+              const promoAtTop =
+                (pendingPromo.to[1] === '8' && whiteAtBottom) ||
+                (pendingPromo.to[1] === '1' && !whiteAtBottom);
+              return (
+                <div
+                  role="dialog"
+                  aria-label="Choose promotion piece"
+                  onClick={() => setPendingPromo(null)}
+                  className="absolute inset-0 z-30 bg-black/45 rounded-2xl"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      left: `${Math.min(75, Math.max(0, vCol * 12.5))}%`,
+                    }}
+                    className={`absolute ${
+                      promoAtTop ? 'top-2' : 'bottom-2'
+                    } bg-[#161B26] border border-[#F5B82E]/75 rounded-xl p-1.5 flex flex-col gap-1.5 shadow-2xl`}
+                  >
+                    {(['q', 'r', 'b', 'n'] as const).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => submitMove(pendingPromo.from, pendingPromo.to, p)}
+                        aria-label={`Promote to ${PIECE_NAMES[p]}`}
+                        className="w-11 h-11 rounded-lg bg-[#222938] hover:bg-[#F5B82E]/25 border border-white/15 p-1.5 transition"
+                      >
+                        <ChessPieceSvg code={`${myColor}${p}`} pieceSet={pieceSet} />
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         </div>
 
@@ -1164,20 +1382,30 @@ export function ChessBoard({
               <div className="border-t border-white/10 pt-2.5 space-y-2.5">
                 <div className="space-y-1">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
-                    Bot Difficulty (New Game)
+                    Bot Rating (New Game)
                   </span>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['easy', 'medium', 'hard'] as DifficultyId[]).map((d) => (
+                  <div className="grid grid-cols-4 gap-1">
+                    {(
+                      [
+                        { label: '800', diff: 'easy' },
+                        { label: '1200', diff: 'medium' },
+                        { label: '1600', diff: 'hard' },
+                        { label: '2000', diff: 'hard' },
+                      ] as { label: string; diff: DifficultyId }[]
+                    ).map((opt) => (
                       <button
-                        key={d}
+                        key={opt.label}
                         type="button"
-                        onClick={() => onMove({ action: 'restart', difficulty: d })}
-                        className={`py-1 rounded-lg border font-semibold capitalize transition ${(state.difficulty ?? 'medium') === d
+                        onClick={() => onMove({ action: 'restart', difficulty: opt.diff })}
+                        className={`py-1 rounded-lg border font-mono font-bold transition ${
+                          (opt.label === '800' && state.difficulty === 'easy') ||
+                          (opt.label === '1200' && (state.difficulty ?? 'medium') === 'medium') ||
+                          (opt.label === '1600' && state.difficulty === 'hard')
                             ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
                             : 'bg-white/[0.03] border-white/10 text-white/70'
-                          }`}
+                        }`}
                       >
-                        {d}
+                        {opt.label}
                       </button>
                     ))}
                   </div>
@@ -1256,23 +1484,49 @@ export function ChessBoard({
                 <button
                   type="button"
                   onClick={() => setReviewPly(pair.wPly === moves.length ? null : pair.wPly)}
-                  className={`text-left px-2 py-0.5 rounded transition ${activeReviewPly === pair.wPly
+                  className={`text-left px-2 py-0.5 rounded transition flex items-center gap-1 ${activeReviewPly === pair.wPly
                       ? 'bg-[#282214] text-[#F5B82E] font-bold'
                       : 'text-white/85 hover:bg-white/[0.06]'
                     }`}
                 >
-                  {pair.white ?? ''}
+                  <span>{pair.white ?? ''}</span>
+                  {moveQualities[pair.wPly - 1] && (
+                    <span
+                      className={`text-[10px] font-black ${
+                        moveQualities[pair.wPly - 1] === '!'
+                          ? 'text-emerald-400'
+                          : moveQualities[pair.wPly - 1] === '?!'
+                            ? 'text-amber-400'
+                            : 'text-red-400'
+                      }`}
+                    >
+                      {moveQualities[pair.wPly - 1]}
+                    </span>
+                  )}
                 </button>
                 {pair.black ? (
                   <button
                     type="button"
                     onClick={() => setReviewPly(pair.bPly === moves.length ? null : pair.bPly)}
-                    className={`text-left px-2 py-0.5 rounded transition ${activeReviewPly === pair.bPly
+                    className={`text-left px-2 py-0.5 rounded transition flex items-center gap-1 ${activeReviewPly === pair.bPly
                         ? 'bg-[#282214] text-[#F5B82E] font-bold'
                         : 'text-white/85 hover:bg-white/[0.06]'
                       }`}
                   >
-                    {pair.black}
+                    <span>{pair.black}</span>
+                    {moveQualities[pair.bPly - 1] && (
+                      <span
+                        className={`text-[10px] font-black ${
+                          moveQualities[pair.bPly - 1] === '!'
+                            ? 'text-emerald-400'
+                            : moveQualities[pair.bPly - 1] === '?!'
+                              ? 'text-amber-400'
+                              : 'text-red-400'
+                        }`}
+                      >
+                        {moveQualities[pair.bPly - 1]}
+                      </span>
+                    )}
                   </button>
                 ) : (
                   <span />
@@ -1478,7 +1732,7 @@ export function ChessBoard({
           aria-labelledby="chess-end-title"
           className="animate-modal-fade-in fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-5"
         >
-          <div className="animate-modal-card-in max-w-sm w-full rounded-2xl bg-[#161B26] border border-[#F5B82E]/50 p-6 text-center space-y-4 shadow-2xl">
+          <div className="animate-modal-card-in max-w-md w-full rounded-2xl bg-[#161B26] border border-[#F5B82E]/50 p-6 text-center space-y-4 shadow-2xl">
             <h3 id="chess-end-title" className="text-2xl font-black text-white">
               {state.winner === yourRole
                 ? 'You Win!'
@@ -1489,34 +1743,79 @@ export function ChessBoard({
             <p className="text-sm font-medium text-[#F5B82E]">
               {winInfo.reason}
             </p>
-            <div className="flex gap-2.5 pt-2">
+
+            {/* Accuracy & Move Quality Summary */}
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <div className="rounded-xl bg-[#10141D] border border-white/10 p-2.5">
+                <div className="text-lg font-black text-white tabular-nums">
+                  {accuracyStats.accuracy}%
+                </div>
+                <div className="text-[10px] uppercase tracking-wider text-white/55">Accuracy</div>
+              </div>
+              <div className="rounded-xl bg-[#10141D] border border-white/10 p-2.5">
+                <div className="text-lg font-black text-emerald-400 tabular-nums">
+                  {accuracyStats.bestCount}
+                </div>
+                <div className="text-[10px] uppercase tracking-wider text-white/55">Best</div>
+              </div>
+              <div className="rounded-xl bg-[#10141D] border border-white/10 p-2.5">
+                <div className="text-lg font-black text-red-400 tabular-nums">
+                  {accuracyStats.blunderCount}
+                </div>
+                <div className="text-[10px] uppercase tracking-wider text-white/55">Blunders</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
               {isBotMatch && (
                 <button
                   type="button"
-                  onClick={() => onMove({ action: 'restart' })}
-                  className="flex-1 py-2.5 px-3 rounded-xl bg-[#F5B82E] hover:bg-[#F7C54F] text-[#0B1020] font-black text-sm flex items-center justify-center gap-1.5 transition"
+                  onClick={() =>
+                    onMove({ action: 'restart', playerColor: myColor === 'w' ? 'b' : 'w' })
+                  }
+                  className="py-2.5 px-3 rounded-xl bg-[#F5B82E] hover:bg-[#F7C54F] text-[#0B1020] font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"
                 >
-                  <RotateCcw className="w-4 h-4" />
-                  Rematch
-                </button>
-              )}
-              {onLeave && (
-                <button
-                  type="button"
-                  onClick={onLeave}
-                  className="flex-1 py-2.5 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white font-bold text-sm flex items-center justify-center gap-1.5 transition"
-                >
-                  <Swords className="w-4 h-4" />
-                  New Game
+                  <RotateCcw className="w-4 h-4 shrink-0" />
+                  Rematch (Swap Sides)
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => setDismissedEndModal(true)}
-                className="px-3 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white/80 text-xs font-semibold transition"
+                onClick={() => {
+                  setDismissedEndModal(true);
+                  setShowEvalBar(true);
+                  if (moves.length > 0) setReviewPly(moves.length);
+                }}
+                className="py-2.5 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white font-bold text-xs sm:text-sm transition"
               >
-                Review game
+                Review Board
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const pgnMoves = movePairs
+                    .map((p) => `${p.num}. ${p.white ?? ''}${p.black ? ` ${p.black}` : ''}`)
+                    .join(' ');
+                  const pgn = `[Event "TwoRivals ${state.timeControl?.label ?? '2+1'} Blitz"]\n[Result "${state.winner === 'draw' ? '1/2-1/2' : state.winner === yourRole ? (myColor === 'w' ? '1-0' : '0-1') : (myColor === 'w' ? '0-1' : '1-0')}"]\n\n${pgnMoves}`;
+                  navigator.clipboard?.writeText(pgn);
+                  setCopiedPgn(true);
+                  setTimeout(() => setCopiedPgn(false), 2000);
+                }}
+                className="py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-white/90 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"
+              >
+                {copiedPgn ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                {copiedPgn ? 'Copied PGN!' : 'Copy PGN'}
+              </button>
+              {onLeave && (
+                <button
+                  type="button"
+                  onClick={onLeave}
+                  className="py-2.5 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] text-white/80 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"
+                >
+                  <Swords className="w-4 h-4 shrink-0" />
+                  New Game
+                </button>
+              )}
             </div>
           </div>
         </div>

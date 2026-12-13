@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { GameEngine, MoveResult, PlayerRole } from '@tworivals/shared';
 
 export type Connect4Difficulty = 'easy' | 'medium' | 'hard';
+export type Connect4Mode = 'classic' | 'pop_out';
 
 export interface Connect4State {
   grid: (PlayerRole | null)[][]; // 6 rows x 7 cols, row 0 = top
@@ -14,6 +15,8 @@ export interface Connect4State {
   history: { row: number; col: number; player: PlayerRole }[];
   startingPlayer: PlayerRole;
   difficulty: Connect4Difficulty;
+  mode?: Connect4Mode;
+  turnTimerSec?: 0 | 10;
   draws: number;
 }
 
@@ -23,8 +26,15 @@ export const C4_COLS = 7;
 const DropSchema = z.object({ col: z.number().int().min(0).max(6) });
 const ActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('undo') }),
-  z.object({ action: z.literal('restart'), firstPlayer: z.enum(['A', 'B']).optional() }),
+  z.object({ action: z.literal('pop_out'), col: z.number().int().min(0).max(6) }),
+  z.object({
+    action: z.literal('restart'),
+    firstPlayer: z.enum(['A', 'B']).optional(),
+    mode: z.enum(['classic', 'pop_out']).optional(),
+    turnTimerSec: z.union([z.literal(0), z.literal(10)]).optional(),
+  }),
   z.object({ action: z.literal('set_difficulty'), difficulty: z.enum(['easy', 'medium', 'hard']) }),
+  z.object({ action: z.literal('set_timer'), turnTimerSec: z.union([z.literal(0), z.literal(10)]) }),
 ]);
 
 function emptyGrid(): (PlayerRole | null)[][] {
@@ -82,6 +92,8 @@ export const connect4Engine: GameEngine<Connect4State, unknown, Connect4State> =
       history: [],
       startingPlayer: 'A',
       difficulty: 'medium',
+      mode: 'classic',
+      turnTimerSec: 0,
       draws: 0,
     };
   },
@@ -92,6 +104,13 @@ export const connect4Engine: GameEngine<Connect4State, unknown, Connect4State> =
       if (a.action === 'set_difficulty') {
         return {
           state: { ...state, difficulty: a.difficulty },
+          valid: true,
+          nextTurn: state.winner ? null : state.turn,
+        };
+      }
+      if (a.action === 'set_timer') {
+        return {
+          state: { ...state, turnTimerSec: a.turnTimerSec },
           valid: true,
           nextTurn: state.winner ? null : state.turn,
         };
@@ -111,9 +130,55 @@ export const connect4Engine: GameEngine<Connect4State, unknown, Connect4State> =
             winReason: null,
             history: [],
             startingPlayer: first,
+            mode: a.mode ?? state.mode ?? 'classic',
+            turnTimerSec: a.turnTimerSec ?? state.turnTimerSec ?? 0,
           },
           valid: true,
           nextTurn: first,
+        };
+      }
+      if (a.action === 'pop_out') {
+        if ((state.mode ?? 'classic') !== 'pop_out') {
+          return { state, valid: false, error: 'NOT_POP_OUT_MODE' };
+        }
+        if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
+        if (state.turn !== player) return { state, valid: false, error: 'NOT_YOUR_TURN' };
+        const col = a.col;
+        if (state.grid[C4_ROWS - 1][col] !== player) {
+          return { state, valid: false, error: 'CANNOT_POP_COLUMN' };
+        }
+        const grid = state.grid.map((r) => [...r]);
+        for (let r = C4_ROWS - 1; r > 0; r--) {
+          grid[r][col] = grid[r - 1][col];
+        }
+        grid[0][col] = null;
+        const win = findWinLine(grid);
+        if (win) {
+          return {
+            state: {
+              ...state,
+              grid,
+              lastMove: { row: C4_ROWS - 1, col },
+              winner: win.player,
+              winLine: win.line,
+              winDirection: win.direction,
+              winReason: `Four in a row (${win.direction})`,
+            },
+            valid: true,
+            winner: win.player,
+            nextTurn: null,
+          };
+        }
+        const nextTurn: PlayerRole = player === 'A' ? 'B' : 'A';
+        return {
+          state: {
+            ...state,
+            grid,
+            turn: nextTurn,
+            lastMove: { row: C4_ROWS - 1, col },
+          },
+          valid: true,
+          nextTurn,
         };
       }
       // undo: roll back to before the requesting player's most recent disc

@@ -171,11 +171,23 @@ export function GameArena({
             </p>
           ) : isChess ? null : isConnect4 ? (
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1B2B48]/80 border border-[#3B82F6]/40 text-xs font-semibold text-blue-100">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-all ${
+                  publicState?.turn === yourRole && !publicState?.winner
+                    ? 'bg-[#1B2B48] border-[#60A5FA] text-blue-100 shadow-[0_0_16px_-2px_rgba(59,130,246,0.75)]'
+                    : 'bg-[#1B2B48]/60 border-[#3B82F6]/30 text-blue-100/75'
+                }`}
+              >
                 <span className="w-2.5 h-2.5 rounded-full bg-[#3B82F6] shadow-[0_0_6px_rgba(59,130,246,0.8)]" />
                 You: {seriesScores[yourRole]}
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#3B1E1C]/80 border border-[#EF4444]/40 text-xs font-semibold text-red-100">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-all ${
+                  publicState?.turn === oppRole && !publicState?.winner
+                    ? 'bg-[#3B1E1C] border-[#FB7185] text-red-100 shadow-[0_0_16px_-2px_rgba(239,68,68,0.75)]'
+                    : 'bg-[#3B1E1C]/60 border-[#EF4444]/30 text-red-100/75'
+                }`}
+              >
                 <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444] shadow-[0_0_6px_rgba(239,68,68,0.8)]" />
                 {opponentName}: {seriesScores[oppRole]}
               </span>

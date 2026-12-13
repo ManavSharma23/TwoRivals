@@ -398,4 +398,22 @@ describe('All 10 Game Engines & Bot AI', () => {
     expect(secondSonar.valid).toBe(false);
     expect(secondSonar.error).toBe('SONAR_ALREADY_USED');
   });
+
+  it('Connect 4 supports Pop-Out mode and alternates starter on restart', () => {
+    const c4 = GAME_REGISTRY['connect_4'];
+    let s: any = c4.init();
+    expect(s.startingPlayer).toBe('A');
+    s = c4.validateAndApplyMove(s, 'A', { action: 'restart', mode: 'pop_out', turnTimerSec: 10 }, 1000).state;
+    expect(s.mode).toBe('pop_out');
+    expect(s.turnTimerSec).toBe(10);
+    expect(s.startingPlayer).toBe('B');
+
+    // B drops in col 0, A drops in col 0, B pops out bottom disc in col 0
+    s = c4.validateAndApplyMove(s, 'B', { col: 0 }, 1000).state;
+    s = c4.validateAndApplyMove(s, 'A', { col: 0 }, 1000).state;
+    const popRes = c4.validateAndApplyMove(s, 'B', { action: 'pop_out', col: 0 }, 1000);
+    expect(popRes.valid).toBe(true);
+    expect((popRes.state as any).grid[5][0]).toBe('A');
+    expect((popRes.state as any).grid[4][0]).toBeNull();
+  });
 });

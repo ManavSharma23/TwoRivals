@@ -80,6 +80,10 @@ class WebAudioManager {
     setTimeout(() => this.tone(880, 0.14, 'triangle', 0.09), 130);
   }
   lowTimeTick() { this.tone(920, 0.045, 'square', 0.045); }
+  connect4Drop() {
+    this.tone(190, 0.05, 'triangle', 0.11, 95);
+    setTimeout(() => this.tone(310, 0.035, 'sine', 0.06, 180), 45);
+  }
   win() {
     this.tone(523, 0.14, 'triangle');
     setTimeout(() => this.tone(659, 0.14, 'triangle'), 110);

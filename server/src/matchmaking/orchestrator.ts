@@ -188,7 +188,8 @@ export class MatchOrchestrator {
         rt.activeGameId === 'matching_fruit' ||
         rt.activeGameId === 'wordle_race' ||
         rt.activeGameId === 'dots_and_boxes' ||
-        rt.activeGameId === 'rps') &&
+        rt.activeGameId === 'rps' ||
+        rt.activeGameId === 'mini_battleship') &&
       move !== null &&
       typeof move === 'object' &&
       'action' in (move as Record<string, unknown>)

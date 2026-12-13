@@ -136,16 +136,76 @@ export function pickBotMove(gameId: GameId, state: any): unknown {
     case 'mini_battleship': {
       const s = state as MiniBattleshipState;
       if (s.phase === 'place' && !s.ships.B) {
-        return {
-          action: 'place',
-          ships: [
-            { id: 1, cells: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }] },
-            { id: 2, cells: [{ x: 0, y: 2 }, { x: 1, y: 2 }] },
-            { id: 3, cells: [{ x: 4, y: 4 }, { x: 4, y: 5 }] },
-          ],
-        };
+        const occupied = new Set<string>();
+        const specs = [
+          { id: 1, len: 3 },
+          { id: 2, len: 2 },
+          { id: 3, len: 2 },
+        ];
+        const ships: { id: number; cells: { x: number; y: number }[] }[] = [];
+        for (const spec of specs) {
+          let placed = false;
+          for (let attempt = 0; attempt < 80 && !placed; attempt++) {
+            const horiz = crypto.randomInt(0, 2) === 0;
+            const maxX = horiz ? 6 - spec.len : 5;
+            const maxY = horiz ? 5 : 6 - spec.len;
+            const sx = crypto.randomInt(0, maxX + 1);
+            const sy = crypto.randomInt(0, maxY + 1);
+            const cells = Array.from({ length: spec.len }, (_, i) => ({
+              x: horiz ? sx + i : sx,
+              y: horiz ? sy : sy + i,
+            }));
+            if (cells.every((c) => !occupied.has(`${c.x},${c.y}`))) {
+              cells.forEach((c) => occupied.add(`${c.x},${c.y}`));
+              ships.push({ id: spec.id, cells });
+              placed = true;
+            }
+          }
+          if (!placed) {
+            return {
+              action: 'place',
+              ships: [
+                { id: 1, cells: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }] },
+                { id: 2, cells: [{ x: 0, y: 2 }, { x: 1, y: 2 }] },
+                { id: 3, cells: [{ x: 4, y: 4 }, { x: 4, y: 5 }] },
+              ],
+            };
+          }
+        }
+        return { action: 'place', ships };
       }
       const shotSet = new Set(s.shots.B.map((sh) => `${sh.x},${sh.y}`));
+      // Hunt-and-target: check orthogonal neighbors of hit cells on unsunk ships
+      const playerAShips = s.ships.A ?? [];
+      const sunkShipIds = new Set(s.shots.B.map((sh) => sh.sunkShipId).filter(Boolean));
+      const unsunkHitCells = s.shots.B.filter((sh) => {
+        if (!sh.hit) return false;
+        const ship = playerAShips.find((sp) =>
+          sp.cells.some((c) => c.x === sh.x && c.y === sh.y),
+        );
+        return ship ? !sunkShipIds.has(ship.id) : true;
+      });
+
+      const priorityTargets: { x: number; y: number }[] = [];
+      for (const h of unsunkHitCells) {
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const nx = h.x + dx;
+          const ny = h.y + dy;
+          if (nx >= 0 && nx < 6 && ny >= 0 && ny < 6 && !shotSet.has(`${nx},${ny}`)) {
+            priorityTargets.push({ x: nx, y: ny });
+          }
+        }
+      }
+      if (priorityTargets.length > 0) {
+        const t = priorityTargets[crypto.randomInt(0, priorityTargets.length)];
+        return { action: 'fire', x: t.x, y: t.y };
+      }
+
       const targets: { x: number; y: number }[] = [];
       for (let x = 0; x < 6; x++) {
         for (let y = 0; y < 6; y++) {

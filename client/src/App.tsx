@@ -167,6 +167,7 @@ export default function App() {
     const isWordle = activeGame?.gameId === 'wordle_race';
     const isDots = activeGame?.gameId === 'dots_and_boxes';
     const isRps = activeGame?.gameId === 'rps';
+    const isMiniBattleship = activeGame?.gameId === 'mini_battleship';
     return (
       <div
         className={`min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 ${
@@ -180,7 +181,7 @@ export default function App() {
             ? 'bg-[#0B1020] text-white'
             : isWordle
             ? 'bg-[#111322] text-white'
-            : isDots || isRps
+            : isDots || isRps || isMiniBattleship
             ? 'bg-[#0e1311] text-[#eaf3ee] font-inter'
             : 'text-navy-50'
         }`}

@@ -28,6 +28,7 @@ export interface MiniBattleshipPublicState {
   oppPlaced: boolean;
   myShots: ShotResult[];
   oppShots: ShotResult[];
+  oppShips?: Ship[];
   turn: PlayerRole;
   winner: PlayerRole | null;
 }
@@ -48,6 +49,10 @@ const FireSchema = z.object({
   action: z.literal('fire'),
   x: z.number().int().min(0).max(5),
   y: z.number().int().min(0).max(5),
+});
+
+const RestartSchema = z.object({
+  action: z.literal('restart'),
 });
 
 function validateShips(ships: Ship[]): boolean {
@@ -74,6 +79,14 @@ export const miniBattleshipEngine: GameEngine<
     return { phase: 'place', ships: {}, shots: { A: [], B: [] }, turn: 'A', winner: null };
   },
   validateAndApplyMove(state, player, rawMove): MoveResult<MiniBattleshipState> {
+    if (RestartSchema.safeParse(rawMove).success) {
+      return {
+        state: { phase: 'place', ships: {}, shots: { A: [], B: [] }, turn: 'A', winner: null },
+        valid: true,
+        nextTurn: 'both',
+      };
+    }
+
     if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
 
     if (state.phase === 'place') {
@@ -86,7 +99,7 @@ export const miniBattleshipEngine: GameEngine<
       return {
         state: { ...state, ships, phase: bothPlaced ? 'battle' : 'place' },
         valid: true,
-        nextTurn: bothPlaced ? 'A' : ships.A ? 'B' : 'A',
+        nextTurn: bothPlaced ? 'A' : 'both',
       };
     }
 
@@ -135,6 +148,7 @@ export const miniBattleshipEngine: GameEngine<
       oppPlaced: Boolean(state.ships[opp]),
       myShots: state.shots[player],
       oppShots: state.shots[opp],
+      oppShips: state.winner ? state.ships[opp] ?? [] : undefined,
       turn: state.turn,
       winner: state.winner,
     };

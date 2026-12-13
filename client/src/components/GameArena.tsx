@@ -72,7 +72,8 @@ export function GameArena({
       (gameId === 'matching_fruit' ||
         gameId === 'wordle_race' ||
         gameId === 'dots_and_boxes' ||
-        gameId === 'rps') &&
+        gameId === 'rps' ||
+        gameId === 'mini_battleship') &&
       inProgress &&
       !confirmLeave
     ) {
@@ -100,7 +101,8 @@ export function GameArena({
   const isWordle = gameId === 'wordle_race';
   const isDots = gameId === 'dots_and_boxes';
   const isRps = gameId === 'rps';
-  const isTealTheme = isDots || isRps;
+  const isMiniBattleship = gameId === 'mini_battleship';
+  const isTealTheme = isDots || isRps || isMiniBattleship;
   const isCleanHeader = isGreedDice || isConnect4 || isMatchingFruit || isChess || isTealTheme;
   const round = typeof publicState?.round === 'number' ? publicState.round : 1;
   const fruitScores = publicState?.scores;
@@ -398,7 +400,15 @@ export function GameArena({
           />
         )}
         {gameId === 'mini_battleship' && (
-          <MiniBattleshipBoard state={publicState} yourRole={yourRole} onRevealComplete={onRevealComplete} onMove={handleMove} />
+          <MiniBattleshipBoard
+            state={publicState}
+            yourRole={yourRole}
+            opponentName={opponentName}
+            seriesScores={seriesScores}
+            onLeave={onLeave}
+            onRevealComplete={onRevealComplete}
+            onMove={handleMove}
+          />
         )}
         {gameId === 'wordle_race' && (
           <WordleRaceBoard

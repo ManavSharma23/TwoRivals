@@ -348,4 +348,39 @@ describe('All 10 Game Engines & Bot AI', () => {
     onWin(false);
     expect(phase).toBe('playing');
   });
+
+  it('Mini Battleship hides oppShips until game over and supports restart', () => {
+    const eng = GAME_REGISTRY['mini_battleship'];
+    let s: any = eng.init();
+    const shipsA = [
+      { id: 1, cells: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }] },
+      { id: 2, cells: [{ x: 0, y: 2 }, { x: 1, y: 2 }] },
+      { id: 3, cells: [{ x: 4, y: 4 }, { x: 4, y: 5 }] },
+    ];
+    const shipsB = [
+      { id: 1, cells: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 }] },
+      { id: 2, cells: [{ x: 0, y: 4 }, { x: 1, y: 4 }] },
+      { id: 3, cells: [{ x: 5, y: 3 }, { x: 5, y: 4 }] },
+    ];
+    s = eng.validateAndApplyMove(s, 'A', { action: 'place', ships: shipsA }, 1000).state;
+    s = eng.validateAndApplyMove(s, 'B', { action: 'place', ships: shipsB }, 1000).state;
+    expect(s.phase).toBe('battle');
+    expect((eng.maskStateForPlayer(s, 'A') as any).oppShips).toBeUndefined();
+
+    // Sink all 7 cells of B
+    const bCells = shipsB.flatMap((sp) => sp.cells);
+    bCells.forEach((c, idx) => {
+      s = eng.validateAndApplyMove(s, 'A', { action: 'fire', x: c.x, y: c.y }, 1000).state;
+      if (idx < bCells.length - 1) {
+        s = eng.validateAndApplyMove(s, 'B', { action: 'fire', x: 5, y: idx }, 1000).state;
+      }
+    });
+    expect(s.winner).toBe('A');
+    expect((eng.maskStateForPlayer(s, 'A') as any).oppShips).toHaveLength(3);
+
+    const restartRes = eng.validateAndApplyMove(s, 'A', { action: 'restart' }, 1000);
+    expect(restartRes.valid).toBe(true);
+    expect((restartRes.state as any).phase).toBe('place');
+    expect((restartRes.state as any).winner).toBeNull();
+  });
 });

@@ -162,7 +162,23 @@ io.on('connection', (socket) => {
       return;
     }
 
+    // Clean up any stale room the player previously occupied before re-queuing
+    const staleRoom = rooms.getRoomByPlayer(playerId);
+    if (staleRoom) {
+      const staleRole = rooms.getPlayerRole(staleRoom, playerId);
+      if (staleRole) {
+        const oppRole = staleRole === 'A' ? 'B' : 'A';
+        const opp = staleRoom.state.players[oppRole];
+        if (!staleRoom.state.isBot && opp.playerId) {
+          emitToPlayer(opp.playerId, 'opponent_status', { status: 'left', winner: oppRole });
+        }
+      }
+      orchestrator.cleanup(staleRoom.state.roomId);
+      rooms.deleteRoom(staleRoom.state.roomId);
+    }
+
     if (parsed.data.preferBot) {
+      queue.remove(playerId);
       const room = rooms.createRandomRoom(
         { playerId, name: guestName },
         { playerId: `bot-${crypto.randomUUID()}`, name: 'AtlasBot' },
@@ -193,9 +209,10 @@ io.on('connection', (socket) => {
         );
         notifyMatchFound(room);
       },
-      (a, elapsedSec) => {
-        emitToPlayer(a.playerId, 'queue_status', { waiting: true, elapsedSec });
-      }
+      (a, elapsedSec, waitingCount) => {
+        emitToPlayer(a.playerId, 'queue_status', { waiting: true, elapsedSec, waitingCount });
+      },
+      (sid) => io.sockets.sockets.has(sid)
     );
   });
 

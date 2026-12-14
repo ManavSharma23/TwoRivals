@@ -28,6 +28,7 @@ export default function App() {
   const [onlineCount, setOnlineCount] = useState<number>(0);
   const [queueWaiting, setQueueWaiting] = useState(false);
   const [queueElapsed, setQueueElapsed] = useState(0);
+  const [queueCount, setQueueCount] = useState(1);
   const [queuedGameId, setQueuedGameId] = useState<GameId | null>(null);
   const [createdRoomCode, setCreatedRoomCode] = useState<string | null>(null);
   const [match, setMatch] = useState<MatchInfo | null>(null);
@@ -83,9 +84,10 @@ export default function App() {
 
     socket.on('online_count', (data: { count: number }) => setOnlineCount(data.count));
 
-    socket.on('queue_status', (data: { waiting: boolean; elapsedSec: number }) => {
+    socket.on('queue_status', (data: { waiting: boolean; elapsedSec: number; waitingCount?: number }) => {
       setQueueWaiting(data.waiting);
       setQueueElapsed(data.elapsedSec);
+      if (typeof data.waitingCount === 'number') setQueueCount(data.waitingCount);
     });
 
     socket.on('room_created', (data: { roomCode: string; roomId: string }) => {
@@ -319,6 +321,7 @@ export default function App() {
       {queueWaiting && (
         <QueueOverlay
           elapsedSec={queueElapsed}
+          waitingCount={queueCount}
           gameId={queuedGameId}
           onCancel={() => {
             setQueuedGameId(null);

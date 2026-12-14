@@ -17,7 +17,8 @@ export class MatchmakingQueue {
     entry: Omit<QueueEntry, 'joinedAtMs'>,
     onMatchHuman: (a: QueueEntry, b: QueueEntry) => void,
     onBotFallback: (a: QueueEntry) => void,
-    onTick: (a: QueueEntry, elapsedSec: number) => void
+    onTick: (a: QueueEntry, elapsedSec: number, waitingCount: number) => void,
+    isSocketAlive?: (socketId: string) => boolean
   ): void {
     this.remove(entry.playerId);
 
@@ -26,7 +27,22 @@ export class MatchmakingQueue {
       joinedAtMs: Date.now(),
     };
 
-    const matchIdx = this.queue.findIndex((e) => e.gameId === fullEntry.gameId);
+    // Prune any disconnected entries first and look for a live human match for the same mode/gameId
+    let matchIdx = -1;
+    for (let i = 0; i < this.queue.length; i++) {
+      const candidate = this.queue[i];
+      if (isSocketAlive && !isSocketAlive(candidate.socketId)) {
+        this.clearTimers(candidate);
+        this.queue.splice(i, 1);
+        i--;
+        continue;
+      }
+      if (candidate.playerId !== fullEntry.playerId && candidate.gameId === fullEntry.gameId) {
+        matchIdx = i;
+        break;
+      }
+    }
+
     if (matchIdx !== -1) {
       const [opponent] = this.queue.splice(matchIdx, 1);
       this.clearTimers(opponent);
@@ -34,9 +50,11 @@ export class MatchmakingQueue {
       return;
     }
 
+    this.queue.push(fullEntry);
+
     fullEntry.tickInterval = setInterval(() => {
       const elapsedSec = Math.floor((Date.now() - fullEntry.joinedAtMs) / 1000);
-      onTick(fullEntry, elapsedSec);
+      onTick(fullEntry, elapsedSec, this.getWaitingCount(fullEntry.gameId));
     }, 1000);
 
     fullEntry.botTimer = setTimeout(() => {
@@ -46,8 +64,11 @@ export class MatchmakingQueue {
       }
     }, 15000);
 
-    this.queue.push(fullEntry);
-    onTick(fullEntry, 0);
+    onTick(fullEntry, 0, this.getWaitingCount(fullEntry.gameId));
+  }
+
+  getWaitingCount(gameId?: GameId): number {
+    return this.queue.filter((e) => e.gameId === gameId).length;
   }
 
   remove(playerId: string): QueueEntry | null {

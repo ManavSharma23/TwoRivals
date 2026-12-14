@@ -7,6 +7,7 @@ import {
   getRemainingPool,
   submitFormatVote,
 } from '../src/matchmaking/draft.js';
+import { MatchmakingQueue } from '../src/matchmaking/queue.js';
 
 describe('Valorant Draft Engine', () => {
   it('draws 7 unique games from the 10-game catalog', () => {
@@ -74,5 +75,54 @@ describe('Valorant Draft Engine', () => {
     const res = applyDraftAction(draft, 'B', game, 2000);
     expect(res.valid).toBe(false);
     expect(res.error).toBe('NOT_YOUR_TURN');
+  });
+
+  it('MatchmakingQueue pairs online rivals by queue mode and prunes dead sockets', () => {
+    const q = new MatchmakingQueue();
+    const paired: [string, string][] = [];
+
+    // Dead socket entry gets pruned instead of pairing
+    q.enqueue(
+      { playerId: 'dead-p', name: 'Dead', socketId: 'sock-dead' },
+      () => {},
+      () => {},
+      () => {},
+      () => false
+    );
+    expect(q.size()).toBe(1);
+
+    // P1 queues for chess (direct game)
+    q.enqueue(
+      { playerId: 'p1', name: 'One', socketId: 'sock-1', gameId: 'chess' },
+      (a, b) => paired.push([a.playerId, b.playerId]),
+      () => {},
+      () => {},
+      (sid) => sid !== 'sock-dead'
+    );
+    expect(q.getWaitingCount('chess')).toBe(1);
+
+    // P2 queues for random full draft (does not match chess)
+    q.enqueue(
+      { playerId: 'p2', name: 'Two', socketId: 'sock-2' },
+      (a, b) => paired.push([a.playerId, b.playerId]),
+      () => {},
+      () => {},
+      (sid) => sid !== 'sock-dead'
+    );
+    expect(paired).toHaveLength(0);
+    expect(q.getWaitingCount(undefined)).toBe(1);
+
+    // P3 queues for random full draft -> prunes dead-p and pairs with p2
+    q.enqueue(
+      { playerId: 'p3', name: 'Three', socketId: 'sock-3' },
+      (a, b) => paired.push([a.playerId, b.playerId]),
+      () => {},
+      () => {},
+      (sid) => sid !== 'sock-dead'
+    );
+    expect(paired).toEqual([['p2', 'p3']]);
+
+    q.remove('p1');
+    expect(q.size()).toBe(0);
   });
 });

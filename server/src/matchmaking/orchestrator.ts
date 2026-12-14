@@ -76,6 +76,7 @@ export class MatchOrchestrator {
       turnActor: rt.draft.turnActor,
       deadlineMs: rt.draft.deadlineMs,
       selectedGames: rt.draft.selectedGames,
+      votes: rt.draft.votes,
     };
     this.emitToPlayer(players.A.playerId, 'draft_update', payload);
     if (!room.state.isBot && players.B.playerId) {
@@ -87,10 +88,6 @@ export class MatchOrchestrator {
     if (rt.draftTimer) clearTimeout(rt.draftTimer);
 
     if (rt.draft.phase === 'format_vote') {
-      if (room.state.isBot) {
-        const res = submitFormatVote(rt.draft, 'B', 'bo3');
-        rt.draft = res.draft;
-      }
       const delay = Math.max(200, rt.draft.deadlineMs - Date.now());
       rt.draftTimer = setTimeout(() => {
         rt.draft = finalizeFormatVote(rt.draft);
@@ -109,7 +106,7 @@ export class MatchOrchestrator {
             this.broadcastDraft(room, rt);
             this.scheduleDraftStep(room, rt);
           }
-        }, 600);
+        }, 750);
         return;
       }
 
@@ -123,7 +120,9 @@ export class MatchOrchestrator {
     }
 
     if (rt.draft.phase === 'complete') {
-      this.startNextGame(room, rt);
+      rt.draftTimer = setTimeout(() => {
+        this.startNextGame(room, rt);
+      }, 1500);
     }
   }
 
@@ -143,6 +142,7 @@ export class MatchOrchestrator {
         turnActor: rt.draft.turnActor,
         deadlineMs: rt.draft.deadlineMs,
         selectedGames: rt.draft.selectedGames,
+        votes: rt.draft.votes,
       });
       return;
     }
@@ -160,7 +160,11 @@ export class MatchOrchestrator {
   handleVoteFormat(room: ManagedRoom, role: PlayerRole, format: MatchFormat): void {
     const rt = this.runtimes.get(room.state.roomId);
     if (!rt || rt.draft.phase !== 'format_vote') return;
-    const res = submitFormatVote(rt.draft, role, format);
+    let res = submitFormatVote(rt.draft, role, format);
+    if (room.state.isBot && !res.transitioned) {
+      // Bot agrees with human's chosen format in Draft vs Bot
+      res = submitFormatVote(res.draft, 'B', format);
+    }
     rt.draft = res.draft;
     this.broadcastDraft(room, rt);
     if (res.transitioned) {

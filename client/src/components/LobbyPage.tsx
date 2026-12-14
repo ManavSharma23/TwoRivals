@@ -270,6 +270,15 @@ export function LobbyPage({
               <Link2 className="w-4 h-4" aria-hidden="true" />
               PLAY WITH A FRIEND
             </button>
+
+            <button
+              type="button"
+              onClick={() => onJoinQueue(true)}
+              className={`px-5 py-3.5 rounded-xl bg-[#FDF6E2] hover:bg-[#FCEFC7] border-2 border-[#141414] shadow-[4px_4px_0px_#141414] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[3px_3px_0px_#141414] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none font-black text-sm tracking-wide uppercase text-[#141414] flex items-center gap-2 transition ${focusRing}`}
+            >
+              <Bot className="w-4 h-4 text-[#6E2B36]" aria-hidden="true" />
+              DRAFT VS BOT
+            </button>
           </div>
 
           <p className="text-xs sm:text-sm text-[#4B5563] font-medium flex items-center gap-1.5">

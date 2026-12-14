@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, Square } from 'chess.js';
-import { PlayerRole, ReactionId } from '@tworivals/shared';
+import { PlayerRole, ReactionId, SeriesScores } from '@tworivals/shared';
 import {
   Volume2,
   VolumeX,
@@ -17,6 +17,8 @@ import {
   Swords,
   Copy,
   Check,
+  Crown,
+  ShieldAlert,
 } from 'lucide-react';
 import { ChessPieceSet, ChessPieceSvg } from './ChessPieces';
 import { sound } from '../../lib/sound';
@@ -185,6 +187,7 @@ export function ChessBoard({
   state,
   yourRole,
   opponentName = 'Opponent',
+  seriesScores,
   lastReaction = null,
   muted = false,
   onToggleMute,
@@ -211,6 +214,7 @@ export function ChessBoard({
   };
   yourRole: PlayerRole;
   opponentName?: string;
+  seriesScores?: SeriesScores;
   lastReaction?: string | null;
   muted?: boolean;
   onToggleMute?: () => void;
@@ -536,9 +540,18 @@ export function ChessBoard({
     }
   }, [isMyTurn, premove, isReviewing, state.fen, onMove]);
 
-  // Clear premove on game over / restart
+  // Clear premove, hints, selections, arrows, and highlights immediately on game over
   useEffect(() => {
-    if (state.winner || moves.length === 0) {
+    if (state.winner) {
+      setPremove(null);
+      setHintMove(null);
+      setSelected(null);
+      setDragState(null);
+      setPendingPromo(null);
+      setUserHighlights([]);
+      setUserArrows([]);
+      setRightDragStart(null);
+    } else if (moves.length === 0) {
       setPremove(null);
     }
   }, [state.winner, moves.length]);
@@ -564,62 +577,6 @@ export function ChessBoard({
     }
     return null;
   }, [chess, board]);
-
-  const checkmateAttackers = useMemo(() => {
-    if (state.endReason !== 'checkmate' || !checkedKingSquare || isReviewing) return [];
-    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-    const attackerColor = chess.turn() === 'w' ? 'b' : 'w';
-    const kf = files.indexOf(checkedKingSquare[0]);
-    const kr = 8 - Number(checkedKingSquare[1]);
-    const attackers: string[] = [];
-
-    const inBounds = (r: number, c: number) => r >= 0 && r < 8 && c >= 0 && c < 8;
-    // Knight attacks
-    for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
-      const r = kr + dr, c = kf + dc;
-      if (inBounds(r, c) && board[r][c]?.color === attackerColor && board[r][c]?.type === 'n') {
-        attackers.push(`${files[c]}${8 - r}`);
-      }
-    }
-    // Pawn attacks
-    const pawnDir = attackerColor === 'w' ? 1 : -1;
-    for (const dc of [-1, 1]) {
-      const r = kr + pawnDir, c = kf + dc;
-      if (inBounds(r, c) && board[r][c]?.color === attackerColor && board[r][c]?.type === 'p') {
-        attackers.push(`${files[c]}${8 - r}`);
-      }
-    }
-    // Sliding rays (rook/queen + bishop/queen)
-    const rookDirs = [[1,0],[-1,0],[0,1],[0,-1]];
-    for (const [dr, dc] of rookDirs) {
-      for (let k = 1; k < 8; k++) {
-        const r = kr + dr * k, c = kf + dc * k;
-        if (!inBounds(r, c)) break;
-        const p = board[r][c];
-        if (p) {
-          if (p.color === attackerColor && (p.type === 'r' || p.type === 'q')) {
-            attackers.push(`${files[c]}${8 - r}`);
-          }
-          break;
-        }
-      }
-    }
-    const bishopDirs = [[1,1],[1,-1],[-1,1],[-1,-1]];
-    for (const [dr, dc] of bishopDirs) {
-      for (let k = 1; k < 8; k++) {
-        const r = kr + dr * k, c = kf + dc * k;
-        if (!inBounds(r, c)) break;
-        const p = board[r][c];
-        if (p) {
-          if (p.color === attackerColor && (p.type === 'b' || p.type === 'q')) {
-            attackers.push(`${files[c]}${8 - r}`);
-          }
-          break;
-        }
-      }
-    }
-    return attackers;
-  }, [state.endReason, checkedKingSquare, isReviewing, chess, board]);
 
   const material = useMemo(() => computeMaterial(chess), [chess]);
   const myCaptured = myColor === 'w' ? material.capturedByWhite : material.capturedByBlack;
@@ -897,24 +854,13 @@ export function ChessBoard({
               aria-label="Chessboard. Use arrow keys to move focus and Enter to select or move."
               className="relative grid grid-cols-8 rounded-lg overflow-hidden border border-black/40 aspect-square w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E]"
             >
-              {((!isReviewing && state.endReason === 'checkmate' && checkedKingSquare && checkmateAttackers.length > 0) ||
-                userArrows.length > 0) && (
+              {!state.winner && userArrows.length > 0 && (
                 <svg
                   viewBox="0 0 100 100"
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 w-full h-full z-20"
                 >
                   <defs>
-                    <marker
-                      id="chess-mate-arrow"
-                      markerWidth="5"
-                      markerHeight="5"
-                      refX="3.5"
-                      refY="2.5"
-                      orient="auto"
-                    >
-                      <polygon points="0 0, 5 2.5, 0 5" fill="#EF4444" fillOpacity="0.9" />
-                    </marker>
                     <marker
                       id="chess-tactical-arrow"
                       markerWidth="5"
@@ -926,34 +872,6 @@ export function ChessBoard({
                       <polygon points="0 0, 5 2.5, 0 5" fill="#34D399" fillOpacity="0.9" />
                     </marker>
                   </defs>
-                  {!isReviewing &&
-                    state.endReason === 'checkmate' &&
-                    checkedKingSquare &&
-                    checkmateAttackers.map((attSq) => {
-                      const af = files.indexOf(attSq[0]);
-                      const ar = 8 - Number(attSq[1]);
-                      const kf = files.indexOf(checkedKingSquare[0]);
-                      const kr = 8 - Number(checkedKingSquare[1]);
-                      const avCol = colIndices.indexOf(af);
-                      const avRow = rowIndices.indexOf(ar);
-                      const kvCol = colIndices.indexOf(kf);
-                      const kvRow = rowIndices.indexOf(kr);
-                      if (avCol < 0 || avRow < 0 || kvCol < 0 || kvRow < 0) return null;
-                      return (
-                        <line
-                          key={attSq}
-                          x1={(avCol + 0.5) * 12.5}
-                          y1={(avRow + 0.5) * 12.5}
-                          x2={(kvCol + 0.5) * 12.5}
-                          y2={(kvRow + 0.5) * 12.5}
-                          stroke="#EF4444"
-                          strokeWidth="1.6"
-                          strokeOpacity="0.88"
-                          className={!reducedMotion ? 'animate-svg-line-draw' : undefined}
-                          markerEnd="url(#chess-mate-arrow)"
-                        />
-                      );
-                    })}
                   {userArrows.map((arr) => {
                     const af = files.indexOf(arr.from[0]);
                     const ar = 8 - Number(arr.from[1]);
@@ -994,9 +912,6 @@ export function ChessBoard({
                   const isUserHighlighted = userHighlights.includes(sq);
                   const isLegal = legalTargets.has(sq);
                   const isCheckedKing = checkedKingSquare === sq;
-                  const isAttacker = checkmateAttackers.includes(sq);
-                  const isCheckmateReveal =
-                    !isReviewing && state.endReason === 'checkmate' && Boolean(checkedKingSquare);
                   const canDrag = Boolean(
                     isMyTurn && !isReviewing && piece && piece.color === myColor
                   );
@@ -1101,26 +1016,6 @@ export function ChessBoard({
                           }}
                           aria-hidden="true"
                         />
-                      )}
-                      {isAttacker && (
-                        <span
-                          className="absolute inset-0 ring-3 ring-inset ring-amber-400/90 bg-amber-400/20 pointer-events-none"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {isCheckmateReveal && !isCheckedKing && !isAttacker && !isLastMove && (
-                        <span
-                          className="absolute inset-0 bg-black/25 pointer-events-none"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {isCheckmateReveal && isCheckedKing && (
-                        <span
-                          className="absolute top-0.5 right-0.5 z-20 px-1 py-0.5 rounded bg-red-600 text-white text-[9px] sm:text-[10px] font-black leading-none shadow"
-                          title="Checkmate"
-                        >
-                          #
-                        </span>
                       )}
 
                       {visualCol === 0 && (
@@ -1548,7 +1443,15 @@ export function ChessBoard({
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            {isReviewing ? (
+            {state.winner && dismissedEndModal ? (
+              <button
+                type="button"
+                onClick={() => setDismissedEndModal(false)}
+                className="flex-1 py-1 rounded-lg bg-[#F5B82E]/20 border border-[#F5B82E]/60 text-[11px] font-bold text-[#F5B82E] hover:bg-[#F5B82E]/30 transition"
+              >
+                View Result
+              </button>
+            ) : isReviewing ? (
               <button
                 type="button"
                 onClick={() => setReviewPly(null)}
@@ -1724,102 +1627,148 @@ export function ChessBoard({
         </div>
       )}
 
-      {/* End-of-Game Modal (shown only after reveal phase) */}
-      {isResult && winInfo && !dismissedEndModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="chess-end-title"
-          className="animate-modal-fade-in fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-5"
-        >
-          <div className="animate-modal-card-in max-w-md w-full rounded-2xl bg-[#161B26] border border-[#F5B82E]/50 p-6 text-center space-y-4 shadow-2xl">
-            <h3 id="chess-end-title" className="text-2xl font-black text-white">
-              {state.winner === yourRole
-                ? 'You Win!'
-                : state.winner === 'draw'
-                  ? 'Draw'
-                  : `${opponentName} Wins`}
-            </h3>
-            <p className="text-sm font-medium text-[#F5B82E]">
-              {winInfo.reason}
-            </p>
+      {/* End-of-Game Modal (centered dark-indigo glass card) */}
+      {isResult && winInfo && !dismissedEndModal && (() => {
+        const iWon = state.winner === yourRole;
+        const isDraw = state.winner === 'draw';
+        const myColorLabel = myColor === 'w' ? 'White' : 'Black';
+        const oppColorLabel = myColor === 'w' ? 'Black' : 'White';
+        const modalTitle =
+          state.endReason === 'checkmate'
+            ? 'Checkmate'
+            : state.endReason === 'timeout'
+              ? 'Time Out'
+              : state.endReason === 'resignation'
+                ? 'Resignation'
+                : state.endReason === 'stalemate'
+                  ? 'Stalemate'
+                  : isDraw
+                    ? 'Draw'
+                    : 'Match Complete';
+        const outcomeSub = isDraw
+          ? winInfo.reason || 'Game drawn'
+          : iWon
+            ? `You won as ${myColorLabel}`
+            : `${opponentName} won as ${oppColorLabel}`;
+        const mySeries = seriesScores ? seriesScores[yourRole] : iWon ? 1 : 0;
+        const oppSeries = seriesScores ? seriesScores[oppRole] : !iWon && !isDraw ? 1 : 0;
 
-            {/* Accuracy & Move Quality Summary */}
-            <div className="grid grid-cols-3 gap-2 pt-1">
-              <div className="rounded-xl bg-[#10141D] border border-white/10 p-2.5">
-                <div className="text-lg font-black text-white tabular-nums">
-                  {accuracyStats.accuracy}%
-                </div>
-                <div className="text-[10px] uppercase tracking-wider text-white/55">Accuracy</div>
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="chess-end-title"
+            className="animate-modal-fade-in fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-5"
+          >
+            <div className="animate-modal-card-in max-w-sm w-full rounded-2xl bg-[#131826]/95 backdrop-blur-md border border-[#F5B82E]/55 p-6 text-center space-y-4 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.9)]">
+              <div
+                className={`mx-auto w-12 h-12 rounded-2xl flex items-center justify-center border ${
+                  iWon
+                    ? 'bg-[#F5B82E]/15 border-[#F5B82E]/60 text-[#F5B82E]'
+                    : isDraw
+                      ? 'bg-white/[0.06] border-white/20 text-white/80'
+                      : 'bg-red-500/15 border-red-400/50 text-red-300'
+                }`}
+              >
+                {iWon ? (
+                  <Crown className="w-6 h-6" aria-hidden="true" />
+                ) : isDraw ? (
+                  <Handshake className="w-6 h-6" aria-hidden="true" />
+                ) : (
+                  <ShieldAlert className="w-6 h-6" aria-hidden="true" />
+                )}
               </div>
-              <div className="rounded-xl bg-[#10141D] border border-white/10 p-2.5">
-                <div className="text-lg font-black text-emerald-400 tabular-nums">
-                  {accuracyStats.bestCount}
-                </div>
-                <div className="text-[10px] uppercase tracking-wider text-white/55">Best</div>
-              </div>
-              <div className="rounded-xl bg-[#10141D] border border-white/10 p-2.5">
-                <div className="text-lg font-black text-red-400 tabular-nums">
-                  {accuracyStats.blunderCount}
-                </div>
-                <div className="text-[10px] uppercase tracking-wider text-white/55">Blunders</div>
-              </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              {isBotMatch && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onMove({ action: 'restart', playerColor: myColor === 'w' ? 'b' : 'w' })
-                  }
-                  className="py-2.5 px-3 rounded-xl bg-[#F5B82E] hover:bg-[#F7C54F] text-[#0B1020] font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"
-                >
-                  <RotateCcw className="w-4 h-4 shrink-0" />
-                  Rematch (Swap Sides)
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setDismissedEndModal(true);
-                  setShowEvalBar(true);
-                  if (moves.length > 0) setReviewPly(moves.length);
-                }}
-                className="py-2.5 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white font-bold text-xs sm:text-sm transition"
-              >
-                Review Board
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const pgnMoves = movePairs
-                    .map((p) => `${p.num}. ${p.white ?? ''}${p.black ? ` ${p.black}` : ''}`)
-                    .join(' ');
-                  const pgn = `[Event "TwoRivals ${state.timeControl?.label ?? '2+1'} Blitz"]\n[Result "${state.winner === 'draw' ? '1/2-1/2' : state.winner === yourRole ? (myColor === 'w' ? '1-0' : '0-1') : (myColor === 'w' ? '0-1' : '1-0')}"]\n\n${pgnMoves}`;
-                  navigator.clipboard?.writeText(pgn);
-                  setCopiedPgn(true);
-                  setTimeout(() => setCopiedPgn(false), 2000);
-                }}
-                className="py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-white/90 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"
-              >
-                {copiedPgn ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                {copiedPgn ? 'Copied PGN!' : 'Copy PGN'}
-              </button>
-              {onLeave && (
-                <button
-                  type="button"
-                  onClick={onLeave}
-                  className="py-2.5 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] text-white/80 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"
-                >
-                  <Swords className="w-4 h-4 shrink-0" />
-                  New Game
-                </button>
-              )}
+              <div>
+                <h3 id="chess-end-title" className="text-2xl font-black text-white">
+                  {modalTitle}
+                </h3>
+                <p className="mt-1 text-sm font-semibold text-[#F5B82E]">
+                  {outcomeSub}
+                </p>
+              </div>
+
+              {/* Compact 3-Column Stat Strip */}
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                <div className="rounded-xl bg-[#0D111C] border border-white/10 p-2.5">
+                  <div className="text-sm font-black text-white tabular-nums">
+                    {mySeries} – {oppSeries}
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wider text-white/50">Series</div>
+                </div>
+                <div className="rounded-xl bg-[#0D111C] border border-white/10 p-2.5">
+                  <div className="text-sm font-black text-white tabular-nums">
+                    {Math.ceil(moves.length / 2)}
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wider text-white/50">Moves</div>
+                </div>
+                <div className="rounded-xl bg-[#0D111C] border border-white/10 p-2.5">
+                  <div className="text-sm font-black text-white font-mono tabular-nums">
+                    {formatClock(myClockMs)}
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wider text-white/50">Time Left</div>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                {isBotMatch && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onMove({ action: 'restart', playerColor: myColor === 'w' ? 'b' : 'w' })
+                    }
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#F5B82E] hover:bg-[#F7C54F] text-[#0B1020] font-black text-sm flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4 shrink-0" />
+                    Rematch
+                  </button>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDismissedEndModal(true);
+                      setShowEvalBar(true);
+                      if (moves.length > 0) setReviewPly(moves.length);
+                    }}
+                    className="py-2 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white font-bold text-xs transition cursor-pointer"
+                  >
+                    Review Board
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pgnMoves = movePairs
+                        .map((p) => `${p.num}. ${p.white ?? ''}${p.black ? ` ${p.black}` : ''}`)
+                        .join(' ');
+                      const pgn = `[Event "TwoRivals ${state.timeControl?.label ?? '2+1'} Blitz"]\n[Result "${isDraw ? '1/2-1/2' : iWon ? (myColor === 'w' ? '1-0' : '0-1') : (myColor === 'w' ? '0-1' : '1-0')}"]\n\n${pgnMoves}`;
+                      navigator.clipboard?.writeText(pgn);
+                      setCopiedPgn(true);
+                      setTimeout(() => setCopiedPgn(false), 2000);
+                    }}
+                    className="py-2 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-white/85 font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    {copiedPgn ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedPgn ? 'Copied PGN' : 'Copy PGN'}
+                  </button>
+                </div>
+
+                {onLeave && (
+                  <button
+                    type="button"
+                    onClick={onLeave}
+                    className="w-full py-1.5 text-xs font-semibold text-white/60 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Swords className="w-3.5 h-3.5" />
+                    Exit to Lobby
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

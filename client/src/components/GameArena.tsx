@@ -375,6 +375,7 @@ export function GameArena({
             state={publicState}
             yourRole={yourRole}
             opponentName={opponentName}
+            seriesScores={seriesScores}
             lastReaction={lastReaction}
             muted={muted}
             onToggleMute={toggleMute}

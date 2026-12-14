@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlayerRole } from '@tworivals/shared';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { sound } from '../../lib/sound';
 import { ArenaResultCard, GameTwoColShell, SidebarPlayerRows } from './GameShell';
@@ -38,6 +38,7 @@ export function TicTacToeBoard({
     subRound: number;
     variant?: TicTacToeVariant;
     moveOrder?: { A: number[]; B: number[] };
+    moveHistory?: { index: number; player: PlayerRole; mark: 'X' | 'O' }[];
     lastMove?: number | null;
     winner?: PlayerRole | null;
     winLine?: number[] | null;
@@ -55,8 +56,10 @@ export function TicTacToeBoard({
 }) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [reviewingBoard, setReviewingBoard] = useState(false);
+  const [reviewPly, setReviewPly] = useState<number | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const prevWinnerRef = useRef(state.winner);
+  const moveHistory = state.moveHistory ?? [];
 
   const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
   const xPlayer: PlayerRole = state.xPlayer ?? 'A';
@@ -79,8 +82,31 @@ export function TicTacToeBoard({
   );
 
   useEffect(() => {
-    if (!state.winner) setReviewingBoard(false);
+    if (!state.winner) {
+      setReviewingBoard(false);
+      setReviewPly(null);
+    }
   }, [state.winner]);
+
+  const { displayBoard, displayLastMove } = useMemo(() => {
+    if (!reviewingBoard || reviewPly === null) {
+      return { displayBoard: state.board, displayLastMove: state.lastMove };
+    }
+    const b: (PlayerRole | null)[] = Array(9).fill(null);
+    const order: { A: number[]; B: number[] } = { A: [], B: [] };
+    let last: number | null = null;
+    for (let i = 0; i < Math.min(reviewPly, moveHistory.length); i++) {
+      const mv = moveHistory[i];
+      if ((state.variant ?? 'classic') === 'fading' && order[mv.player].length >= 3) {
+        const old = order[mv.player].shift()!;
+        b[old] = null;
+      }
+      b[mv.index] = mv.player;
+      order[mv.player].push(mv.index);
+      last = mv.index;
+    }
+    return { displayBoard: b, displayLastMove: last };
+  }, [reviewingBoard, reviewPly, state.board, state.lastMove, state.variant, moveHistory]);
 
   useEffect(() => {
     if (state.winner && state.winner !== prevWinnerRef.current) {
@@ -178,11 +204,12 @@ export function TicTacToeBoard({
           role="grid"
           aria-label="Tic-Tac-Toe 3 by 3 board"
         >
-          {state.board.map((cell, i) => {
-            const isWinCell = Boolean(state.winLine?.includes(i));
-            const isDimmed = Boolean(state.winner && cell && !isWinCell);
+          {displayBoard.map((cell, i) => {
+            const isFullReplay = !(reviewingBoard && reviewPly !== null && reviewPly < moveHistory.length);
+            const isWinCell = Boolean(isFullReplay && state.winLine?.includes(i));
+            const isDimmed = Boolean(isFullReplay && state.winner && cell && !isWinCell);
             const isMine = cell === yourRole;
-            const isLastMove = !state.winner && state.lastMove === i;
+            const isLastMove = (isFullReplay && !state.winner ? state.lastMove : displayLastMove) === i;
             const isGhost = cell === null && isMyTurn && hoveredIdx === i;
             const isFading = !state.winner && (i === myFadingIdx || i === oppFadingIdx);
 
@@ -301,10 +328,39 @@ export function TicTacToeBoard({
             : 'Draws auto-replay with X and first turn alternating each round.'}
         </div>
 
+        {reviewingBoard && state.winner && moveHistory.length > 0 && (
+          <div className="flex items-center justify-between gap-2 rounded-[10px] bg-[#101413] border border-[#222A28] p-1.5">
+            <button
+              type="button"
+              onClick={() => setReviewPly((p) => Math.max(0, (p ?? moveHistory.length) - 1))}
+              disabled={(reviewPly ?? moveHistory.length) <= 0}
+              aria-label="Previous move"
+              className="p-1.5 rounded-[8px] hover:bg-[#19201E] disabled:opacity-35 text-[#F3F6F5] cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="text-xs font-bold text-[#F3F6F5] tabular-nums">
+              Replay: {reviewPly ?? moveHistory.length} / {moveHistory.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => setReviewPly((p) => Math.min(moveHistory.length, (p ?? moveHistory.length) + 1))}
+              disabled={(reviewPly ?? moveHistory.length) >= moveHistory.length}
+              aria-label="Next move"
+              className="p-1.5 rounded-[8px] hover:bg-[#19201E] disabled:opacity-35 text-[#F3F6F5] cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {reviewingBoard && state.winner && (
           <button
             type="button"
-            onClick={() => setReviewingBoard(false)}
+            onClick={() => {
+              setReviewPly(null);
+              setReviewingBoard(false);
+            }}
             className="w-full h-10 rounded-[10px] bg-[#32E6C5] text-[#0B1210] text-xs font-bold cursor-pointer"
           >
             View Result

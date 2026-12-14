@@ -11,6 +11,7 @@ export interface TicTacToeState {
   subRound: number;
   variant: TicTacToeVariant;
   moveOrder: { A: number[]; B: number[] };
+  moveHistory?: { index: number; player: PlayerRole; mark: 'X' | 'O' }[];
   lastMove: number | null;
   winner: PlayerRole | null;
   winLine?: number[] | null;
@@ -54,6 +55,7 @@ function createInitialTtt(
     subRound,
     variant,
     moveOrder: { A: [], B: [] },
+    moveHistory: [],
     lastMove: null,
     winner: null,
     winLine: null,
@@ -97,6 +99,8 @@ export const ticTacToeEngine: GameEngine<TicTacToeState, unknown, TicTacToeState
 
     board[index] = player;
     moveOrder[player].push(index);
+    const mark: 'X' | 'O' = player === (state.xPlayer ?? 'A') ? 'X' : 'O';
+    const moveHistory = [...(state.moveHistory ?? []), { index, player, mark }];
 
     const win = checkWinner(board);
     if (win) {
@@ -105,6 +109,7 @@ export const ticTacToeEngine: GameEngine<TicTacToeState, unknown, TicTacToeState
           ...state,
           board,
           moveOrder,
+          moveHistory,
           lastMove: index,
           winner: win.winner,
           winLine: win.line,
@@ -128,7 +133,7 @@ export const ticTacToeEngine: GameEngine<TicTacToeState, unknown, TicTacToeState
 
     const nextTurn: PlayerRole = player === 'A' ? 'B' : 'A';
     return {
-      state: { ...state, board, moveOrder, lastMove: index, turn: nextTurn },
+      state: { ...state, board, moveOrder, moveHistory, lastMove: index, turn: nextTurn },
       valid: true,
       nextTurn,
     };

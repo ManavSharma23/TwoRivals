@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PlayerRole } from '@tworivals/shared';
-import { SlidersHorizontal, Undo2 } from 'lucide-react';
+import { SlidersHorizontal, Undo2, ChevronLeft, ChevronRight, ArrowDown } from 'lucide-react';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { sound } from '../../lib/sound';
 import { ArenaResultCard, GameTwoColShell, SidebarPlayerRows } from './GameShell';
@@ -63,9 +63,11 @@ export function Connect4Board({
   onMove: (m: unknown) => void;
 }) {
   const [hoveredCol, setHoveredCol] = useState<number | null>(null);
+  const [popPreviewCol, setPopPreviewCol] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [threatHint, setThreatHint] = useState<boolean>(true);
   const [reviewingBoard, setReviewingBoard] = useState(false);
+  const [reviewPly, setReviewPly] = useState<number | null>(null);
   const [turnTimeLeft, setTurnTimeLeft] = useState<number>(10);
 
   const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
@@ -107,8 +109,29 @@ export function Connect4Board({
   );
 
   useEffect(() => {
-    if (!state.winner) setReviewingBoard(false);
-  }, [state.winner]);
+    if (!state.winner) {
+      setReviewingBoard(false);
+      setReviewPly(null);
+    }
+    setPopPreviewCol(null);
+  }, [state.winner, history.length]);
+
+  const displayedGrid = useMemo(() => {
+    if (!reviewingBoard || reviewPly === null) return state.grid;
+    const g: (PlayerRole | null)[][] = Array.from({ length: 6 }, () => Array(7).fill(null));
+    for (let i = 0; i < Math.min(reviewPly, history.length); i++) {
+      const mv = history[i];
+      if (mv && g[mv.row]) g[mv.row][mv.col] = mv.player;
+    }
+    return g;
+  }, [reviewingBoard, reviewPly, state.grid, history]);
+
+  const displayedLastMove =
+    reviewingBoard && reviewPly !== null
+      ? reviewPly > 0
+        ? history[reviewPly - 1]
+        : null
+      : state.lastMove;
 
   const isMyTurn = state.turn === yourRole && !state.winner && !isRevealing;
 
@@ -323,22 +346,26 @@ export function Connect4Board({
           )}
 
           <div className="relative grid grid-cols-7 gap-2 sm:gap-2.5">
-            {state.grid.map((row, r) =>
+            {displayedGrid.map((row, r) =>
               row.map((cell, c) => {
-                const colPlayable = isMyTurn && state.grid[0][c] === null;
+                const colPlayable = !reviewingBoard && isMyTurn && state.grid[0][c] === null;
                 const canPopOut =
-                  isMyTurn && mode === 'pop_out' && r === 5 && cell === yourRole;
+                  !reviewingBoard && isMyTurn && mode === 'pop_out' && r === 5 && cell === yourRole;
                 const isMine = cell === yourRole;
-                const winIdx = winCoordMap.get(`${r}-${c}`);
+                const winIdx = reviewingBoard && reviewPly !== null && reviewPly < history.length ? undefined : winCoordMap.get(`${r}-${c}`);
                 const isWinCell = winIdx !== undefined;
                 const isDimmed = Boolean(
-                  state.winner && state.winner !== 'draw' && cell && !isWinCell,
+                  !(reviewingBoard && reviewPly !== null && reviewPly < history.length) &&
+                    state.winner &&
+                    state.winner !== 'draw' &&
+                    cell &&
+                    !isWinCell,
                 );
                 const isLastMove =
-                  !state.winner &&
-                  state.lastMove?.row === r &&
-                  state.lastMove?.col === c;
+                  displayedLastMove?.row === r && displayedLastMove?.col === c;
                 const isGhostTarget = !cell && ghostSlotRow === r && hoveredCol === c;
+                const isPopTargetBottom = popPreviewCol === c && r === 5 && cell !== null;
+                const isPopDropping = popPreviewCol === c && r < 5 && cell !== null;
 
                 return (
                   <button
@@ -355,15 +382,27 @@ export function Connect4Board({
                         return;
                       }
                       if (canPopOut) {
-                        onMove({ action: 'pop_out', col: c });
+                        if (popPreviewCol === c) {
+                          setPopPreviewCol(null);
+                          onMove({ action: 'pop_out', col: c });
+                        } else {
+                          setPopPreviewCol(c);
+                        }
                         return;
                       }
                       if (colPlayable) {
+                        setPopPreviewCol(null);
                         onMove({ col: c });
                       }
                     }}
                     aria-label={`Row ${r + 1}, Column ${c + 1}${cell ? (isMine ? ', your disc' : `, ${opponentName} disc`) : ', empty'}`}
-                    className="relative w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-[#0D1110] border border-[#222A28] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#32E6C5] disabled:cursor-default transition-colors duration-150"
+                    className={`relative w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-[#0D1110] border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#32E6C5] disabled:cursor-default transition-colors duration-150 ${
+                      isPopTargetBottom
+                        ? 'border-[#F26457] ring-2 ring-[#F26457]/60'
+                        : isPopDropping
+                          ? 'border-[#E8A838]'
+                          : 'border-[#222A28]'
+                    }`}
                   >
                     {isGhostTarget && (
                       <span
@@ -382,7 +421,7 @@ export function Connect4Board({
                             ? { animationDelay: `${winIdx * 120}ms` }
                             : undefined),
                         }}
-                        className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full transition-all duration-300 flex items-center justify-center ${
+                        className={`relative w-8 h-8 sm:w-10 sm:h-10 rounded-full transition-all duration-300 flex items-center justify-center ${
                           isLastMove && !reducedMotion ? 'animate-disc-drop' : ''
                         } ${
                           isMine
@@ -398,14 +437,18 @@ export function Connect4Board({
                               : ''
                         }`}
                       >
-                        <span
-                          aria-hidden="true"
-                          className={
-                            isMine
-                              ? 'w-2 h-2 rounded-full bg-[#0B1210]/35'
-                              : 'w-2.5 h-2.5 rounded-full border-2 border-[#261804]/40'
-                          }
-                        />
+                        {isPopDropping ? (
+                          <ArrowDown className="w-4 h-4 animate-bounce" aria-hidden="true" />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className={
+                              isMine
+                                ? 'w-2 h-2 rounded-full bg-[#0B1210]/35'
+                                : 'w-2.5 h-2.5 rounded-full border-2 border-[#261804]/40'
+                            }
+                          />
+                        )}
                       </div>
                     )}
                   </button>
@@ -414,6 +457,42 @@ export function Connect4Board({
             )}
           </div>
         </div>
+
+        {/* Dedicated Pop-Out Control Row when Pop-Out Mode is Active */}
+        {mode === 'pop_out' && isMyTurn && !state.winner && !reviewingBoard && (
+          <div className="grid grid-cols-7 gap-2 sm:gap-2.5 pt-2">
+            {Array.from({ length: 7 }).map((_, c) => {
+              const legalPop = state.grid[5][c] === yourRole;
+              const staged = popPreviewCol === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  disabled={!legalPop}
+                  onMouseEnter={() => legalPop && setPopPreviewCol(c)}
+                  onClick={() => {
+                    if (!legalPop) return;
+                    if (staged) {
+                      setPopPreviewCol(null);
+                      onMove({ action: 'pop_out', col: c });
+                    } else {
+                      setPopPreviewCol(c);
+                    }
+                  }}
+                  className={`h-7 rounded-[8px] border text-[10px] font-bold transition-colors ${
+                    staged
+                      ? 'bg-[#F26457] border-[#F26457] text-[#0B1210] cursor-pointer'
+                      : legalPop
+                        ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5] hover:bg-[#32E6C5] hover:text-[#0B1210] cursor-pointer'
+                        : 'bg-[#141918] border-[#222A28] text-[#8C9895]/30 cursor-default'
+                  }`}
+                >
+                  {staged ? 'Confirm' : 'Pop'}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -582,26 +661,57 @@ export function Connect4Board({
           </div>
         )}
 
-        <div className="flex gap-2">
-          {canUndo && (
-            <button
-              type="button"
-              onClick={() => onMove({ action: 'undo' })}
-              className="flex-1 h-10 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-xs font-semibold text-[#F3F6F5] flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
-            >
-              <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
-              Undo
-            </button>
+        <div className="space-y-2">
+          {reviewingBoard && state.winner && history.length > 0 && (
+            <div className="flex items-center justify-between gap-2 rounded-[10px] bg-[#101413] border border-[#222A28] p-1.5">
+              <button
+                type="button"
+                onClick={() => setReviewPly((p) => Math.max(0, (p ?? history.length) - 1))}
+                disabled={(reviewPly ?? history.length) <= 0}
+                aria-label="Previous move"
+                className="p-1.5 rounded-[8px] hover:bg-[#19201E] disabled:opacity-35 text-[#F3F6F5] cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="text-xs font-bold text-[#F3F6F5] tabular-nums">
+                Replay: Move {reviewPly ?? history.length} / {history.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setReviewPly((p) => Math.min(history.length, (p ?? history.length) + 1))}
+                disabled={(reviewPly ?? history.length) >= history.length}
+                aria-label="Next move"
+                className="p-1.5 rounded-[8px] hover:bg-[#19201E] disabled:opacity-35 text-[#F3F6F5] cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           )}
-          {reviewingBoard && state.winner && (
-            <button
-              type="button"
-              onClick={() => setReviewingBoard(false)}
-              className="flex-1 h-10 rounded-[10px] bg-[#32E6C5] text-[#0B1210] text-xs font-bold transition-colors duration-150 cursor-pointer"
-            >
-              View Result
-            </button>
-          )}
+
+          <div className="flex gap-2">
+            {canUndo && (
+              <button
+                type="button"
+                onClick={() => onMove({ action: 'undo' })}
+                className="flex-1 h-10 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-xs font-semibold text-[#F3F6F5] flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
+              >
+                <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                Undo
+              </button>
+            )}
+            {reviewingBoard && state.winner && (
+              <button
+                type="button"
+                onClick={() => {
+                  setReviewPly(null);
+                  setReviewingBoard(false);
+                }}
+                className="flex-1 h-10 rounded-[10px] bg-[#32E6C5] text-[#0B1210] text-xs font-bold transition-colors duration-150 cursor-pointer"
+              >
+                View Result
+              </button>
+            )}
+          </div>
         </div>
       </>
     );

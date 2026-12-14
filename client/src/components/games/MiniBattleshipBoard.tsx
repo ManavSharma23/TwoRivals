@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PlayerRole, SeriesScores } from '@tworivals/shared';
-import { Crosshair, Flame, Radar, RotateCw, Shuffle, Trash2 } from 'lucide-react';
+import { Crosshair, Flame, Radar, RotateCw, Shuffle, Trash2, Zap } from 'lucide-react';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { sound } from '../../lib/sound';
 import { ArenaResultCard, GameStatusPill } from './GameShell';
@@ -24,11 +24,20 @@ interface ShotResult {
 
 interface LastBattleAction {
   player: PlayerRole;
-  type: 'hit' | 'miss' | 'sunk' | 'sonar';
+  type: 'hit' | 'miss' | 'sunk' | 'sonar' | 'salvo';
   x: number;
   y: number;
   shipId?: number;
   sonarCount?: number;
+  salvoHits?: number;
+}
+
+interface ShotHistoryEntry {
+  player: PlayerRole;
+  x: number;
+  y: number;
+  hit: boolean;
+  sunkShipId?: number;
 }
 
 interface MiniBattleshipPublicState {
@@ -38,11 +47,13 @@ interface MiniBattleshipPublicState {
   oppPlaced: boolean;
   myShots: ShotResult[];
   oppShots?: ShotResult[];
+  shotHistory?: ShotHistoryEntry[];
   mySunkEnemyShips?: Ship[];
   oppShips?: Ship[];
   myStreak?: number;
   oppStreak?: number;
   mySonarUsed?: boolean;
+  mySalvoUsed?: boolean;
   myLastSonar?: { x: number; y: number; count: number } | null;
   lastAction?: LastBattleAction | null;
   turn: PlayerRole;
@@ -157,9 +168,11 @@ export function MiniBattleshipBoard({
   const [hoverCell, setHoverCell] = useState<ShipCell | null>(null);
   const [placeTimeLeft, setPlaceTimeLeft] = useState<number>(PLACE_SECONDS);
 
-  // Battle state: 15s turn timer, Sonar mode, hover, combat juice
+  // Battle state: 15s turn timer, Sonar mode, Salvo mode, hover, combat juice
   const [turnTimeLeft, setTurnTimeLeft] = useState<number>(TURN_SECONDS);
   const [sonarMode, setSonarMode] = useState<boolean>(false);
+  const [salvoMode, setSalvoMode] = useState<boolean>(false);
+  const [salvoTargets, setSalvoTargets] = useState<ShipCell[]>([]);
   const [battleHover, setBattleHover] = useState<ShipCell | null>(null);
   const [boardShake, setBoardShake] = useState<boolean>(false);
   const [sunkToast, setSunkToast] = useState<string | null>(null);
@@ -242,6 +255,8 @@ export function MiniBattleshipBoard({
       setTurnTimeLeft(TURN_SECONDS);
     } else {
       setSonarMode(false);
+      setSalvoMode(false);
+      setSalvoTargets([]);
     }
   }, [isMyTurn, turnKey]);
 
@@ -666,6 +681,14 @@ export function MiniBattleshipBoard({
                 </div>
               ))}
             </div>
+            <div className="mt-2 flex items-center justify-center gap-3 text-[11px] text-[#8C9895]">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#F26457] inline-block" /> Sunk / Hit
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#E8A838] inline-block" /> Opponent unsunk
+              </span>
+            </div>
           </div>
 
           {/* Right Result Card */}
@@ -841,7 +864,23 @@ export function MiniBattleshipBoard({
                 </div>
               ))}
             </div>
-            <div className="space-y-1.5">
+            <div className="relative space-y-1.5">
+              {state.myLastSonar && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute z-20 rounded-[10px] border-2 border-dashed border-[#E8A838] bg-[#E8A838]/10 flex items-start justify-end p-1"
+                  style={{
+                    left: `calc(22px + ${(state.myLastSonar.x / 6) * 100}% - ${(state.myLastSonar.x * 22) / 6}px)`,
+                    top: `${(state.myLastSonar.y / 6) * 100}%`,
+                    width: `calc((100% - 22px) * 2 / 6)`,
+                    height: `${(2 / 6) * 100}%`,
+                  }}
+                >
+                  <span className="px-1.5 py-0.5 rounded bg-[#E8A838] text-[#0B1210] text-[9px] font-black leading-none">
+                    {state.myLastSonar.count} seg
+                  </span>
+                </div>
+              )}
               {Array.from({ length: 6 }).map((_, y) => (
                 <div key={y} className="grid grid-cols-[16px_repeat(6,1fr)] gap-1.5 items-center">
                   <div className="text-[10px] font-semibold text-[#8C9895] text-right pr-1">{y + 1}</div>
@@ -871,6 +910,8 @@ export function MiniBattleshipBoard({
                       y >= state.myLastSonar.y &&
                       y <= state.myLastSonar.y + 1;
 
+                    const salvoIdx = salvoTargets.findIndex((t) => t.x === x && t.y === y);
+                    const isSalvoPicked = salvoIdx !== -1;
                     const canClick = isMyTurn && (sonarMode || !shot);
 
                     return (
@@ -886,13 +927,24 @@ export function MiniBattleshipBoard({
                             sound.tick();
                             onMove({ action: 'sonar', x: sonarAnchor.x, y: sonarAnchor.y });
                             setSonarMode(false);
+                          } else if (salvoMode && !shot) {
+                            setSalvoTargets((prev) => {
+                              if (prev.some((t) => t.x === x && t.y === y)) {
+                                return prev.filter((t) => !(t.x === x && t.y === y));
+                              }
+                              if (prev.length >= 3) return prev;
+                              sound.tick();
+                              return [...prev, { x, y }];
+                            });
                           } else if (!shot) {
                             onMove({ action: 'fire', x, y });
                           }
                         }}
                         aria-label={`Enemy square ${coordLabel(x, y)}${shot ? (shot.hit ? ', hit' : ', miss') : ', uncharted'}`}
                         className={`relative aspect-square w-full rounded-[10px] border text-sm font-black flex items-center justify-center transition-all duration-150 ${
-                          inSonarHover
+                          isSalvoPicked
+                            ? 'bg-[#102320] border-2 border-[#32E6C5] text-[#32E6C5] cursor-pointer'
+                            : inSonarHover
                             ? 'bg-[#241C0E] border-2 border-[#E8A838] cursor-crosshair'
                             : inLastSonar && !shot
                               ? 'bg-[#102320] border-[#E8A838]/45'
@@ -903,6 +955,9 @@ export function MiniBattleshipBoard({
                                   : 'bg-[#101413] border-[#222A28] cursor-default'
                         }`}
                       >
+                        {isSalvoPicked && (
+                          <span className="text-xs font-extrabold text-[#32E6C5]">{salvoIdx + 1}</span>
+                        )}
                         {/* Connected crimson hull silhouette when an enemy ship is sunk */}
                         {sunkShip && sunkSeg ? (
                           <span
@@ -935,13 +990,17 @@ export function MiniBattleshipBoard({
             </div>
           </div>
 
-          {/* Sonar Ping + Enemy Ship Pips */}
+          {/* Sonar Ping + Salvo (3 shots) + Enemy Ship Pips */}
           <div className="flex flex-col items-center gap-2">
             <div className="flex items-center justify-center gap-2 flex-wrap">
               <button
                 type="button"
                 disabled={!isMyTurn || Boolean(state.mySonarUsed)}
-                onClick={() => setSonarMode((v) => !v)}
+                onClick={() => {
+                  setSalvoMode(false);
+                  setSalvoTargets([]);
+                  setSonarMode((v) => !v);
+                }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                   sonarMode
                     ? 'bg-[#E8A838] text-[#0B1210] border-[#E8A838]'
@@ -951,19 +1010,45 @@ export function MiniBattleshipBoard({
                 <Radar className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
                   {state.mySonarUsed
-                    ? `Sonar used (${state.myLastSonar?.count ?? 0} found)`
+                    ? `Sonar (${state.myLastSonar?.count ?? 0})`
                     : sonarMode
                       ? 'Cancel Sonar'
-                      : 'Sonar Ping (2×2)'}
+                      : '1× Sonar (2×2)'}
                 </span>
               </button>
 
-              {state.myLastSonar && (
-                <span className="px-2.5 py-1 rounded-full bg-[#241C0E] border border-[#E8A838]/50 text-[11px] font-bold text-[#E8A838]">
-                  {coordLabel(state.myLastSonar.x, state.myLastSonar.y)}–
-                  {coordLabel(state.myLastSonar.x + 1, state.myLastSonar.y + 1)}: {state.myLastSonar.count} seg
+              <button
+                type="button"
+                disabled={!isMyTurn || Boolean(state.mySalvoUsed)}
+                onClick={() => {
+                  setSonarMode(false);
+                  if (salvoMode && salvoTargets.length > 0) {
+                    sound.boxPop();
+                    onMove({ action: 'salvo', targets: salvoTargets });
+                    setSalvoMode(false);
+                    setSalvoTargets([]);
+                  } else {
+                    setSalvoMode((v) => !v);
+                    setSalvoTargets([]);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  salvoMode
+                    ? 'bg-[#32E6C5] text-[#0B1210] border-[#32E6C5]'
+                    : 'bg-[#141918] text-[#F3F6F5] border-[#252D2B] hover:border-[#32E6C5]'
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {state.mySalvoUsed
+                    ? 'Salvo used'
+                    : salvoMode
+                      ? salvoTargets.length > 0
+                        ? `Fire Salvo (${salvoTargets.length}/3)`
+                        : 'Pick up to 3 (Cancel)'
+                      : '1× Salvo (3 shots)'}
                 </span>
-              )}
+              </button>
             </div>
 
             <div className="flex items-center justify-center gap-2 flex-wrap">
@@ -1087,6 +1172,42 @@ export function MiniBattleshipBoard({
           </div>
         </div>
       </div>
+
+      {/* Shot Log */}
+      {(state.shotHistory?.length ?? 0) > 0 && (
+        <div className="w-full max-w-[744px] rounded-[14px] bg-[#141918] border border-[#252D2B] px-4 py-2.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8C9895] mb-1.5">
+            Shot Log
+          </div>
+          <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+            {[...(state.shotHistory ?? [])]
+              .reverse()
+              .slice(0, 12)
+              .map((entry, idx, arr) => {
+                const isMine = entry.player === yourRole;
+                const sunkName = entry.sunkShipId
+                  ? SHIP_SPECS.find((sp) => sp.id === entry.sunkShipId)?.name ?? 'Ship'
+                  : null;
+                return (
+                  <span
+                    key={idx}
+                    className={`px-2 py-0.5 rounded-[8px] border text-[11px] font-medium tabular-nums ${
+                      sunkName
+                        ? 'bg-[#251312] border-[#F26457]/60 text-[#F26457] font-bold'
+                        : entry.hit
+                          ? 'bg-[#102320] border-[#246E61] text-[#32E6C5]'
+                          : 'bg-[#101413] border-[#222A28] text-[#8C9895]'
+                    }`}
+                  >
+                    #{ (state.shotHistory?.length ?? arr.length) - idx }{' '}
+                    {isMine ? 'You' : opponentName} · {coordLabel(entry.x, entry.y)}{' '}
+                    {sunkName ? `Sunk: ${sunkName}!` : entry.hit ? 'Hit' : 'Miss'}
+                  </span>
+                );
+              })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

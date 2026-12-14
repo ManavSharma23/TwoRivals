@@ -143,6 +143,7 @@ io.on('connection', (socket) => {
       yourRole: role,
       mode: room.state.mode,
     });
+    orchestrator.syncPlayerState(room, role);
   }
 
   socket.on('join_queue', async (raw) => {

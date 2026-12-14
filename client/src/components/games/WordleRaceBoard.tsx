@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isValidWordleWord, PlayerRole } from '@tworivals/shared';
-import { Delete, Eye } from 'lucide-react';
+import { Delete, Eye, Lightbulb } from 'lucide-react';
 import { sound } from '../../lib/sound';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
-import { ArenaResultCard, GameTwoColShell, SidebarPlayerRows } from './GameShell';
+import { ArenaResultCard, GameTwoColShell, SidebarPlayerRows, useGameUi } from './GameShell';
 
 type TileState = 'correct' | 'present' | 'absent';
 type Difficulty = 'easy' | 'medium' | 'hard';
@@ -57,6 +57,7 @@ export function WordleRaceBoard({
   state: {
     myGuesses: { word: string; evals: TileState[] }[];
     oppEvals: TileState[][];
+    myHint?: { index: number; letter: string } | null;
     matchDeadlineMs?: number;
     difficulty?: Difficulty;
     winner?: PlayerRole | 'draw' | null;
@@ -70,22 +71,25 @@ export function WordleRaceBoard({
   onMove: (
     m:
       | { word: string }
-      | { action: 'restart' | 'timeout'; difficulty?: Difficulty }
+      | { action: 'restart' | 'timeout' | 'hint'; difficulty?: Difficulty }
   ) => void;
 }) {
   const isBotMatch = opponentName === 'AtlasBot';
   const difficulty: Difficulty = state.difficulty ?? 'medium';
 
+  const { highContrast } = useGameUi();
   const [currentGuess, setCurrentGuess] = useState('');
   const [shakeMsg, setShakeMsg] = useState<string | null>(null);
   const [reviewingBoard, setReviewingBoard] = useState(false);
-  const [colorBlind, setColorBlind] = useState<boolean>(() => {
+  const [hardMode, setHardMode] = useState(false);
+  const [localColorBlind, setLocalColorBlind] = useState<boolean>(() => {
     try {
       return localStorage.getItem('tworivals:wordle_cb') === '1';
     } catch {
       return false;
     }
   });
+  const colorBlind = Boolean(highContrast || localColorBlind);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [announcement, setAnnouncement] = useState('');
 
@@ -123,11 +127,11 @@ export function WordleRaceBoard({
 
   useEffect(() => {
     try {
-      localStorage.setItem('tworivals:wordle_cb', colorBlind ? '1' : '0');
+      localStorage.setItem('tworivals:wordle_cb', localColorBlind ? '1' : '0');
     } catch {
       /* ignore */
     }
-  }, [colorBlind]);
+  }, [localColorBlind]);
 
   useEffect(() => {
     if (state.myGuesses.length === 0) {
@@ -199,9 +203,23 @@ export function WordleRaceBoard({
       triggerShake('Not in word list');
       return;
     }
+    if (hardMode && state.myGuesses.length > 0) {
+      for (const prev of state.myGuesses) {
+        for (let i = 0; i < 5; i++) {
+          if (prev.evals[i] === 'correct' && currentGuess[i] !== prev.word[i]) {
+            triggerShake(`Hard mode: ${prev.word[i]} must stay at spot ${i + 1}`);
+            return;
+          }
+          if (prev.evals[i] === 'present' && !currentGuess.includes(prev.word[i])) {
+            triggerShake(`Hard mode: must include ${prev.word[i]}`);
+            return;
+          }
+        }
+      }
+    }
     onMove({ word: currentGuess });
     setCurrentGuess('');
-  }, [canType, currentGuess, onMove, triggerShake]);
+  }, [canType, currentGuess, hardMode, state.myGuesses, onMove, triggerShake]);
 
   const handleKeyInput = useCallback(
     (key: string) => {
@@ -360,22 +378,25 @@ export function WordleRaceBoard({
                 }
 
                 const activeChar = isActiveRow ? currentGuess[colIdx] ?? '' : '';
+                const hintMatch = isActiveRow && !activeChar && state.myHint?.index === colIdx ? state.myHint.letter : '';
                 const isNextSlot = isActiveRow && colIdx === currentGuess.length;
                 return (
                   <div
                     key={colIdx}
-                    aria-label={`Row ${rowIdx + 1}, letter ${colIdx + 1}, ${activeChar || 'empty'}`}
+                    aria-label={`Row ${rowIdx + 1}, letter ${colIdx + 1}, ${activeChar || hintMatch || 'empty'}`}
                     className={`w-11 h-11 sm:w-12 sm:h-12 rounded-[10px] border flex items-center justify-center font-extrabold text-lg select-none transition-colors duration-150 ${
                       isActiveRow
                         ? activeChar
                           ? 'animate-tile-pop bg-[#101413] border-[#32E6C5] text-[#F3F6F5]'
-                          : isNextSlot
-                            ? 'bg-[#102320] border-[#32E6C5] text-[#8C9895]'
-                            : 'bg-[#101413] border-[#252D2B] text-[#8C9895]/40'
+                          : hintMatch
+                            ? 'bg-[#102320] border-[#32E6C5]/70 text-[#32E6C5]/75'
+                            : isNextSlot
+                              ? 'bg-[#102320] border-[#32E6C5] text-[#8C9895]'
+                              : 'bg-[#101413] border-[#252D2B] text-[#8C9895]/40'
                         : 'bg-[#101413]/70 border-[#222A28] text-transparent'
                     }`}
                   >
-                    {activeChar || (isActiveRow ? '_' : '')}
+                    {activeChar || hintMatch || (isActiveRow ? '_' : '')}
                   </div>
                 );
               })}
@@ -474,25 +495,57 @@ export function WordleRaceBoard({
       />
     ) : (
       <>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-1.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#8C9895]">
             Race Radar
           </h3>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setHardMode((v) => !v)}
+              aria-pressed={hardMode}
+              title="Hard Mode: must reuse revealed greens and yellows"
+              className={`px-2 py-1 rounded-[8px] border text-[11px] font-bold transition-colors duration-150 cursor-pointer ${
+                hardMode
+                  ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
+                  : 'bg-[#101413] border-[#222A28] text-[#8C9895] hover:text-[#F3F6F5]'
+              }`}
+            >
+              Hard
+            </button>
+            <button
+              type="button"
+              onClick={() => setLocalColorBlind((v) => !v)}
+              title="Toggle high-contrast mode"
+              aria-pressed={colorBlind}
+              className={`px-2 py-1 rounded-[8px] border text-[11px] font-bold inline-flex items-center gap-1 transition-colors duration-150 cursor-pointer ${
+                colorBlind
+                  ? 'bg-[#251312] border-[#EA580C] text-[#EA580C]'
+                  : 'bg-[#101413] border-[#222A28] text-[#8C9895] hover:text-[#F3F6F5]'
+              }`}
+            >
+              <Eye className="w-3 h-3" aria-hidden="true" />
+              HC
+            </button>
+          </div>
+        </div>
+
+        {!state.winner && canType && (
           <button
             type="button"
-            onClick={() => setColorBlind((v) => !v)}
-            title="Toggle high-contrast mode"
-            aria-pressed={colorBlind}
-            className={`px-2 py-1 rounded-[8px] border text-[11px] font-bold inline-flex items-center gap-1 transition-colors duration-150 cursor-pointer ${
-              colorBlind
-                ? 'bg-[#251312] border-[#EA580C] text-[#EA580C]'
-                : 'bg-[#101413] border-[#222A28] text-[#8C9895] hover:text-[#F3F6F5]'
-            }`}
+            disabled={Boolean(state.myHint)}
+            onClick={() => {
+              sound.tick();
+              onMove({ action: 'hint' });
+            }}
+            className="w-full h-9 rounded-[10px] bg-[#241C0E] hover:bg-[#312614] disabled:opacity-45 border border-[#E8A838]/40 text-xs font-bold text-[#E8A838] flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer disabled:cursor-default"
           >
-            <Eye className="w-3 h-3" aria-hidden="true" />
-            HC
+            <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+            {state.myHint
+              ? `Hint: Spot ${state.myHint.index + 1} is ${state.myHint.letter}`
+              : 'Reveal 1 Letter (-15s clock)'}
           </button>
-        </div>
+        )}
 
         <SidebarPlayerRows
           activeRole={!state.winner ? yourRole : null}

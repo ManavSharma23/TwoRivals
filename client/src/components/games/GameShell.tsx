@@ -1,24 +1,35 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { PlayerRole } from '@tworivals/shared';
+import { Check, Share2 } from 'lucide-react';
 
 interface GameUiContextValue {
   sentReaction?: string | null;
   lastReaction?: string | null;
+  highContrast?: boolean;
+  shareText?: string;
 }
 
 const GameUiContext = createContext<GameUiContextValue>({});
 
+export function useGameUi() {
+  return useContext(GameUiContext);
+}
+
 export function GameUiProvider({
   sentReaction,
   lastReaction,
+  highContrast = false,
+  shareText,
   children,
 }: {
   sentReaction?: string | null;
   lastReaction?: string | null;
+  highContrast?: boolean;
+  shareText?: string;
   children: ReactNode;
 }) {
   return (
-    <GameUiContext.Provider value={{ sentReaction, lastReaction }}>
+    <GameUiContext.Provider value={{ sentReaction, lastReaction, highContrast, shareText }}>
       {children}
     </GameUiContext.Provider>
   );
@@ -116,6 +127,22 @@ export function ArenaResultCard({
         ? 'text-[#F26457]'
         : 'text-[#F3F6F5]';
 
+  const [copiedShare, setCopiedShare] = useState(false);
+  const { shareText: ctxShareText } = useContext(GameUiContext);
+  const sharePayload =
+    ctxShareText ??
+    `TwoRivals — ${headline}\n${subtitle}\n${statLabel}: ${statValue}\nYou: ${yourValue} vs ${opponentName}: ${oppValue}`;
+
+  const handleCopyShare = () => {
+    try {
+      navigator.clipboard?.writeText(sharePayload);
+      setCopiedShare(true);
+      setTimeout(() => setCopiedShare(false), 1800);
+    } catch {
+      /* ignore */
+    }
+  };
+
   return (
     <div className="animate-phase-fade flex flex-col gap-3.5">
       <div>
@@ -201,6 +228,23 @@ export function ArenaResultCard({
             </button>
           )}
         </div>
+        <button
+          type="button"
+          onClick={handleCopyShare}
+          className="w-full h-9 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#222A28] text-[11px] font-semibold text-[#8C9895] hover:text-[#F3F6F5] flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
+        >
+          {copiedShare ? (
+            <>
+              <Check className="w-3.5 h-3.5 text-[#32E6C5]" aria-hidden="true" />
+              <span className="text-[#32E6C5]">Copied spoiler-free card!</span>
+            </>
+          ) : (
+            <>
+              <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Share spoiler-free result</span>
+            </>
+          )}
+        </button>
       </div>
     </div>
   );
@@ -280,7 +324,7 @@ export function SidebarPlayerRows({
   const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
   const youActive = !isOver && activeRole === yourRole;
   const oppActive = !isOver && activeRole === oppRole;
-  const { sentReaction, lastReaction } = useContext(GameUiContext);
+  const { sentReaction, lastReaction, highContrast } = useContext(GameUiContext);
 
   return (
     <div className="space-y-2">
@@ -293,7 +337,11 @@ export function SidebarPlayerRows({
       >
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#32E6C5] shrink-0" aria-hidden="true" />
+            {highContrast ? (
+              <span className="text-[11px] font-black text-[#32E6C5] shrink-0" aria-hidden="true">◆</span>
+            ) : (
+              <span className="w-2 h-2 rounded-full bg-[#32E6C5] shrink-0" aria-hidden="true" />
+            )}
             <span className="text-xs font-semibold text-[#F3F6F5] truncate">You</span>
             {sentReaction && (
               <span className="animate-modal-card-in px-2 py-0.5 rounded-full bg-[#32E6C5] text-[#0B1210] text-[10px] font-extrabold leading-tight">
@@ -315,7 +363,11 @@ export function SidebarPlayerRows({
       >
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="w-2 h-2 rounded-full bg-[#E8A838] shrink-0" aria-hidden="true" />
+            {highContrast ? (
+              <span className="text-[11px] font-black text-[#E8A838] shrink-0" aria-hidden="true">▲</span>
+            ) : (
+              <span className="w-2 h-2 rounded-full bg-[#E8A838] shrink-0" aria-hidden="true" />
+            )}
             <span className="text-xs font-semibold text-[#F3F6F5] truncate">{opponentName}</span>
             {oppActive && !lastReaction && (
               <span className="text-[10px] font-semibold text-[#E8A838] animate-pulse">

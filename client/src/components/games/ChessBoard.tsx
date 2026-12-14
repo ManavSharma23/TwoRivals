@@ -17,7 +17,7 @@ import {
 import { ChessPieceSet, ChessPieceSvg } from './ChessPieces';
 import { sound } from '../../lib/sound';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
-import { ArenaResultCard, GameStatusPill } from './GameShell';
+import { ArenaResultCard, GameStatusPill, useGameUi } from './GameShell';
 
 type BoardThemeId = 'sage' | 'slate' | 'emerald' | 'walnut';
 type DifficultyId = 'easy' | 'medium' | 'hard';
@@ -752,6 +752,7 @@ export function ChessBoard({
   const activeReviewPly = reviewPly ?? moves.length;
   const incSec = Math.round((state.timeControl?.incMs ?? 1000) / 1000);
   const showInlineResult = Boolean(isResult && winInfo && !dismissedEndModal);
+  const { sentReaction: arenaSentReaction } = useGameUi();
 
   const statusPillTitle = state.winner
     ? state.endReason === 'checkmate'
@@ -1159,9 +1160,9 @@ export function ChessBoard({
                     Your Turn
                   </span>
                 )}
-                {localReaction && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#102320] border border-[#246E61] text-sm">
-                    {localReaction}
+                {(arenaSentReaction || localReaction) && (
+                  <span className="animate-modal-card-in px-2 py-0.5 rounded-full bg-[#32E6C5] text-[#0B1210] text-[10px] font-extrabold uppercase">
+                    {arenaSentReaction || localReaction}
                   </span>
                 )}
               </div>

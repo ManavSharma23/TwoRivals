@@ -617,6 +617,16 @@ export function RpsBoard({
             </div>
           </div>
         )}
+
+        {!showSeriesModal && state.winner && (
+          <button
+            type="button"
+            onClick={() => setShowSeriesModal(true)}
+            className="w-full h-10 rounded-[10px] bg-[#32E6C5] text-[#0B1210] text-xs font-bold cursor-pointer"
+          >
+            View Result
+          </button>
+        )}
       </>
     );
 

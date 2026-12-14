@@ -127,6 +127,36 @@ export class MatchOrchestrator {
     }
   }
 
+  syncPlayerState(room: ManagedRoom, role: PlayerRole): void {
+    const rt = this.runtimes.get(room.state.roomId);
+    if (!rt) return;
+    const playerId = room.state.players[role].playerId;
+    if (!playerId) return;
+
+    if (rt.draft.phase !== 'complete' || !rt.activeGameId || !rt.gameState) {
+      this.emitToPlayer(playerId, 'draft_update', {
+        phase: rt.draft.phase,
+        format: rt.draft.format,
+        pool: rt.draft.pool,
+        steps: rt.draft.steps,
+        currentStepIndex: rt.draft.currentStepIndex,
+        turnActor: rt.draft.turnActor,
+        deadlineMs: rt.draft.deadlineMs,
+        selectedGames: rt.draft.selectedGames,
+      });
+      return;
+    }
+
+    const engine = GAME_REGISTRY[rt.activeGameId];
+    this.emitToPlayer(playerId, 'game_start', {
+      gameId: rt.activeGameId,
+      gameIndex: room.state.currentGameIndex,
+      seriesScores: room.state.seriesScores,
+      publicState: engine.maskStateForPlayer(rt.gameState, role),
+      deadlineMs: rt.turnDeadlineMs,
+    });
+  }
+
   handleVoteFormat(room: ManagedRoom, role: PlayerRole, format: MatchFormat): void {
     const rt = this.runtimes.get(room.state.roomId);
     if (!rt || rt.draft.phase !== 'format_vote') return;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlayerRole, SeriesScores } from '@tworivals/shared';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { sound } from '../../lib/sound';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { ArenaResultCard, GameTwoColShell, SidebarPlayerRows } from './GameShell';
@@ -61,7 +62,9 @@ export function DotsAndBoxesBoard({
 
   const [announcement, setAnnouncement] = useState('');
   const [reviewingBoard, setReviewingBoard] = useState(false);
+  const [reviewPly, setReviewPly] = useState<number | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
+  const history = state.history ?? [];
   const prevHistoryLenRef = useRef(state.history?.length ?? 0);
   const prevWinnerRef = useRef(state.winner);
 
@@ -85,8 +88,40 @@ export function DotsAndBoxesBoard({
   );
 
   useEffect(() => {
-    if (!state.winner) setReviewingBoard(false);
+    if (!state.winner) {
+      setReviewingBoard(false);
+      setReviewPly(null);
+    }
   }, [state.winner]);
+
+  const { viewHEdges, viewVEdges, viewBoxes, viewLastEdge } = useMemo(() => {
+    if (!reviewingBoard || reviewPly === null) {
+      return {
+        viewHEdges: state.hEdges,
+        viewVEdges: state.vEdges,
+        viewBoxes: state.boxes,
+        viewLastEdge: state.lastEdge ?? null,
+      };
+    }
+    const h: (PlayerRole | null)[][] = Array.from({ length: size + 1 }, () => Array(size).fill(null));
+    const v: (PlayerRole | null)[][] = Array.from({ length: size }, () => Array(size + 1).fill(null));
+    const b: (PlayerRole | null)[][] = Array.from({ length: size }, () => Array(size).fill(null));
+    let lastE: { type: 'h' | 'v'; row: number; col: number; player: PlayerRole } | null = null;
+    for (let i = 0; i < Math.min(reviewPly, history.length); i++) {
+      const mv = history[i];
+      if (mv.type === 'h' && h[mv.row]) h[mv.row][mv.col] = mv.player;
+      if (mv.type === 'v' && v[mv.row]) v[mv.row][mv.col] = mv.player;
+      lastE = mv;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (b[r][c] === null && h[r]?.[c] && h[r + 1]?.[c] && v[r]?.[c] && v[r]?.[c + 1]) {
+            b[r][c] = mv.player;
+          }
+        }
+      }
+    }
+    return { viewHEdges: h, viewVEdges: v, viewBoxes: b, viewLastEdge: lastE };
+  }, [reviewingBoard, reviewPly, state.hEdges, state.vEdges, state.boxes, state.lastEdge, size, history]);
 
   useEffect(() => {
     const len = state.history?.length ?? 0;
@@ -226,14 +261,14 @@ export function DotsAndBoxesBoard({
             }
 
             if (isDotRow && !isDotCol) {
-              const owner = edgeOwner(state.hEdges[r]?.[c] ?? null);
+              const owner = edgeOwner(viewHEdges[r]?.[c] ?? null);
               const drawn = owner !== null;
               const isMine = owner === yourRole;
               const isBotLast =
-                state.lastEdge?.type === 'h' &&
-                state.lastEdge.row === r &&
-                state.lastEdge.col === c &&
-                state.lastEdge.player !== yourRole;
+                viewLastEdge?.type === 'h' &&
+                viewLastEdge.row === r &&
+                viewLastEdge.col === c &&
+                viewLastEdge.player !== yourRole;
               const canDraw = isMyTurn && !drawn && !isRevealing;
 
               return (
@@ -275,14 +310,14 @@ export function DotsAndBoxesBoard({
             }
 
             if (!isDotRow && isDotCol) {
-              const owner = edgeOwner(state.vEdges[r]?.[c] ?? null);
+              const owner = edgeOwner(viewVEdges[r]?.[c] ?? null);
               const drawn = owner !== null;
               const isMine = owner === yourRole;
               const isBotLast =
-                state.lastEdge?.type === 'v' &&
-                state.lastEdge.row === r &&
-                state.lastEdge.col === c &&
-                state.lastEdge.player !== yourRole;
+                viewLastEdge?.type === 'v' &&
+                viewLastEdge.row === r &&
+                viewLastEdge.col === c &&
+                viewLastEdge.player !== yourRole;
               const canDraw = isMyTurn && !drawn && !isRevealing;
 
               return (
@@ -323,8 +358,8 @@ export function DotsAndBoxesBoard({
               );
             }
 
-            const boxOwner = state.boxes[r]?.[c];
-            const isCapturable = boxOwner === null && boxSideCounts[r][c] === 3;
+            const boxOwner = viewBoxes[r]?.[c];
+            const isCapturable = boxOwner === null && !(reviewingBoard && reviewPly !== null) && boxSideCounts[r][c] === 3;
             const boxIsMine = boxOwner === yourRole;
             const isWinnerBox = Boolean(state.winner && state.winner !== 'draw' && boxOwner === state.winner);
             const isLoserBox = Boolean(state.winner && state.winner !== 'draw' && boxOwner && boxOwner !== state.winner);
@@ -433,10 +468,39 @@ export function DotsAndBoxesBoard({
           </div>
         )}
 
+        {reviewingBoard && state.winner && history.length > 0 && (
+          <div className="flex items-center justify-between gap-2 rounded-[10px] bg-[#101413] border border-[#222A28] p-1.5">
+            <button
+              type="button"
+              onClick={() => setReviewPly((p) => Math.max(0, (p ?? history.length) - 1))}
+              disabled={(reviewPly ?? history.length) <= 0}
+              aria-label="Previous line"
+              className="p-1.5 rounded-[8px] hover:bg-[#19201E] disabled:opacity-35 text-[#F3F6F5] cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="text-xs font-bold text-[#F3F6F5] tabular-nums">
+              Replay: {reviewPly ?? history.length} / {history.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => setReviewPly((p) => Math.min(history.length, (p ?? history.length) + 1))}
+              disabled={(reviewPly ?? history.length) >= history.length}
+              aria-label="Next line"
+              className="p-1.5 rounded-[8px] hover:bg-[#19201E] disabled:opacity-35 text-[#F3F6F5] cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {reviewingBoard && state.winner && (
           <button
             type="button"
-            onClick={() => setReviewingBoard(false)}
+            onClick={() => {
+              setReviewPly(null);
+              setReviewingBoard(false);
+            }}
             className="w-full h-10 rounded-[10px] bg-[#32E6C5] text-[#0B1210] text-xs font-bold cursor-pointer"
           >
             View Result

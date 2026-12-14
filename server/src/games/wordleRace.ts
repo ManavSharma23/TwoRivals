@@ -29,6 +29,7 @@ export interface WordleGuess {
 export interface WordleRaceState {
   target: string;
   guesses: { A: WordleGuess[]; B: WordleGuess[] };
+  hints?: Partial<Record<PlayerRole, { index: number; letter: string }>>;
   matchDeadlineMs: number;
   difficulty: WordleDifficulty;
   winner: PlayerRole | 'draw' | null;
@@ -38,6 +39,7 @@ export interface WordleRaceState {
 export interface WordleRacePublicState {
   myGuesses: WordleGuess[];
   oppEvals: TileState[][];
+  myHint?: { index: number; letter: string } | null;
   matchDeadlineMs: number;
   difficulty: WordleDifficulty;
   winner: PlayerRole | 'draw' | null;
@@ -55,6 +57,7 @@ const ActionMoveSchema = z.discriminatedUnion('action', [
     action: z.literal('restart'),
     difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
   }),
+  z.object({ action: z.literal('hint') }),
   z.object({ action: z.literal('round_timeout') }),
   z.object({ action: z.literal('timeout') }),
 ]);
@@ -146,6 +149,7 @@ function createInitialState(
   return {
     target,
     guesses: { A: [], B: [] },
+    hints: {},
     matchDeadlineMs: nowMs + MATCH_DURATION_MS,
     difficulty,
     winner: null,
@@ -172,6 +176,29 @@ export const wordleRaceEngine: GameEngine<
           nowMs
         );
         return { state: next, valid: true, nextTurn: 'both' };
+      }
+      if (parsed.data.action === 'hint') {
+        if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
+        const existing = state.hints ?? {};
+        if (existing[player]) return { state, valid: false, error: 'HINT_ALREADY_USED' };
+        if (state.guesses[player].length >= MAX_GUESSES) {
+          return { state, valid: false, error: 'NO_GUESSES_LEFT' };
+        }
+        const unlockedIndices = [0, 1, 2, 3, 4].filter(
+          (idx) => !state.guesses[player].some((g) => g.evals[idx] === 'correct')
+        );
+        const pool = unlockedIndices.length > 0 ? unlockedIndices : [0, 1, 2, 3, 4];
+        const chosenIdx = pool[crypto.randomInt(0, pool.length)];
+        const newDeadline = Math.max(nowMs + 1000, state.matchDeadlineMs - 15_000);
+        return {
+          state: {
+            ...state,
+            matchDeadlineMs: newDeadline,
+            hints: { ...existing, [player]: { index: chosenIdx, letter: state.target[chosenIdx] } },
+          },
+          valid: true,
+          nextTurn: 'both',
+        };
       }
       if (parsed.data.action === 'timeout' || parsed.data.action === 'round_timeout') {
         if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
@@ -246,6 +273,7 @@ export const wordleRaceEngine: GameEngine<
     return {
       myGuesses: state.guesses[player],
       oppEvals: state.guesses[opp].map((g) => g.evals),
+      myHint: state.hints?.[player] ?? null,
       matchDeadlineMs: state.matchDeadlineMs,
       difficulty: state.difficulty,
       winner: state.winner,

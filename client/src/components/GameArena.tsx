@@ -1,6 +1,6 @@
 import { GAME_METADATA, GameId, PlayerRole, ReactionId, SeriesScores } from '@tworivals/shared';
-import { Volume2, VolumeX, LogOut, HelpCircle, Clock, WifiOff } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Volume2, VolumeX, LogOut, HelpCircle, Clock, WifiOff, Eye } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { sound } from '../lib/sound';
 import { GameUiProvider } from './games/GameShell';
 import { GodsTrumpClashBoard } from './games/GodsTrumpClashBoard';
@@ -21,18 +21,90 @@ const REACTIONS: { id: ReactionId; label: string }[] = [
   { id: 'wow', label: 'Wow!' },
 ];
 
-const GAME_TUTORIALS: Record<GameId, string> = {
-  chess: 'Tap or drag a piece to move. Legal targets show dots; captures show rings. Clocks tick after Move 1.',
-  connect_4: 'Drop discs into columns 1–7 to connect four in a row. Toggle Threat Hint or Pop-Out mode in settings.',
-  tic_tac_toe: 'Place your mark on the 3×3 grid. Try Fading Marks (max 3 per player) to eliminate draws!',
-  matching_fruit: 'Flip two cards to find pairs. Matching earns an extra turn; use the 1s Peek before your first move!',
-  wordle_race: 'Race to guess the 5-letter word in 6 tries. Green = exact spot, amber = wrong spot. Opp grid hides letters.',
-  dots_and_boxes: 'Draw lines between dots. Closing the 4th side claims the box and grants an extra turn.',
-  rps: 'Pick Rock (1), Paper (2), or Scissors (3) before the timer runs out. Ties replay without using a round.',
-  mini_battleship: 'Place 3 ships (press R to rotate), then fire across Enemy waters. Hits grant a bonus shot!',
-  greed_dice: 'Roll to build your turn pot or Bank to save points. Avoid each round’s bust number; first to 50 wins!',
-  gods_trump_clash: 'Choose a Deity and optional Relic to compete on the active trait. Class advantage gives +10!',
+const GAME_TUTORIAL_STEPS: Record<GameId, [string, string, string]> = {
+  chess: [
+    'Tap or drag pieces to move; dots show legal squares.',
+    'Clocks start ticking after Move 1 with increment.',
+    'Checkmate, stalemate, or flagging decides the match.',
+  ],
+  connect_4: [
+    'Pick columns 1–7 to drop a disc to the lowest slot.',
+    'Optional Threat Hint marks winning/blocking columns.',
+    'Connect four in a row—or try Pop-Out mode!',
+  ],
+  tic_tac_toe: [
+    'Place X or O on the 3×3 grid before the turn clock ends.',
+    'Classic draws replay cleanly with X alternating.',
+    'Try Fading Marks (max 3 per side) so no game ties!',
+  ],
+  matching_fruit: [
+    'Use the 1s Peek power-up before your first flip.',
+    'Match two cards to score a point and earn a go-again.',
+    'Most claimed pairs when all cards open wins.',
+  ],
+  wordle_race: [
+    'Type a 5-letter word to match the secret target.',
+    'Mint = right spot, Amber = wrong spot, Slate = absent.',
+    'First to solve—or most unique greens in 2:00—wins!',
+  ],
+  dots_and_boxes: [
+    'Draw horizontal or vertical lines between dots.',
+    'Closing the 4th side claims the box and grants a bonus turn.',
+    'Most claimed boxes when all grids close wins.',
+  ],
+  rps: [
+    'Lock Rock (1), Paper (2), or Scissors (3) quickly.',
+    'Both throws reveal together after a 3-2-1 countdown.',
+    'Ties replay without spending a round; first to clinch wins!',
+  ],
+  mini_battleship: [
+    'Place 3 ships (press R to rotate) or hit Randomize.',
+    'Fire at Enemy waters—hits grant bonus shots; 1× Sonar & 1× Salvo!',
+    'Sink all 7 enemy ship segments first to win.',
+  ],
+  greed_dice: [
+    'Roll the die to accumulate turn points in your pot.',
+    'Bank before rolling the round’s bust number (1→6 cycling).',
+    'First player to reach 50 points wins immediately!',
+  ],
+  gods_trump_clash: [
+    'Pick a Deity and optional 1× Relic matching the active trait.',
+    'Class advantage adds +10 (Cosmic→Elemental→Warrior→Mystic).',
+    'Win points + tied pots; first uncatchable lead wins!',
+  ],
 };
+
+function buildShareText(
+  gameId: GameId,
+  publicState: any,
+  yourRole: PlayerRole,
+  opponentName: string
+): string | undefined {
+  if (!publicState?.winner) return undefined;
+  const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
+  const result =
+    publicState.winner === 'draw' ? 'Draw' : publicState.winner === yourRole ? 'Win' : 'Loss';
+  if (gameId === 'wordle_race' && Array.isArray(publicState.myGuesses)) {
+    const grid = (publicState.myGuesses as { evals: string[] }[])
+      .map((g) =>
+        g.evals.map((e) => (e === 'correct' ? '🟩' : e === 'present' ? '🟨' : '⬛')).join('')
+      )
+      .join('\n');
+    return `TwoRivals Wordle Race (${result} · ${publicState.myGuesses.length}/6)\n${grid}`;
+  }
+  if (gameId === 'mini_battleship' && Array.isArray(publicState.myShots)) {
+    const hits = publicState.myShots.filter((s: any) => s.hit).length;
+    const shots = publicState.myShots.length;
+    return `TwoRivals Mini Battleship vs ${opponentName} — ${result}\n${hits} hits in ${shots} shots`;
+  }
+  if (gameId === 'rps' && Array.isArray(publicState.history)) {
+    const strip = publicState.history
+      .map((h: any) => (h === 'draw' ? '🟨' : h === yourRole ? '🟩' : '🟥'))
+      .join('');
+    return `TwoRivals RPS vs ${opponentName} — ${result} (${publicState.scores?.[yourRole] ?? 0}-${publicState.scores?.[oppRole] ?? 0})\n${strip}`;
+  }
+  return `TwoRivals ${GAME_METADATA[gameId].name} vs ${opponentName} — ${result}`;
+}
 
 export function GameArena({
   gameId,
@@ -66,6 +138,13 @@ export function GameArena({
   onLeave: () => void;
 }) {
   const [muted, setMuted] = useState(sound.muted);
+  const [highContrast, setHighContrast] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tworivals:hc') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [sentReaction, setSentReaction] = useState<string | null>(null);
   const [reactionCooldown, setReactionCooldown] = useState(false);
@@ -122,6 +201,23 @@ export function GameArena({
     const id = window.setInterval(update, 350);
     return () => window.clearInterval(id);
   }, [turnDeadlineMs, publicState?.winner, publicState?.turn, yourRole, gameId]);
+
+  const toggleHighContrast = () => {
+    setHighContrast((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('tworivals:hc', next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
+
+  const shareText = useMemo(
+    () => buildShareText(gameId, publicState, yourRole, opponentName),
+    [gameId, publicState, yourRole, opponentName]
+  );
 
   const toggleMute = () => {
     sound.muted = !sound.muted;
@@ -186,7 +282,12 @@ export function GameArena({
   };
 
   return (
-    <GameUiProvider sentReaction={sentReaction} lastReaction={lastReaction}>
+    <GameUiProvider
+      sentReaction={sentReaction}
+      lastReaction={lastReaction}
+      highContrast={highContrast}
+      shareText={shareText}
+    >
       <div className="max-w-5xl w-full text-[#F3F6F5] font-inter">
         {/* Unified Top Header Bar (identical across every game) */}
         <header className="flex items-center justify-between gap-3 pb-3 mb-1">
@@ -237,6 +338,20 @@ export function GameArena({
             )}
             <button
               type="button"
+              onClick={toggleHighContrast}
+              aria-pressed={highContrast}
+              aria-label={highContrast ? 'Disable high-contrast shapes' : 'Enable high-contrast shapes'}
+              title="Color-blind / High-contrast shapes"
+              className={`w-10 h-10 rounded-[10px] border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#32E6C5] transition-colors duration-150 cursor-pointer ${
+                highContrast
+                  ? 'bg-[#241C0E] border-[#E8A838] text-[#E8A838]'
+                  : 'bg-[#141918] border-[#252D2B] hover:border-[#3A4743] text-[#8C9895] hover:text-[#F3F6F5]'
+              }`}
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => (showTutorial ? dismissTutorial() : setShowTutorial(true))}
               aria-label="How to play"
               title="How to play"
@@ -282,25 +397,34 @@ export function GameArena({
           >
             <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>
-              {opponentName} disconnected, waiting {opponentStatus.graceSec ?? 20}s…
+              {opponentName} disconnected, {opponentStatus.graceSec ?? 20}s to return…
             </span>
           </div>
         )}
 
-        {/* First-time How-To-Play Tutorial Tooltip */}
+        {/* First-time 3-step How-To-Play Tutorial Overlay */}
         {showTutorial && (
-          <div className="mb-3 rounded-[14px] bg-[#141918] border border-[#246E61] px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-            <div>
-              <span className="font-bold text-[#32E6C5] mr-1.5">How to play:</span>
-              <span className="text-[#F3F6F5]">{GAME_TUTORIALS[gameId]}</span>
+          <div className="mb-3 rounded-[14px] bg-[#141918] border border-[#246E61] px-4 py-3 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-[#32E6C5]">How {GAME_METADATA[gameId].name} works</span>
+              <button
+                type="button"
+                onClick={dismissTutorial}
+                className="shrink-0 px-3 py-1 rounded-[8px] bg-[#32E6C5] text-[#0B1210] font-bold text-[11px] cursor-pointer"
+              >
+                Got it
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={dismissTutorial}
-              className="shrink-0 px-3 py-1 rounded-[8px] bg-[#32E6C5] text-[#0B1210] font-bold text-[11px] cursor-pointer"
-            >
-              Got it
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {GAME_TUTORIAL_STEPS[gameId].map((stepText, idx) => (
+                <div key={idx} className="rounded-[10px] bg-[#101413] border border-[#222A28] px-2.5 py-2 flex items-start gap-2">
+                  <span className="w-4 h-4 rounded-full bg-[#102320] border border-[#246E61] text-[#32E6C5] text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    {idx + 1}
+                  </span>
+                  <span className="text-[#F3F6F5] leading-snug">{stepText}</span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

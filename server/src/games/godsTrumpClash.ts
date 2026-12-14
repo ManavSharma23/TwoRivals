@@ -50,8 +50,11 @@ export interface RoundResolution {
   originalTrait: GodTrait;
   cards: { A: GodCard; B: GodCard };
   relics: { A?: RelicId; B?: RelicId };
+  baseStats?: { A: number; B: number };
+  classBonus?: { A: number; B: number };
   finals: { A: number; B: number };
   winner: PlayerRole | 'draw';
+  tieBreakNote?: string;
   pointsAwarded: number;
   potAfter: number;
 }
@@ -68,6 +71,7 @@ export interface GodsTrumpState {
   locked: Partial<Record<PlayerRole, LockedPlay>>;
   revealedOppCard: Partial<Record<PlayerRole, GodCard | null>>;
   lastResolution: RoundResolution | null;
+  roundLog?: RoundResolution[];
   winner: PlayerRole | 'draw' | null;
 }
 
@@ -97,6 +101,7 @@ export interface GodsTrumpPublicState {
   oppLocked: boolean;
   revealedOppCard: GodCard | null;
   lastResolution: RoundResolution | null;
+  roundLog?: RoundResolution[];
   winner: PlayerRole | 'draw' | null;
 }
 
@@ -178,17 +183,31 @@ export function resolveGodsRound(
 
   // (6) Compare final values
   let roundWinner: PlayerRole | 'draw' = 'draw';
+  let tieBreakNote: string | undefined;
   if (finalA > finalB) roundWinner = 'A';
   else if (finalB > finalA) roundWinner = 'B';
   else {
     // Tie: Kusanagi Blade wins ties
-    if (relicA === 'kusanagi_blade' && relicB !== 'kusanagi_blade') roundWinner = 'A';
-    else if (relicB === 'kusanagi_blade' && relicA !== 'kusanagi_blade') roundWinner = 'B';
+    if (relicA === 'kusanagi_blade' && relicB !== 'kusanagi_blade') {
+      roundWinner = 'A';
+      tieBreakNote = 'Tie broken by Kusanagi Blade';
+    } else if (relicB === 'kusanagi_blade' && relicA !== 'kusanagi_blade') {
+      roundWinner = 'B';
+      tieBreakNote = 'Tie broken by Kusanagi Blade';
+    } else {
+      tieBreakNote = state.suddenDeath ? 'Sudden Death tie continues' : 'Equal finals — +1 added to Pot';
+    }
   }
 
   // Isis's Ankh: turns a loss into a Tie
-  if (roundWinner === 'A' && relicB === 'isis_ankh') roundWinner = 'draw';
-  if (roundWinner === 'B' && relicA === 'isis_ankh') roundWinner = 'draw';
+  if (roundWinner === 'A' && relicB === 'isis_ankh') {
+    roundWinner = 'draw';
+    tieBreakNote = "Turned into a Tie by Isis's Ankh";
+  }
+  if (roundWinner === 'B' && relicA === 'isis_ankh') {
+    roundWinner = 'draw';
+    tieBreakNote = "Turned into a Tie by Isis's Ankh";
+  }
 
   // (7) Award 1 + pot (2x if Amrit Kalash), or tie (pot += 1)
   const scores = { ...state.scores };
@@ -232,8 +251,11 @@ export function resolveGodsRound(
       originalTrait,
       cards: { A: cardA, B: cardB },
       relics: { A: playA.relicId, B: playB.relicId },
+      baseStats: { A: baseA, B: baseB },
+      classBonus: { A: classA, B: classB },
       finals: { A: finalA, B: finalB },
       winner: roundWinner,
+      tieBreakNote,
       pointsAwarded,
       potAfter: pot,
     },
@@ -357,6 +379,7 @@ export const godsTrumpClashEngine: GameEngine<
       locked: {},
       revealedOppCard,
       lastResolution: res.resolution,
+      roundLog: [...(state.roundLog ?? []), res.resolution],
       winner: res.winner,
     };
 
@@ -387,6 +410,7 @@ export const godsTrumpClashEngine: GameEngine<
       oppLocked: Boolean(state.locked[opp]),
       revealedOppCard: state.revealedOppCard[player] ?? null,
       lastResolution: state.lastResolution,
+      roundLog: state.roundLog ?? (state.lastResolution ? [state.lastResolution] : []),
       winner: state.winner,
     };
   },

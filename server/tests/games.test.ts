@@ -460,4 +460,73 @@ describe('All 10 Game Engines & Bot AI', () => {
     expect(pubAfter.peekActive).toBe(false);
     expect(pubAfter.tiles.every((t: any) => t.status === 'hidden')).toBe(true);
   });
+
+  it('Mini Battleship supports 1x Salvo (up to 3 shots) and records shotHistory', () => {
+    const bs = GAME_REGISTRY['mini_battleship'];
+    let s: any = bs.init();
+    const shipsA = [
+      { id: 1, cells: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }] },
+      { id: 2, cells: [{ x: 0, y: 2 }, { x: 1, y: 2 }] },
+      { id: 3, cells: [{ x: 4, y: 4 }, { x: 4, y: 5 }] },
+    ];
+    const shipsB = [
+      { id: 1, cells: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 }] },
+      { id: 2, cells: [{ x: 0, y: 4 }, { x: 1, y: 4 }] },
+      { id: 3, cells: [{ x: 5, y: 3 }, { x: 5, y: 4 }] },
+    ];
+    s = bs.validateAndApplyMove(s, 'A', { action: 'place', ships: shipsA }, 1000).state;
+    s = bs.validateAndApplyMove(s, 'B', { action: 'place', ships: shipsB }, 1000).state;
+
+    const salvoRes = bs.validateAndApplyMove(
+      s,
+      'A',
+      { action: 'salvo', targets: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 5, y: 5 }] },
+      1000
+    );
+    expect(salvoRes.valid).toBe(true);
+    expect((salvoRes.state as any).shots.A).toHaveLength(3);
+    expect((salvoRes.state as any).shotHistory).toHaveLength(3);
+    expect((salvoRes.state as any).turn).toBe('B');
+
+    // Second Salvo attempt must fail
+    const sNext = bs.validateAndApplyMove(salvoRes.state, 'B', { action: 'fire', x: 5, y: 5 }, 1000).state;
+    const secondSalvo = bs.validateAndApplyMove(
+      sNext,
+      'A',
+      { action: 'salvo', targets: [{ x: 0, y: 0 }] },
+      1000
+    );
+    expect(secondSalvo.valid).toBe(false);
+    expect(secondSalvo.error).toBe('SALVO_ALREADY_USED');
+  });
+
+  it('Wordle Race supports 1-letter hint (-15s clock) and blocks second hint', () => {
+    const wr = GAME_REGISTRY['wordle_race'];
+    const s0: any = wr.init();
+    const initialDeadline = s0.matchDeadlineMs;
+    const hRes = wr.validateAndApplyMove(s0, 'A', { action: 'hint' }, initialDeadline - 60_000);
+    expect(hRes.valid).toBe(true);
+    expect((hRes.state as any).matchDeadlineMs).toBe(initialDeadline - 15_000);
+    const pubA = wr.maskStateForPlayer(hRes.state, 'A') as any;
+    expect(pubA.myHint).toBeDefined();
+    expect(pubA.myHint.letter).toBe(s0.target[pubA.myHint.index]);
+
+    const hRes2 = wr.validateAndApplyMove(hRes.state, 'A', { action: 'hint' }, initialDeadline - 59_000);
+    expect(hRes2.valid).toBe(false);
+    expect(hRes2.error).toBe('HINT_ALREADY_USED');
+  });
+
+  it('Gods Trump Clash records roundLog with baseStats and classBonus breakdown', () => {
+    const gods = GAME_REGISTRY['gods_trump_clash'];
+    const s0: any = gods.init();
+    const cardA = s0.hands.A[0];
+    const cardB = s0.hands.B[0];
+    let s1 = gods.validateAndApplyMove(s0, 'A', { cardId: cardA.id }, 1000).state as any;
+    s1 = gods.validateAndApplyMove(s1, 'B', { cardId: cardB.id }, 1000).state as any;
+    expect(s1.roundLog).toHaveLength(1);
+    expect(s1.roundLog[0].baseStats).toBeDefined();
+    expect(s1.roundLog[0].classBonus).toBeDefined();
+    expect(s1.roundLog[0].cards.A.id).toBe(cardA.id);
+    expect(s1.roundLog[0].cards.B.id).toBe(cardB.id);
+  });
 });

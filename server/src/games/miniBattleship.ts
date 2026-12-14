@@ -15,19 +15,30 @@ export interface ShotResult {
 
 export interface LastBattleAction {
   player: PlayerRole;
-  type: 'hit' | 'miss' | 'sunk' | 'sonar';
+  type: 'hit' | 'miss' | 'sunk' | 'sonar' | 'salvo';
   x: number;
   y: number;
   shipId?: number;
   sonarCount?: number;
+  salvoHits?: number;
+}
+
+export interface ShotHistoryEntry {
+  player: PlayerRole;
+  x: number;
+  y: number;
+  hit: boolean;
+  sunkShipId?: number;
 }
 
 export interface MiniBattleshipState {
   phase: 'place' | 'battle';
   ships: Partial<Record<PlayerRole, Ship[]>>;
   shots: { A: ShotResult[]; B: ShotResult[] };
+  shotHistory?: ShotHistoryEntry[];
   streaks: { A: number; B: number };
   sonarUsed: { A: boolean; B: boolean };
+  salvoUsed?: { A: boolean; B: boolean };
   lastSonar: Partial<Record<PlayerRole, { x: number; y: number; count: number }>>;
   lastAction: LastBattleAction | null;
   turn: PlayerRole;
@@ -41,11 +52,13 @@ export interface MiniBattleshipPublicState {
   oppPlaced: boolean;
   myShots: ShotResult[];
   oppShots: ShotResult[];
+  shotHistory?: ShotHistoryEntry[];
   mySunkEnemyShips: Ship[];
   oppShips?: Ship[];
   myStreak: number;
   oppStreak: number;
   mySonarUsed: boolean;
+  mySalvoUsed?: boolean;
   myLastSonar: { x: number; y: number; count: number } | null;
   lastAction: LastBattleAction | null;
   turn: PlayerRole;
@@ -74,6 +87,14 @@ const SonarSchema = z.object({
   action: z.literal('sonar'),
   x: z.number().int().min(0).max(4),
   y: z.number().int().min(0).max(4),
+});
+
+const SalvoSchema = z.object({
+  action: z.literal('salvo'),
+  targets: z
+    .array(z.object({ x: z.number().int().min(0).max(5), y: z.number().int().min(0).max(5) }))
+    .min(1)
+    .max(3),
 });
 
 const RestartSchema = z.object({
@@ -105,8 +126,10 @@ export const miniBattleshipEngine: GameEngine<
       phase: 'place',
       ships: {},
       shots: { A: [], B: [] },
+      shotHistory: [],
       streaks: { A: 0, B: 0 },
       sonarUsed: { A: false, B: false },
+      salvoUsed: { A: false, B: false },
       lastSonar: {},
       lastAction: null,
       turn: 'A',
@@ -174,6 +197,76 @@ export const miniBattleshipEngine: GameEngine<
       };
     }
 
+    // 1x Salvo Power (up to 3 distinct unshot targets at once, passes turn unless win)
+    const salvoParsed = SalvoSchema.safeParse(rawMove);
+    if (salvoParsed.success) {
+      const salvoUsed = state.salvoUsed ?? { A: false, B: false };
+      if (salvoUsed[player]) return { state, valid: false, error: 'SALVO_ALREADY_USED' };
+      const uniqueKeys = new Set<string>();
+      const validTargets: { x: number; y: number }[] = [];
+      for (const t of salvoParsed.data.targets) {
+        const key = `${t.x},${t.y}`;
+        if (uniqueKeys.has(key)) return { state, valid: false, error: 'DUPLICATE_TARGET' };
+        if (state.shots[player].some((s) => s.x === t.x && s.y === t.y)) {
+          return { state, valid: false, error: 'ALREADY_SHOT' };
+        }
+        uniqueKeys.add(key);
+        validTargets.push(t);
+      }
+
+      const myShots = [...state.shots[player]];
+      const shotHistory = [...(state.shotHistory ?? [])];
+      let salvoHits = 0;
+      let lastSunkShipId: number | undefined;
+
+      for (const { x, y } of validTargets) {
+        const hitShip = oppShips.find((s) => s.cells.some((c) => c.x === x && c.y === y));
+        const shotObj: ShotResult = { x, y, hit: Boolean(hitShip) };
+        myShots.push(shotObj);
+        if (hitShip) {
+          salvoHits++;
+          const allSunk = hitShip.cells.every((c) => myShots.some((s) => s.x === c.x && s.y === c.y));
+          if (allSunk) {
+            shotObj.sunkShipId = hitShip.id;
+            lastSunkShipId = hitShip.id;
+          }
+        }
+        shotHistory.push({
+          player,
+          x,
+          y,
+          hit: Boolean(hitShip),
+          sunkShipId: shotObj.sunkShipId,
+        });
+      }
+
+      const totalHits = myShots.filter((s) => s.hit).length;
+      const winner: PlayerRole | null = totalHits >= 7 ? player : null;
+      const lastT = validTargets[validTargets.length - 1];
+      return {
+        state: {
+          ...state,
+          shots: { ...state.shots, [player]: myShots },
+          shotHistory,
+          streaks: { ...streaks, [player]: 0 },
+          salvoUsed: { ...salvoUsed, [player]: true },
+          lastAction: {
+            player,
+            type: lastSunkShipId ? 'sunk' : 'salvo',
+            x: lastT.x,
+            y: lastT.y,
+            shipId: lastSunkShipId,
+            salvoHits,
+          },
+          turn: winner ? player : opp,
+          winner,
+        },
+        valid: true,
+        winner,
+        nextTurn: winner ? null : opp,
+      };
+    }
+
     const parsed = FireSchema.safeParse(rawMove);
     if (!parsed.success) return { state, valid: false, error: 'INVALID_SHOT' };
     const { x, y } = parsed.data;
@@ -204,6 +297,10 @@ export const miniBattleshipEngine: GameEngine<
       state: {
         ...state,
         shots: { ...state.shots, [player]: myShots },
+        shotHistory: [
+          ...(state.shotHistory ?? []),
+          { player, x, y, hit: Boolean(hitShip), sunkShipId },
+        ],
         streaks: { ...streaks, [player]: nextStreak },
         lastAction: {
           player,
@@ -236,11 +333,13 @@ export const miniBattleshipEngine: GameEngine<
       oppPlaced: Boolean(state.ships[opp]),
       myShots,
       oppShots: state.shots[opp],
+      shotHistory: state.shotHistory ?? [],
       mySunkEnemyShips,
       oppShips: state.winner ? oppShips : undefined,
       myStreak: state.streaks?.[player] ?? 0,
       oppStreak: state.streaks?.[opp] ?? 0,
       mySonarUsed: state.sonarUsed?.[player] ?? false,
+      mySalvoUsed: state.salvoUsed?.[player] ?? false,
       myLastSonar: state.lastSonar?.[player] ?? null,
       lastAction: state.lastAction ?? null,
       turn: state.turn,

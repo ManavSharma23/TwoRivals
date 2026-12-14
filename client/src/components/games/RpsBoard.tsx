@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Trophy } from 'lucide-react';
 import { sound } from '../../lib/sound';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
+import { ArenaResultCard, GameTwoColShell, SidebarPlayerRows } from './GameShell';
 
 export type PlayerRole = 'A' | 'B';
 
@@ -141,9 +141,6 @@ export function RpsBoard({
   state,
   yourRole,
   opponentName,
-  seriesScores,
-  sentReaction,
-  lastReaction,
   onLeave,
   onRevealComplete,
   onMove,
@@ -151,8 +148,6 @@ export function RpsBoard({
   const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
   const myScore = state.scores[yourRole];
   const oppScore = state.scores[oppRole];
-  const mySeries = seriesScores[yourRole];
-  const oppSeries = seriesScores[oppRole];
   const neededWins = Math.ceil(state.bestOf / 2);
 
   // Track reveal / countdown / series-end modal phases
@@ -313,161 +308,35 @@ export function RpsBoard({
 
   const timerPct = Math.max(0, Math.min(100, (timeLeft / TURN_SECONDS) * 100));
 
-  return (
-    <div className="w-full max-w-3xl mx-auto flex flex-col items-center gap-6 py-2">
+  const statusTitle =
+    showSeriesModal && state.winner
+      ? state.winner === yourRole
+        ? 'Series won!'
+        : `${opponentName} wins series`
+      : phase === 'reveal' && lastOutcome
+        ? lastOutcome === 'win'
+          ? 'You win the round!'
+          : lastOutcome === 'loss'
+            ? `${opponentName} wins the round!`
+            : 'Tie, go again!'
+        : `Round ${state.round}`;
+
+  const statusDetail =
+    phase === 'reveal' && lastMyChoice && lastOppChoice && lastOutcome
+      ? getActionReason(lastMyChoice, lastOppChoice, lastOutcome)
+      : statusText;
+
+  const boardContent = (
+    <div className="w-full max-w-xl flex flex-col items-center gap-5">
       {/* Screen-reader live announcements */}
       <div className="sr-only" aria-live="polite">
-        {phase === 'choose'
-          ? `Round ${state.round}. ${statusText}`
-          : phase === 'reveal' && lastOutcome
-            ? lastOutcome === 'win'
-              ? 'You win the round!'
-              : lastOutcome === 'loss'
-                ? `${opponentName} wins the round!`
-                : 'Tie, go again!'
-            : ''}
+        {`${statusTitle} ${statusDetail}`}
       </div>
-
-      {/* Round & Best-Of Pill */}
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#10302b] border border-[#2dd4bf]/35 text-xs font-medium text-[#eaf3ee]">
-          <span className="font-semibold text-[#eaf3ee]">Round {state.round}</span>
-          <span className="text-[#a8bdb4]">First to {neededWins} {neededWins === 1 ? 'win' : 'wins'}</span>
-        </div>
-
-        {isBotMatch && (
-          <div
-            className="inline-flex items-center gap-1 p-1 rounded-full bg-[#151c19] border border-[#2a3a34]"
-            role="group"
-            aria-label="Best of series length"
-          >
-            {([1, 3, 5] as RpsBestOf[]).map((bo) => {
-              const active = state.bestOf === bo;
-              return (
-                <button
-                  key={bo}
-                  type="button"
-                  disabled={!canChangeBestOf && !active}
-                  onClick={() => {
-                    if (!active && canChangeBestOf) {
-                      onMove({ action: 'restart', bestOf: bo });
-                    }
-                  }}
-                  title={
-                    canChangeBestOf
-                      ? `Switch to Best of ${bo}`
-                      : 'Finish or restart round to change format'
-                  }
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold transition-colors ${
-                    active
-                      ? 'bg-[#2dd4bf] text-[#04201c]'
-                      : canChangeBestOf
-                        ? 'text-[#a8bdb4] hover:text-[#eaf3ee]'
-                        : 'text-[#a8bdb4]/40 cursor-not-allowed'
-                  }`}
-                >
-                  Bo{bo}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Score Cards (shown in Choose & Counting phases, matching reference) */}
-      {phase !== 'reveal' && (
-        <div className="w-full max-w-xl flex items-center justify-center gap-4 sm:gap-6">
-          {/* You Score Card */}
-          <div className="relative flex-1 flex items-center justify-between px-4 py-3 rounded-2xl bg-[#151c19] border-2 border-[#2dd4bf]/60 shadow-[0_0_24px_rgba(45,212,191,0.1)]">
-            {sentReaction && (
-              <div className="absolute -top-7 left-3 px-2.5 py-0.5 rounded-full bg-[#2dd4bf] text-[#04201c] text-xs font-bold shadow-md animate-bounce">
-                {sentReaction}
-              </div>
-            )}
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-[#2dd4bf] text-[#04201c] font-grotesk font-bold text-base flex items-center justify-center shrink-0">
-                Y
-              </div>
-              <div className="flex flex-col">
-                <span className="text-xs font-semibold text-[#eaf3ee]">You</span>
-                <div className="flex items-center gap-1.5 mt-1" aria-label={`You have ${myScore} of ${neededWins} wins`}>
-                  {Array.from({ length: neededWins }).map((_, idx) => (
-                    <span
-                      key={idx}
-                      className={`w-2.5 h-2.5 rounded-full transition-colors ${
-                        idx < myScore
-                          ? 'bg-[#2dd4bf]'
-                          : 'border border-[#3f554b] bg-transparent'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-            <span className="font-grotesk font-bold text-3xl text-[#2dd4bf] tabular-nums">
-              {myScore}
-            </span>
-          </div>
-
-          <span className="font-grotesk font-bold text-xs tracking-widest text-[#a8bdb4]">
-            VS
-          </span>
-
-          {/* AtlasBot Score Card */}
-          <div className="relative flex-1 flex items-center justify-between px-4 py-3 rounded-2xl bg-[#151c19] border border-[#2a3a34]">
-            {lastReaction && (
-              <div className="absolute -top-7 right-3 px-2.5 py-0.5 rounded-full bg-[#ffb547] text-[#2b1a00] text-xs font-bold shadow-md animate-bounce">
-                {lastReaction}
-              </div>
-            )}
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-[#ffb547] text-[#2b1a00] font-grotesk font-bold text-base flex items-center justify-center shrink-0">
-                {opponentName.charAt(0).toUpperCase()}
-              </div>
-              <div className="flex flex-col">
-                <span className="text-xs font-semibold text-[#eaf3ee]">{opponentName}</span>
-                <div className="flex items-center gap-1.5 mt-1" aria-label={`${opponentName} has ${oppScore} of ${neededWins} wins`}>
-                  {Array.from({ length: neededWins }).map((_, idx) => (
-                    <span
-                      key={idx}
-                      className={`w-2.5 h-2.5 rounded-full transition-colors ${
-                        idx < oppScore
-                          ? 'bg-[#ffb547]'
-                          : 'border border-[#3f554b] bg-transparent'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-            <span className="font-grotesk font-bold text-3xl text-[#ffb547] tabular-nums">
-              {oppScore}
-            </span>
-          </div>
-        </div>
-      )}
 
       {/* PHASE 1: CHOOSE */}
       {phase === 'choose' && (
         <>
-          {/* Lock-in Status */}
-          <p
-            className={`text-sm font-medium flex items-center gap-2 ${
-              state.oppLocked && !state.myChoice
-                ? 'text-[#ffb547]'
-                : state.myChoice
-                  ? 'text-[#2dd4bf]'
-                  : 'text-[#a8bdb4]'
-            }`}
-          >
-            {state.oppLocked && !state.myChoice && (
-              <span aria-hidden="true" className="text-xs">🔒</span>
-            )}
-            <span>{statusText}</span>
-          </p>
-
-          {/* 3 Large Choice Cards */}
-          <div className="w-full max-w-2xl grid grid-cols-3 gap-3 sm:gap-5">
+          <div className="w-full grid grid-cols-3 gap-3 sm:gap-4">
             {CHOICES.map((c) => {
               const selected = state.myChoice === c.id;
               const disabled = Boolean(state.myChoice || state.winner);
@@ -479,20 +348,19 @@ export function RpsBoard({
                   onClick={() => handlePick(c.id)}
                   aria-label={`${c.label}, ${c.beats}, press ${c.hotkey}`}
                   aria-pressed={selected}
-                  className={`group relative flex flex-col items-center justify-center px-3 py-6 sm:py-8 rounded-2xl border-2 transition-all duration-150 min-h-[150px] sm:min-h-[180px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf] ${
+                  className={`group relative flex flex-col items-center justify-center px-3 py-6 sm:py-7 rounded-[16px] border transition-all duration-150 min-h-[150px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#32E6C5] ${
                     selected
-                      ? 'bg-[#10302b] border-[#2dd4bf] shadow-[0_0_28px_rgba(45,212,191,0.22)] -translate-y-0.5'
+                      ? 'bg-[#102320] border-[#32E6C5] -translate-y-0.5'
                       : disabled
-                        ? 'bg-[#151c19]/70 border-[#2a3a34] opacity-55 cursor-not-allowed'
-                        : 'bg-[#151c19] border-[#2a3a34] hover:border-[#2dd4bf] hover:bg-[#10302b]/60 hover:-translate-y-0.5 cursor-pointer'
+                        ? 'bg-[#101413]/70 border-[#222A28] opacity-55 cursor-not-allowed'
+                        : 'bg-[#101413] border-[#222A28] hover:border-[#32E6C5] hover:bg-[#102320]/40 hover:-translate-y-0.5 cursor-pointer'
                   }`}
                 >
-                  {/* Keyboard badge */}
                   <span
-                    className={`absolute top-2.5 right-2.5 w-6 h-6 rounded-md text-xs font-bold flex items-center justify-center border transition-colors ${
+                    className={`absolute top-2.5 right-2.5 w-6 h-6 rounded-[6px] text-xs font-bold flex items-center justify-center border transition-colors ${
                       selected
-                        ? 'bg-[#2dd4bf] text-[#04201c] border-[#2dd4bf]'
-                        : 'bg-[#18221e] text-[#a8bdb4] border-[#2a3a34] group-hover:border-[#2dd4bf]/60 group-hover:text-[#eaf3ee]'
+                        ? 'bg-[#32E6C5] text-[#0B1210] border-[#32E6C5]'
+                        : 'bg-[#141918] text-[#8C9895] border-[#252D2B] group-hover:border-[#32E6C5]/60 group-hover:text-[#F3F6F5]'
                     }`}
                   >
                     {c.hotkey}
@@ -500,18 +368,16 @@ export function RpsBoard({
 
                   <div
                     className={`mb-3 transition-transform duration-150 ${
-                      selected
-                        ? 'text-[#2dd4bf] scale-110'
-                        : 'text-[#2dd4bf]/90 group-hover:text-[#2dd4bf] group-hover:scale-105'
+                      selected ? 'text-[#32E6C5] scale-110' : 'text-[#32E6C5]/90 group-hover:scale-105'
                     }`}
                   >
-                    <ChoiceIcon choice={c.id} className="w-11 h-11 sm:w-12 sm:h-12" />
+                    <ChoiceIcon choice={c.id} className="w-11 h-11" />
                   </div>
 
-                  <span className="font-grotesk font-bold text-base sm:text-lg text-[#eaf3ee]">
+                  <span className="font-grotesk font-bold text-base text-[#F3F6F5]">
                     {c.label}
                   </span>
-                  <span className="mt-1 text-[11px] sm:text-xs text-[#a8bdb4]">
+                  <span className="mt-1 text-[11px] text-[#8C9895]">
                     {c.beats}
                   </span>
                 </button>
@@ -519,61 +385,58 @@ export function RpsBoard({
             })}
           </div>
 
-          {/* Countdown Timer Bar */}
-          <div className="w-full max-w-md flex items-center gap-3">
-            <div className="flex-1 h-1.5 rounded-full bg-[#1f2b26] overflow-hidden">
+          <div className="w-full flex items-center gap-3">
+            <div className="flex-1 h-1.5 rounded-full bg-[#101413] overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-1000 ease-linear ${
-                  timeLeft <= 3 ? 'bg-[#ffb547]' : 'bg-[#2dd4bf]'
+                  timeLeft <= 3 ? 'bg-[#F26457]' : 'bg-[#32E6C5]'
                 }`}
                 style={{ width: `${timerPct}%` }}
               />
             </div>
             <span
-              className={`text-xs font-semibold tabular-nums min-w-[44px] text-right ${
-                timeLeft <= 3 ? 'text-[#ffb547]' : 'text-[#a8bdb4]'
+              className={`text-xs font-semibold tabular-nums min-w-[48px] text-right ${
+                timeLeft <= 3 ? 'text-[#F26457]' : 'text-[#8C9895]'
               }`}
             >
-              {state.myChoice ? 'Locked' : `${timeLeft}s left`}
+              {state.myChoice ? 'Locked' : `${timeLeft}s`}
             </span>
           </div>
         </>
       )}
 
-      {/* PHASE 2: 3-2-1 SHAKE REVEAL ANIMATION */}
+      {/* PHASE 2: 3-2-1 COUNTDOWN */}
       {phase === 'counting' && (
-        <div className="animate-phase-fade w-full max-w-md py-14 flex flex-col items-center justify-center gap-3">
-          <div className="w-24 h-24 rounded-full bg-[#10302b] border-2 border-[#2dd4bf] flex items-center justify-center shadow-[0_0_32px_rgba(45,212,191,0.25)] transition-transform duration-200 scale-105">
-            <span className="font-grotesk font-bold text-4xl text-[#2dd4bf] tabular-nums">
+        <div className="animate-phase-fade w-full py-12 flex flex-col items-center justify-center gap-3">
+          <div className="w-20 h-20 rounded-full bg-[#102320] border border-[#32E6C5] flex items-center justify-center">
+            <span className="font-grotesk font-bold text-3xl text-[#32E6C5] tabular-nums">
               {countdownStep}
             </span>
           </div>
-          <p className="text-sm font-medium text-[#a8bdb4]">Revealing throws…</p>
+          <p className="text-xs font-medium text-[#8C9895]">Revealing throws…</p>
         </div>
       )}
 
       {/* PHASE 3: REVEAL */}
       {phase === 'reveal' && lastMyChoice && lastOppChoice && lastOutcome && (
-        <div className="w-full max-w-2xl flex flex-col items-center gap-6">
-          {/* Side-by-side picks */}
-          <div className="w-full flex items-center justify-center gap-4 sm:gap-8">
-            {/* YOU */}
+        <div className="w-full flex flex-col items-center gap-5">
+          <div className="w-full flex items-center justify-center gap-3 sm:gap-5">
             <div
-              className={`animate-rps-left-in flex-1 max-w-[230px] aspect-[4/3.6] rounded-3xl p-5 flex flex-col items-center justify-center gap-3 border-2 transition-all duration-300 ${
+              className={`animate-rps-left-in flex-1 max-w-[200px] aspect-[4/3.6] rounded-[16px] p-4 flex flex-col items-center justify-center gap-2 border transition-all duration-300 ${
                 lastOutcome === 'win'
-                  ? `bg-[#10302b] border-[#2dd4bf] shadow-[0_0_32px_rgba(45,212,191,0.28)] ${!reducedMotion ? 'animate-pulse' : ''}`
+                  ? `bg-[#102320] border-[#32E6C5] ${!reducedMotion ? 'animate-pulse' : ''}`
                   : lastOutcome === 'loss'
-                    ? 'bg-[#151c19] border-[#2dd4bf]/40 opacity-50'
-                    : 'bg-[#151c19] border-[#2dd4bf]/70'
+                    ? 'bg-[#101413] border-[#222A28] opacity-45'
+                    : 'bg-[#101413] border-[#252D2B]'
               }`}
             >
-              <span className="text-[11px] font-bold tracking-widest uppercase text-[#2dd4bf]">
+              <span className="text-[11px] font-bold tracking-widest uppercase text-[#32E6C5]">
                 YOU
               </span>
-              <div className="text-[#2dd4bf]">
-                <ChoiceIcon choice={lastMyChoice} className="w-14 h-14 sm:w-16 sm:h-16" />
+              <div className="text-[#32E6C5]">
+                <ChoiceIcon choice={lastMyChoice} className="w-12 h-12 sm:w-14 sm:h-14" />
               </div>
-              <span className="font-grotesk font-bold text-xl text-[#eaf3ee] capitalize">
+              <span className="font-grotesk font-bold text-lg text-[#F3F6F5] capitalize">
                 {lastMyChoice}
               </span>
             </div>
@@ -583,8 +446,8 @@ export function RpsBoard({
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
                     lastOutcome === 'win'
-                      ? 'bg-[#10302b] border-[#2dd4bf]/50 text-[#5eead4]'
-                      : 'bg-[#2b1e08] border-[#ffb547]/50 text-[#ffc766]'
+                      ? 'bg-[#102320] border-[#246E61] text-[#32E6C5]'
+                      : 'bg-[#241C0E] border-[#E8A838]/40 text-[#E8A838]'
                   }`}
                 >
                   {(lastOutcome === 'win' ? lastMyChoice : lastOppChoice) === 'rock'
@@ -594,200 +457,178 @@ export function RpsBoard({
                       : 'cuts'}
                 </span>
               )}
-              <span className="font-grotesk font-bold text-sm tracking-widest text-[#a8bdb4]">
+              <span className="font-grotesk font-bold text-xs tracking-widest text-[#8C9895]">
                 VS
               </span>
             </div>
 
-            {/* ATLASBOT */}
             <div
-              className={`animate-rps-right-in flex-1 max-w-[230px] aspect-[4/3.6] rounded-3xl p-5 flex flex-col items-center justify-center gap-3 border-2 transition-all duration-300 ${
+              className={`animate-rps-right-in flex-1 max-w-[200px] aspect-[4/3.6] rounded-[16px] p-4 flex flex-col items-center justify-center gap-2 border transition-all duration-300 ${
                 lastOutcome === 'loss'
-                  ? `bg-[#2b1e08] border-[#ffb547] shadow-[0_0_32px_rgba(255,181,71,0.28)] ${!reducedMotion ? 'animate-pulse' : ''}`
+                  ? `bg-[#241C0E] border-[#E8A838] ${!reducedMotion ? 'animate-pulse' : ''}`
                   : lastOutcome === 'win'
-                    ? 'bg-[#151c19] border-[#ffb547]/40 opacity-50'
-                    : 'bg-[#151c19] border-[#ffb547]/70'
+                    ? 'bg-[#101413] border-[#222A28] opacity-45'
+                    : 'bg-[#101413] border-[#252D2B]'
               }`}
             >
-              <span className="text-[11px] font-bold tracking-widest uppercase text-[#ffb547]">
+              <span className="text-[11px] font-bold tracking-widest uppercase text-[#E8A838]">
                 {opponentName.toUpperCase()}
               </span>
-              <div className="text-[#ffb547]">
-                <ChoiceIcon choice={lastOppChoice} className="w-14 h-14 sm:w-16 sm:h-16" />
+              <div className="text-[#E8A838]">
+                <ChoiceIcon choice={lastOppChoice} className="w-12 h-12 sm:w-14 sm:h-14" />
               </div>
-              <span className="font-grotesk font-bold text-xl text-[#eaf3ee] capitalize">
+              <span className="font-grotesk font-bold text-lg text-[#F3F6F5] capitalize">
                 {lastOppChoice}
               </span>
             </div>
           </div>
 
-          {/* Result Banner */}
-          <div className="text-center">
-            <h2
-              className={`font-grotesk font-bold text-2xl sm:text-3xl ${
-                lastOutcome === 'win'
-                  ? 'text-[#2dd4bf]'
-                  : lastOutcome === 'loss'
-                    ? 'text-[#ffb547]'
-                    : 'text-[#eaf3ee]'
-              }`}
-            >
-              {lastOutcome === 'win'
-                ? 'You win the round!'
-                : lastOutcome === 'loss'
-                  ? `${opponentName} wins the round!`
-                  : 'Tie, go again!'}
-            </h2>
-            <p className="mt-1 text-sm text-[#a8bdb4]">
-              {getActionReason(lastMyChoice, lastOppChoice, lastOutcome)}
-            </p>
-          </div>
-
-          {/* History + Next Round Button */}
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            {state.history.length > 0 && (
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-[#a8bdb4] mr-1">History</span>
-                {state.history.map((h, i) => {
-                  const tag = h === 'draw' ? 'T' : h === yourRole ? 'W' : 'L';
-                  return (
-                    <span
-                      key={i}
-                      title={tag === 'W' ? 'Win' : tag === 'L' ? 'Loss' : 'Tie'}
-                      className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${
-                        tag === 'W'
-                          ? 'bg-[#2dd4bf] text-[#04201c]'
-                          : tag === 'L'
-                            ? 'bg-[#ffb547] text-[#2b1a00]'
-                            : 'bg-[#2a3a34] text-[#eaf3ee]'
-                      }`}
-                    >
-                      {tag}
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-
+          {!showSeriesModal && (
             <button
               type="button"
               onClick={handleNextRound}
-              className="px-6 py-2.5 rounded-xl bg-[#2dd4bf] hover:bg-[#5eead4] text-[#04201c] font-grotesk font-bold text-sm transition-colors cursor-pointer min-h-[44px]"
+              className="px-6 h-10 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] font-bold text-sm transition-colors cursor-pointer"
             >
               {state.winner ? 'See final result' : 'Next round'}
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* SERIES-END RESULT MODAL (modeled after Dots & Boxes) */}
-      {showSeriesModal && state.winner && (
-        <div
-          className="animate-modal-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="rps-result-title"
-        >
-          <div className="animate-modal-card-in w-full max-w-md rounded-3xl bg-[#151c19] border border-[#2a3a34] p-7 text-center shadow-2xl">
-            <div
-              className={`mx-auto mb-4 w-14 h-14 rounded-full flex items-center justify-center border ${
-                state.winner === yourRole
-                  ? 'bg-[#10302b] border-[#2dd4bf] text-[#2dd4bf]'
-                  : 'bg-[#2b1e08] border-[#ffb547] text-[#ffb547]'
-              }`}
-            >
-              <Trophy className="w-7 h-7" />
-            </div>
-
-            <h2
-              id="rps-result-title"
-              className="font-grotesk font-bold text-3xl text-[#eaf3ee]"
-            >
-              {state.winner === yourRole ? 'You win!' : `${opponentName} wins`}
-            </h2>
-            <p className="mt-1 text-sm text-[#a8bdb4]">
-              Best of {state.bestOf} · {state.history.length} round{state.history.length === 1 ? '' : 's'} played
-            </p>
-            {state.lastRound && (
-              <p className="mt-1 text-xs font-semibold text-[#5eead4]">
-                {getActionReason(
-                  state.lastRound[yourRole],
-                  state.lastRound[oppRole],
-                  state.lastRound.winner === yourRole ? 'win' : state.lastRound.winner === 'draw' ? 'draw' : 'loss',
-                )}
-              </p>
-            )}
-            {state.history.length > 0 && (
-              <div className="mt-3 flex items-center justify-center gap-1.5">
-                {state.history.map((h, i) => {
-                  const tag = h === 'draw' ? 'T' : h === yourRole ? 'W' : 'L';
-                  return (
-                    <span
-                      key={i}
-                      className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${
-                        tag === 'W'
-                          ? 'bg-[#2dd4bf] text-[#04201c]'
-                          : tag === 'L'
-                            ? 'bg-[#ffb547] text-[#2b1a00]'
-                            : 'bg-[#2a3a34] text-[#eaf3ee]'
-                      }`}
-                    >
-                      {tag}
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Score Tally */}
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-[#18221e] border border-[#2dd4bf]/60 p-4">
-                <div className="text-xs font-medium text-[#a8bdb4]">You</div>
-                <div className="mt-1 font-grotesk font-bold text-4xl text-[#2dd4bf] tabular-nums">
-                  {myScore}
-                </div>
-              </div>
-              <div className="rounded-2xl bg-[#18221e] border border-[#2a3a34] p-4">
-                <div className="text-xs font-medium text-[#a8bdb4]">{opponentName}</div>
-                <div className="mt-1 font-grotesk font-bold text-4xl text-[#ffb547] tabular-nums">
-                  {oppScore}
-                </div>
-              </div>
-            </div>
-
-            {/* Series Chip */}
-            <div className="mt-5 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#18221e] border border-[#2a3a34] text-xs font-medium text-[#a8bdb4]">
-              <span>Series</span>
-              <span className="font-semibold text-[#2dd4bf]">You {mySeries}</span>
-              <span>–</span>
-              <span className="font-semibold text-[#ffb547]">
-                {oppSeries} {opponentName}
-              </span>
-            </div>
-
-            {/* Actions */}
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSeriesModal(false);
-                  onMove({ action: 'restart', bestOf: state.bestOf });
-                }}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2dd4bf] hover:bg-[#5eead4] text-[#04201c] font-grotesk font-bold text-sm transition-colors cursor-pointer"
-              >
-                Play again
-              </button>
-              <button
-                type="button"
-                onClick={onLeave}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#18221e] hover:bg-[#1f2b26] border border-[#2a3a34] text-[#eaf3ee] font-grotesk font-semibold text-sm transition-colors cursor-pointer"
-              >
-                Back to menu
-              </button>
-            </div>
-          </div>
+          )}
         </div>
       )}
     </div>
+  );
+
+  const sidebarContent =
+    showSeriesModal && state.winner ? (
+      <ArenaResultCard
+        headline={state.winner === yourRole ? 'You Win!' : 'You Lose'}
+        outcome={state.winner === yourRole ? 'win' : 'loss'}
+        subtitle={`Best of ${state.bestOf} · ${state.history.length} rounds`}
+        statLabel="Winning throw"
+        statValue={
+          state.lastRound
+            ? getActionReason(
+                state.lastRound[yourRole],
+                state.lastRound[oppRole],
+                state.lastRound.winner === yourRole ? 'win' : state.lastRound.winner === 'draw' ? 'draw' : 'loss',
+              )
+            : 'Match complete'
+        }
+        yourValue={`${myScore} pts`}
+        oppValue={`${oppScore} pts`}
+        opponentName={opponentName}
+        onRematch={() => {
+          setShowSeriesModal(false);
+          onMove({ action: 'restart', bestOf: state.bestOf });
+        }}
+        onReview={() => setShowSeriesModal(false)}
+        onNewGame={onLeave}
+        extra={
+          state.history.length > 0 ? (
+            <div className="flex items-center justify-center gap-1.5 py-1">
+              {state.history.map((h, i) => {
+                const tag = h === 'draw' ? 'T' : h === yourRole ? 'W' : 'L';
+                return (
+                  <span
+                    key={i}
+                    className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${
+                      tag === 'W'
+                        ? 'bg-[#32E6C5] text-[#0B1210]'
+                        : tag === 'L'
+                          ? 'bg-[#E8A838] text-[#0B1210]'
+                          : 'bg-[#252D2B] text-[#F3F6F5]'
+                    }`}
+                  >
+                    {tag}
+                  </span>
+                );
+              })}
+            </div>
+          ) : undefined
+        }
+      />
+    ) : (
+      <>
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#8C9895]">
+            First to {neededWins}
+          </h3>
+          {isBotMatch && (
+            <div className="inline-flex items-center gap-1 p-0.5 rounded-[8px] bg-[#101413] border border-[#222A28]">
+              {([1, 3, 5] as RpsBestOf[]).map((bo) => {
+                const active = state.bestOf === bo;
+                return (
+                  <button
+                    key={bo}
+                    type="button"
+                    disabled={!canChangeBestOf && !active}
+                    onClick={() => {
+                      if (!active && canChangeBestOf) {
+                        onMove({ action: 'restart', bestOf: bo });
+                      }
+                    }}
+                    className={`px-2 py-0.5 rounded-[6px] text-[11px] font-bold ${
+                      active
+                        ? 'bg-[#32E6C5] text-[#0B1210]'
+                        : canChangeBestOf
+                          ? 'text-[#8C9895] hover:text-[#F3F6F5] cursor-pointer'
+                          : 'text-[#8C9895]/40 cursor-not-allowed'
+                    }`}
+                  >
+                    Bo{bo}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <SidebarPlayerRows
+          activeRole={!state.myChoice && !state.winner ? yourRole : null}
+          yourRole={yourRole}
+          opponentName={opponentName}
+          yourStat={myScore}
+          oppStat={oppScore}
+          yourSub={state.myChoice ? 'Locked in' : 'Choosing'}
+          oppSub={state.oppLocked ? 'Locked in' : 'Thinking'}
+          isOver={Boolean(state.winner)}
+        />
+
+        {state.history.length > 0 && (
+          <div className="rounded-[12px] bg-[#101413] border border-[#222A28] px-3.5 py-2.5 flex items-center justify-between">
+            <span className="text-xs text-[#8C9895]">Rounds</span>
+            <div className="flex items-center gap-1">
+              {state.history.map((h, i) => {
+                const tag = h === 'draw' ? 'T' : h === yourRole ? 'W' : 'L';
+                return (
+                  <span
+                    key={i}
+                    className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center ${
+                      tag === 'W'
+                        ? 'bg-[#32E6C5] text-[#0B1210]'
+                        : tag === 'L'
+                          ? 'bg-[#E8A838] text-[#0B1210]'
+                          : 'bg-[#252D2B] text-[#F3F6F5]'
+                    }`}
+                  >
+                    {tag}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </>
+    );
+
+  return (
+    <GameTwoColShell
+      statusTitle={statusTitle}
+      statusDetail={statusDetail}
+      statusDanger={Boolean(phase === 'reveal' && lastOutcome === 'loss')}
+      canSkip={Boolean(finalWinInfo && phase === 'reveal' && !showSeriesModal)}
+      onSkip={handleNextRound}
+      boardContent={boardContent}
+      sidebarContent={sidebarContent}
+    />
   );
 }

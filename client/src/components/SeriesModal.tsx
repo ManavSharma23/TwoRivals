@@ -21,29 +21,32 @@ export function SeriesModal({
   const won = seriesWinner === yourRole;
   const opp: PlayerRole = yourRole === 'A' ? 'B' : 'A';
   return (
-    <div className="animate-modal-fade-in fixed inset-0 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-6 z-50">
-      <div className="animate-modal-card-in max-w-sm w-full bg-navy-900 border border-navy-700/80 rounded-2xl p-6 text-center space-y-5 shadow-navy-card">
+    <div className="animate-modal-fade-in fixed inset-0 bg-[#0D1110]/85 backdrop-blur-sm flex items-center justify-center p-6 z-50 font-inter">
+      <div className="animate-modal-card-in max-w-sm w-full bg-[#141918] border border-[#252D2B] rounded-[20px] p-6 text-center space-y-5">
         <div
-          className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto border ${
+          className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto border ${
             won
-              ? 'bg-coral-500/15 border-coral-400/40'
-              : 'bg-navy-800 border-navy-700'
+              ? 'bg-[#102320] border-[#246E61] text-[#32E6C5]'
+              : 'bg-[#251312] border-[#F26457]/50 text-[#F26457]'
           }`}
         >
-          <Trophy className={`w-9 h-9 ${won ? 'text-coral-400' : 'text-navy-400'}`} />
+          <Trophy className="w-7 h-7" />
         </div>
         <div>
-          <h2 className="text-2xl font-black text-white">{won ? 'Victory!' : 'Defeat'}</h2>
-          <p className="text-sm text-navy-300 mt-1">
-            Final Series: <span className="text-blue-300 font-semibold">You {seriesScores[yourRole]}</span> -{' '}
-            <span className="text-coral-300 font-semibold">
+          <h2 className={`font-grotesk text-2xl font-extrabold ${won ? 'text-[#32E6C5]' : 'text-[#F26457]'}`}>
+            {won ? 'Victory!' : 'Defeat'}
+          </h2>
+          <p className="text-xs text-[#8C9895] mt-1 tabular-nums">
+            Series:{' '}
+            <span className="text-[#32E6C5] font-semibold">You {seriesScores[yourRole]}</span> –{' '}
+            <span className="text-[#E8A838] font-semibold">
               {seriesScores[opp]} {opponentName}
             </span>
           </p>
           {revealedWord && (
-            <p className="text-xs text-amber-300 mt-2">
+            <p className="text-xs text-[#E8A838] mt-2">
               Word was{' '}
-              <span className="font-mono font-black tracking-widest text-white">
+              <span className="font-mono font-bold tracking-widest text-[#F3F6F5]">
                 {revealedWord}
               </span>
             </p>
@@ -51,16 +54,18 @@ export function SeriesModal({
         </div>
         <div className="flex gap-2.5">
           <button
+            type="button"
             onClick={onRematch}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-coral-500 to-coral-600 hover:from-coral-400 hover:to-coral-500 text-white text-sm font-bold flex items-center justify-center gap-1.5 shadow-coral-glow transition"
+            className="flex-1 h-11 px-3 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] text-sm font-bold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" /> Rematch
           </button>
           <button
+            type="button"
             onClick={onNextStranger}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold flex items-center justify-center gap-1.5 shadow-blue-glow transition"
+            className="flex-1 h-11 px-3 rounded-[12px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-[#F3F6F5] text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
           >
-            <Swords className="w-4 h-4" /> Lobby
+            <Swords className="w-4 h-4" /> New game
           </button>
         </div>
       </div>

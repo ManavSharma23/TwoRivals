@@ -3,6 +3,7 @@ import { PlayerRole, SeriesScores } from '@tworivals/shared';
 import { Crosshair, Flame, Radar, RotateCw, Shuffle, Trash2 } from 'lucide-react';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { sound } from '../../lib/sound';
+import { ArenaResultCard, GameStatusPill } from './GameShell';
 
 interface ShipCell {
   x: number;
@@ -162,6 +163,7 @@ export function MiniBattleshipBoard({
   const [battleHover, setBattleHover] = useState<ShipCell | null>(null);
   const [boardShake, setBoardShake] = useState<boolean>(false);
   const [sunkToast, setSunkToast] = useState<string | null>(null);
+  const [reviewingBoard, setReviewingBoard] = useState<boolean>(false);
 
   const prevWinnerRef = useRef<PlayerRole | null | undefined>(state.winner);
   const prevShotsLenRef = useRef<number>(state.myShots.length);
@@ -179,6 +181,7 @@ export function MiniBattleshipBoard({
       setPlaceTimeLeft(PLACE_SECONDS);
       autoPlacedRef.current = false;
       setSonarMode(false);
+      setReviewingBoard(false);
     }
   }, [state.phase, state.myPlaced]);
 
@@ -417,33 +420,18 @@ export function MiniBattleshipBoard({
     const placePct = Math.max(0, Math.min(100, (placeTimeLeft / PLACE_SECONDS) * 100));
     return (
       <div className="animate-phase-fade w-full max-w-4xl mx-auto flex flex-col items-center gap-6 py-2">
-        {/* Status Pill with 15s Timer */}
-        <div className="flex flex-col items-center gap-1.5">
-          <div className="relative overflow-hidden inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#10302b] border border-[#2dd4bf]/35 text-xs font-medium text-[#eaf3ee]">
-            <span className="font-semibold">
-              {state.myPlaced ? `Waiting for ${opponentName}…` : 'Place your fleet'}
-            </span>
-            <span className="text-[#a8bdb4]">
-              {state.myPlaced
-                ? '3 of 3 ships ready'
-                : `${draftShips.length}/3 · ${placeTimeLeft}s`}
-            </span>
-            {!state.myPlaced && (
-              <span
-                className={`absolute bottom-0 left-0 h-0.5 transition-all duration-1000 ease-linear ${
-                  placeTimeLeft <= 4 ? 'bg-[#ffb547]' : 'bg-[#2dd4bf]'
-                }`}
-                style={{ width: `${placePct}%` }}
-              />
-            )}
-          </div>
-        </div>
+        <GameStatusPill
+          title={state.myPlaced ? `Waiting for ${opponentName}…` : 'Place your fleet'}
+          detail={state.myPlaced ? '3 of 3 ships ready' : `${draftShips.length}/3 · ${placeTimeLeft}s`}
+          progressPct={!state.myPlaced ? placePct : undefined}
+          urgent={placeTimeLeft <= 4}
+        />
 
         <div className="w-full flex flex-col md:flex-row items-center md:items-stretch justify-center gap-6">
           {/* 6x6 Placement Grid with Connected Hull Preview */}
           <div
             onMouseLeave={() => setHoverCell(null)}
-            className="rounded-3xl bg-[#151c19] border border-[#2a3a34] p-4 sm:p-5 shadow-2xl"
+            className="rounded-[20px] bg-[#141918] border border-[#252D2B] p-4 sm:p-5"
           >
             <div className="grid grid-cols-[20px_repeat(6,1fr)] gap-1.5 sm:gap-2 mb-1.5">
               <div />
@@ -612,25 +600,27 @@ export function MiniBattleshipBoard({
     );
   }
 
-  // SCREEN 3: RESULT SCREEN (after reveal finishes)
-  if (isResult && winInfo) {
+  // SCREEN 3: RESULT SCREEN (after reveal finishes, unified obsidian 2-col layout)
+  if (isResult && winInfo && !reviewingBoard) {
     const oppAccuracy = oppShots.length > 0 ? Math.round((oppHits / oppShots.length) * 100) : 0;
     const isWin = winInfo.winner === yourRole;
     const enemyShips = state.oppShips ?? [];
 
     return (
-      <div className="animate-phase-fade w-full max-w-4xl mx-auto flex flex-col items-center gap-6 py-2">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#10302b] border border-[#2dd4bf]/40 text-xs font-semibold text-[#5eead4]">
-          {winInfo.reason}
-        </div>
+      <div className="animate-phase-fade w-full flex flex-col items-center gap-4">
+        <GameStatusPill
+          title={isWin ? 'Victory' : 'Defeat'}
+          detail={winInfo.reason}
+          danger={!isWin}
+        />
 
-        <div className="w-full flex flex-col md:flex-row items-center md:items-stretch justify-center gap-6">
+        <div className="w-full flex flex-col lg:flex-row items-center lg:items-start justify-center gap-5">
           {/* Final Enemy Waters Grid */}
-          <div className="rounded-3xl bg-[#151c19] border-2 border-[#2dd4bf]/60 p-4 sm:p-5 shadow-2xl">
+          <div className="rounded-[20px] bg-[#141918] border border-[#252D2B] p-4 sm:p-5">
             <div className="grid grid-cols-[18px_repeat(6,1fr)] gap-1.5 mb-1.5">
               <div />
               {COL_LABELS.map((col) => (
-                <div key={col} className="text-center text-[11px] font-semibold text-[#a8bdb4] w-9 sm:w-11">
+                <div key={col} className="text-center text-[11px] font-semibold text-[#8C9895] w-9 sm:w-11">
                   {col}
                 </div>
               ))}
@@ -638,7 +628,7 @@ export function MiniBattleshipBoard({
             <div className="space-y-1.5">
               {Array.from({ length: 6 }).map((_, y) => (
                 <div key={y} className="grid grid-cols-[18px_repeat(6,1fr)] gap-1.5 items-center">
-                  <div className="text-[11px] font-semibold text-[#a8bdb4] text-right pr-1">{y + 1}</div>
+                  <div className="text-[11px] font-semibold text-[#8C9895] text-right pr-1">{y + 1}</div>
                   {Array.from({ length: 6 }).map((__, x) => {
                     const shot = state.myShots.find((s) => s.x === x && s.y === y);
                     const isLatest =
@@ -650,21 +640,21 @@ export function MiniBattleshipBoard({
                     return (
                       <div
                         key={`${x}-${y}`}
-                        className={`relative w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-sm font-black border border-[#2a3a34] bg-[#18221e] ${
-                          shot && !shot.hit ? 'text-[#a8bdb4]' : ''
+                        className={`relative w-9 h-9 sm:w-11 sm:h-11 rounded-[10px] flex items-center justify-center text-sm font-black border border-[#222A28] bg-[#101413] ${
+                          shot && !shot.hit ? 'text-[#8C9895]' : ''
                         }`}
                       >
                         {enemyShip && seg && (
                           <span
                             className={`absolute inset-1 border-2 flex items-center justify-center ${
                               shot?.hit
-                                ? 'bg-[#f46a55] border-[#fb7185] text-[#2b0905]'
-                                : 'bg-[#2b1e08] border-[#ffb547]/70 text-[#ffb547]'
+                                ? 'bg-[#F26457] border-[#F26457] text-[#0B1210]'
+                                : 'bg-[#251E10] border-[#E8A838] text-[#E8A838]'
                             } ${seg.roundClass} ${seg.hasLeft ? '-left-1.5 border-l-0' : ''} ${
                               seg.hasRight ? '-right-1.5 border-r-0' : ''
                             } ${seg.hasUp ? '-top-1.5 border-t-0' : ''} ${
                               seg.hasDown ? '-bottom-1.5 border-b-0' : ''
-                            } ${isLatest ? 'ring-2 ring-white' : ''}`}
+                            } ${isLatest ? 'ring-2 ring-[#F3F6F5]' : ''}`}
                           >
                             {shot?.hit ? '×' : ''}
                           </span>
@@ -678,83 +668,47 @@ export function MiniBattleshipBoard({
             </div>
           </div>
 
-          {/* Result Summary Card */}
-          <div className="animate-modal-card-in w-full max-w-md rounded-3xl bg-[#151c19] border border-[#2a3a34] p-6 flex flex-col justify-between gap-5 shadow-2xl">
-            <div>
-              <h2
-                className={`font-grotesk font-bold text-3xl ${
-                  isWin ? 'text-[#5eead4]' : 'text-[#ffc766]'
-                }`}
-              >
-                {isWin ? 'You sank the fleet!' : `${opponentName} sank your fleet`}
-              </h2>
-              <p className="mt-1 text-xs text-[#a8bdb4]">
-                {isWin
-                  ? `${opponentName}'s last ship went down on shot ${state.myShots.length}.`
-                  : `Your last ship went down on shot ${oppShots.length}.`}
-              </p>
-
-              <div className="mt-5 grid grid-cols-3 gap-2.5">
-                <div className="rounded-2xl bg-[#18221e] border border-[#2a3a34] p-3 text-center">
-                  <div className="font-grotesk font-bold text-2xl text-[#eaf3ee] tabular-nums">
-                    {isWin ? state.myShots.length : oppShots.length}
-                  </div>
-                  <div className="text-[11px] text-[#a8bdb4]">Shots</div>
+          {/* Right Result Card */}
+          <aside className="w-full max-w-md lg:w-[300px] shrink-0 rounded-[20px] bg-[#141918] border border-[#252D2B] p-5">
+            <ArenaResultCard
+              headline={isWin ? 'You Win!' : 'You Lose'}
+              outcome={isWin ? 'win' : 'loss'}
+              subtitle={
+                isWin
+                  ? `${opponentName}'s fleet sunk in ${state.myShots.length} shots`
+                  : `Your fleet sunk in ${oppShots.length} shots`
+              }
+              statLabel="Accuracy"
+              statValue={`${isWin ? accuracy : oppAccuracy}% (${isWin ? myHits : oppHits} hits)`}
+              yourValue={`${myHits}/7 hits`}
+              oppValue={`${oppHits}/7 hits`}
+              opponentName={opponentName}
+              onRematch={() => onMove({ action: 'restart' })}
+              onReview={() => setReviewingBoard(true)}
+              onNewGame={onLeave}
+              extra={
+                <div className="space-y-1.5">
+                  {SHIP_SPECS.map((spec) => {
+                    const sunkIdx = state.myShots.findIndex((s) => s.sunkShipId === spec.id);
+                    const sunk = sunkIdx !== -1;
+                    return (
+                      <div
+                        key={spec.id}
+                        className="rounded-[10px] bg-[#101413] border border-[#222A28] px-3 py-1.5 flex items-center justify-between text-xs"
+                      >
+                        <span className="font-semibold text-[#F3F6F5]">
+                          {spec.name} ({spec.len})
+                        </span>
+                        <span className={sunk ? 'font-semibold text-[#F26457]' : 'text-[#8C9895]'}>
+                          {sunk ? `Sunk · #${sunkIdx + 1}` : 'Survived'}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
-                <div className="rounded-2xl bg-[#18221e] border border-[#2a3a34] p-3 text-center">
-                  <div className="font-grotesk font-bold text-2xl text-[#f46a55] tabular-nums">
-                    {isWin ? myHits : oppHits}
-                  </div>
-                  <div className="text-[11px] text-[#a8bdb4]">Hits</div>
-                </div>
-                <div className="rounded-2xl bg-[#18221e] border border-[#2a3a34] p-3 text-center">
-                  <div className="font-grotesk font-bold text-2xl text-[#5eead4] tabular-nums">
-                    {isWin ? accuracy : oppAccuracy}%
-                  </div>
-                  <div className="text-[11px] text-[#a8bdb4]">Accuracy</div>
-                </div>
-              </div>
-
-              <div className="mt-4 space-y-2">
-                {SHIP_SPECS.map((spec) => {
-                  const sunkIdx = state.myShots.findIndex((s) => s.sunkShipId === spec.id);
-                  const sunk = sunkIdx !== -1;
-                  return (
-                    <div
-                      key={spec.id}
-                      className="rounded-xl bg-[#18221e] border border-[#2a3a34] px-3.5 py-2 flex items-center justify-between text-xs"
-                    >
-                      <span className="font-semibold text-[#eaf3ee]">
-                        {spec.name} ({spec.len})
-                      </span>
-                      <span className={sunk ? 'font-semibold text-[#f46a55]' : 'text-[#a8bdb4]'}>
-                        {sunk ? `Sunk · shot ${sunkIdx + 1}` : 'Survived'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => onMove({ action: 'restart' })}
-                className="h-11 rounded-xl bg-[#2dd4bf] hover:bg-[#5eead4] text-[#04201c] font-grotesk font-bold text-sm transition cursor-pointer"
-              >
-                Play again
-              </button>
-              {onLeave && (
-                <button
-                  type="button"
-                  onClick={onLeave}
-                  className="h-11 rounded-xl bg-[#18221e] hover:bg-[#1e2a25] border border-[#2a3a34] text-[#eaf3ee] font-semibold text-sm transition cursor-pointer"
-                >
-                  Back to menu
-                </button>
-              )}
-            </div>
-          </div>
+              }
+            />
+          </aside>
         </div>
       </div>
     );
@@ -785,53 +739,40 @@ export function MiniBattleshipBoard({
       <div className="flex flex-col items-center gap-1.5">
         <div className="flex items-center gap-2 flex-wrap justify-center">
           {isMyTurn && myStreak > 0 && !isRevealing && (
-            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#3b1518] border border-[#f46a55] text-[11px] font-extrabold text-[#fca5a5] shadow-sm">
-              <Flame className="w-3.5 h-3.5 text-[#f46a55]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#251312] border border-[#F26457] text-[11px] font-extrabold text-[#F26457]">
+              <Flame className="w-3.5 h-3.5 text-[#F26457]" aria-hidden="true" />
               HIT! FIRE AGAIN · {myStreak}x Streak
             </span>
           )}
 
-          <div
-            className={`relative overflow-hidden inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full border text-xs font-medium ${
-              isRevealing
-                ? 'bg-[#10302b] border-[#2dd4bf]/60 text-[#5eead4]'
-                : isMyTurn
-                  ? 'bg-[#10302b] border-[#2dd4bf]/45 text-[#eaf3ee]'
-                  : 'bg-[#151c19] border-[#2a3a34] text-[#a8bdb4]'
-            }`}
-          >
-            <span className="font-semibold">
-              {isRevealing && winInfo
+          <GameStatusPill
+            title={
+              isRevealing && winInfo
                 ? winInfo.reason
-                : isMyTurn
-                  ? `Your turn · ${turnTimeLeft}s`
-                  : `${opponentName} is firing…`}
-            </span>
-            {!isRevealing && (
-              <span className="text-[#a8bdb4]">
-                Accuracy {accuracy}% · {remainingEnemySegments} seg left
-              </span>
-            )}
-            {isMyTurn && !isRevealing && (
-              <span
-                className={`absolute bottom-0 left-0 h-0.5 transition-all duration-1000 ease-linear ${
-                  turnTimeLeft <= 4 ? 'bg-[#ffb547]' : 'bg-[#2dd4bf]'
-                }`}
-                style={{ width: `${turnPct}%` }}
-              />
-            )}
-          </div>
+                : reviewingBoard && state.winner
+                  ? 'Final Board'
+                  : isMyTurn
+                    ? `Your turn · ${turnTimeLeft}s`
+                    : `${opponentName} is firing…`
+            }
+            detail={
+              !isRevealing && !state.winner
+                ? `Accuracy ${accuracy}% · ${remainingEnemySegments} seg left`
+                : undefined
+            }
+            canSkip={isRevealing}
+            onSkip={skip}
+            progressPct={isMyTurn && !isRevealing ? turnPct : undefined}
+            urgent={turnTimeLeft <= 4}
+          />
 
-          {isRevealing && (
+          {reviewingBoard && state.winner && (
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                skip();
-              }}
-              className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-[#eaf3ee] cursor-pointer transition"
+              onClick={() => setReviewingBoard(false)}
+              className="px-3 py-1.5 rounded-full bg-[#32E6C5] text-[#0B1210] text-xs font-bold cursor-pointer"
             >
-              Skip
+              View Result
             </button>
           )}
         </div>

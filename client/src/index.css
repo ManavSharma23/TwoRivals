@@ -3,28 +3,32 @@
 @tailwind utilities;
 
 :root {
-  --bg: #0e1311;
-  --surface: #151c19;
-  --board: #18221e;
-  --border: #2a3a34;
+  --bg: #0D1110;
+  --surface: #141918;
+  --surface-recessed: #101413;
+  --board: #141918;
+  --border: #252D2B;
+  --border-recessed: #222A28;
   --line-open: #6b7c75;
-  --dot: #e6f0ea;
-  --text: #eaf3ee;
-  --text-muted: #a8bdb4;
-  --you: #2dd4bf;
-  --you-soft: #5eead4;
-  --you-tint: #10302b;
-  --bot: #ffb547;
-  --bot-soft: #ffc766;
+  --dot: #F3F6F5;
+  --text: #F3F6F5;
+  --text-muted: #8C9895;
+  --you: #32E6C5;
+  --you-soft: #32E6C5;
+  --you-tint: #102320;
+  --you-border: #246E61;
+  --bot: #E8A838;
+  --bot-soft: #E8A838;
   --bot-stripe: #ffe0a3;
+  --danger: #F26457;
 }
 
 .font-grotesk {
-  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Space Grotesk', system-ui, sans-serif;
 }
 
 .font-inter {
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'Inter', 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
 @layer base {

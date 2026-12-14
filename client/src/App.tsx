@@ -160,55 +160,8 @@ export default function App() {
   }, []);
 
   if (match) {
-    const isGreedDice = activeGame?.gameId === 'greed_dice';
-    const isConnect4 = activeGame?.gameId === 'connect_4';
-    const isMatchingFruit = activeGame?.gameId === 'matching_fruit';
-    const isChess = activeGame?.gameId === 'chess';
-    const isWordle = activeGame?.gameId === 'wordle_race';
-    const isDots = activeGame?.gameId === 'dots_and_boxes';
-    const isRps = activeGame?.gameId === 'rps';
-    const isMiniBattleship = activeGame?.gameId === 'mini_battleship';
     return (
-      <div
-        className={`min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 ${
-          isGreedDice
-            ? 'bg-[#0D1916] text-white'
-            : isConnect4
-            ? 'bg-[#1C1714] text-white'
-            : isMatchingFruit
-            ? 'bg-[#102420] text-white'
-            : isChess
-            ? 'bg-[#0B1020] text-white'
-            : isWordle
-            ? 'bg-[#111322] text-white'
-            : isDots || isRps || isMiniBattleship
-            ? 'bg-[#0e1311] text-[#eaf3ee] font-inter'
-            : 'text-navy-50'
-        }`}
-        style={
-          isChess
-            ? {
-                backgroundImage:
-                  'radial-gradient(circle at 25% 25%, rgba(59, 130, 246, 0.1), transparent 48%), radial-gradient(circle at 80% 75%, rgba(245, 184, 46, 0.08), transparent 45%)',
-              }
-            : isConnect4
-            ? {
-                backgroundImage:
-                  'radial-gradient(circle at 28% 35%, rgba(196, 130, 72, 0.14), transparent 50%), radial-gradient(circle at 75% 75%, rgba(220, 80, 60, 0.1), transparent 45%)',
-              }
-            : isMatchingFruit
-            ? {
-                backgroundImage:
-                  'radial-gradient(circle at 25% 30%, rgba(52, 211, 153, 0.12), transparent 50%), radial-gradient(circle at 80% 75%, rgba(250, 204, 21, 0.08), transparent 45%)',
-              }
-            : isWordle
-            ? {
-                backgroundImage:
-                  'radial-gradient(circle at 20% 25%, rgba(99, 102, 241, 0.14), transparent 48%), radial-gradient(circle at 80% 75%, rgba(168, 85, 247, 0.12), transparent 48%)',
-              }
-            : undefined
-        }
-      >
+      <div className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-[#0D1110] text-[#F3F6F5] font-inter">
         {activeGame ? (
           <GameArena
             gameId={activeGame.gameId}

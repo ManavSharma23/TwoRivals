@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlayerRole } from '@tworivals/shared';
 import { Dices, Sparkles } from 'lucide-react';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
+import { ArenaResultCard, GameTwoColShell, SidebarPlayerRows } from './GameShell';
 
 interface GreedDicePublicState {
   scores: { A: number; B: number };
@@ -37,11 +38,13 @@ function DiceFace({
 
   return (
     <div
-      className={`relative w-36 h-36 sm:w-40 sm:h-40 rounded-3xl p-5 flex items-center justify-center transition-all duration-200 select-none ${rolling ? 'animate-dice-tumble' : ''
-        } ${isBust
-          ? 'bg-[#2C1817] border-2 border-[#F4846B] shadow-[0_8px_0_#7F2E24]'
-          : 'bg-[#F4F0E6] shadow-[0_8px_0_#C8C2B4]'
-        }`}
+      className={`relative w-32 h-32 sm:w-36 sm:h-36 rounded-[20px] p-5 flex items-center justify-center transition-all duration-150 select-none ${
+        rolling ? 'animate-dice-tumble' : ''
+      } ${
+        isBust
+          ? 'bg-[#251312] border-2 border-[#F26457]'
+          : 'bg-[#E8ECEB] border border-[#252D2B]'
+      }`}
       aria-label={value ? `Rolled ${value}` : 'Dice ready to roll'}
     >
       {value ? (
@@ -51,15 +54,16 @@ function DiceFace({
             return (
               <span
                 key={idx}
-                className={`w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-full ${active ? (isBust ? 'bg-[#F4846B]' : 'bg-[#132621]') : 'opacity-0'
-                  }`}
+                className={`w-4.5 h-4.5 sm:w-5 sm:h-5 rounded-full ${
+                  active ? (isBust ? 'bg-[#F26457]' : 'bg-[#0D1110]') : 'opacity-0'
+                }`}
               />
             );
           })}
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-1.5 text-[#132621]/70">
-          <Dices className="w-10 h-10" aria-hidden="true" />
+        <div className="flex flex-col items-center gap-1.5 text-[#0D1110]/70">
+          <Dices className="w-9 h-9" aria-hidden="true" />
           <span className="text-[11px] font-black uppercase tracking-widest">Roll</span>
         </div>
       )}
@@ -70,19 +74,24 @@ function DiceFace({
 export function GreedDiceBoard({
   state,
   yourRole,
-  opponentName = 'Opponent',
+  opponentName = 'AtlasBot',
+  onLeave,
   onRevealComplete,
   onMove,
 }: {
   state: GreedDicePublicState;
   yourRole: PlayerRole;
   opponentName?: string;
+  onLeave?: () => void;
   onRevealComplete?: () => void;
   onMove: (m: { action: 'roll' | 'bank' }) => void;
 }) {
   const opp: PlayerRole = yourRole === 'A' ? 'B' : 'A';
   const myScore = state.scores[yourRole];
   const oppScore = state.scores[opp];
+
+  const [reviewingBoard, setReviewingBoard] = useState(false);
+
   const winInfo: WinInfo | null = useMemo(() => {
     if (!state.winner) return null;
     return {
@@ -91,11 +100,15 @@ export function GreedDiceBoard({
     };
   }, [state.winner, state.scores]);
 
-  const { isRevealing, skip } = useRevealThenResult(
+  const { isRevealing, isResult, skip } = useRevealThenResult(
     winInfo,
     2000,
     { onResult: onRevealComplete },
   );
+
+  useEffect(() => {
+    if (!state.winner) setReviewingBoard(false);
+  }, [state.winner]);
 
   const isMyTurn = state.turn === yourRole && !state.winner && !isRevealing;
   const isBust = Boolean(state.busted);
@@ -105,14 +118,19 @@ export function GreedDiceBoard({
   const [isRolling, setIsRolling] = useState(false);
   const [recentBanked, setRecentBanked] = useState<number | null>(null);
   const [turnRolls, setTurnRolls] = useState<number[]>([]);
-  const [rulePopupRound, setRulePopupRound] = useState<number | null>(
-    !state.winner && round === 1 && state.lastRoll === null && state.turnPoints === 0 ? 1 : null
-  );
-  const prevStateRef = useRef<GreedDicePublicState>(state);
-  const prevRoundRef = useRef<number>(round);
+  const [rulePopupRound, setRulePopupRound] = useState<number | null>(null);
+
+  const prevTurnPointsRef = useRef(state.turnPoints);
+  const prevScoreRef = useRef(myScore);
+  const prevTurnRef = useRef(state.turn);
+  const prevRoundRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!state.winner && round !== prevRoundRef.current) {
+    if (prevRoundRef.current === null) {
+      prevRoundRef.current = round;
+      return;
+    }
+    if (round !== prevRoundRef.current && !state.winner) {
       prevRoundRef.current = round;
       setRulePopupRound(round);
     }
@@ -120,200 +138,107 @@ export function GreedDiceBoard({
 
   useEffect(() => {
     if (rulePopupRound === null) return;
-    const timer = setTimeout(() => setRulePopupRound(null), 6500);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
-        setRulePopupRound(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('keydown', onKeyDown);
-    };
+    const t = setTimeout(() => setRulePopupRound(null), 6500);
+    return () => clearTimeout(t);
   }, [rulePopupRound]);
 
   useEffect(() => {
-    const prev = prevStateRef.current;
-
-    if (state.turn !== prev.turn || state.turnPoints === 0) {
-      if (state.turnPoints === 0) {
-        setTurnRolls([]);
-      }
-    }
-
-    if (
-      state.lastRoll !== null &&
-      (state.lastRoll !== prev.lastRoll ||
-        state.turnPoints !== prev.turnPoints ||
-        state.busted !== prev.busted)
-    ) {
-      setIsRolling(true);
-      setRecentBanked(null);
-      if (!state.busted && state.turnPoints > 0) {
-        const added = state.turnPoints - (prev.turn === state.turn ? prev.turnPoints : 0);
-        if (added > 0) {
-          setTurnRolls((r) => [...r, added]);
-        }
-      }
-      const t = setTimeout(() => setIsRolling(false), 380);
-      prevStateRef.current = state;
-      return () => clearTimeout(t);
-    }
-
-    if (prev.turnPoints > 0 && state.turnPoints === 0 && state.lastRoll === null && !state.busted) {
-      setRecentBanked(prev.turnPoints);
+    if (state.turn !== prevTurnRef.current) {
       setTurnRolls([]);
-      const t = setTimeout(() => setRecentBanked(null), 1800);
-      prevStateRef.current = state;
+      prevTurnRef.current = state.turn;
+    }
+  }, [state.turn]);
+
+  useEffect(() => {
+    if (state.turnPoints > prevTurnPointsRef.current && state.lastRoll) {
+      const gained = state.turnPoints - prevTurnPointsRef.current;
+      setTurnRolls((prev) => [...prev, gained]);
+    } else if (state.turnPoints === 0) {
+      setTurnRolls([]);
+    }
+    prevTurnPointsRef.current = state.turnPoints;
+  }, [state.turnPoints, state.lastRoll]);
+
+  useEffect(() => {
+    if (myScore > prevScoreRef.current) {
+      const banked = myScore - prevScoreRef.current;
+      setRecentBanked(banked);
+      const t = setTimeout(() => setRecentBanked(null), 1600);
+      prevScoreRef.current = myScore;
       return () => clearTimeout(t);
     }
+    prevScoreRef.current = myScore;
+  }, [myScore]);
 
-    prevStateRef.current = state;
-  }, [state]);
+  useEffect(() => {
+    if (!isRolling) return;
+    const t = setTimeout(() => setIsRolling(false), 320);
+    return () => clearTimeout(t);
+  }, [isRolling]);
 
   const handleRoll = () => {
+    if (!isMyTurn) return;
     setIsRolling(true);
     onMove({ action: 'roll' });
   };
 
   const myPct = Math.min(100, (myScore / 50) * 100);
-  const myPotPct = isMyTurn ? Math.min(100 - myPct, (state.turnPoints / 50) * 100) : 0;
   const oppPct = Math.min(100, (oppScore / 50) * 100);
-  const oppPotPct =
-    !isMyTurn && !state.winner ? Math.min(100 - oppPct, (state.turnPoints / 50) * 100) : 0;
 
-  let statusText = isMyTurn
-    ? state.turnPoints === 0
-      ? 'Your turn — roll the die!'
-      : `Safe! You rolled ${state.lastRoll}. Push your luck?`
-    : `${opponentName}'s turn...`;
+  const statusTitle = state.winner
+    ? state.winner === yourRole
+      ? 'Reached 50!'
+      : `${opponentName} reached 50`
+    : isBust
+      ? `Bust! Rolled ${state.lastRoll}`
+      : recentBanked !== null
+        ? `Banked +${recentBanked}!`
+        : isMyTurn
+          ? 'Your turn'
+          : `${opponentName}'s turn`;
 
-  if (state.winner) {
-    statusText =
-      state.winner === yourRole
-        ? `You win with ${myScore} points!`
-        : `${opponentName} wins with ${oppScore} points.`;
-  } else if (isBust) {
-    statusText = `Bust! Rolled ${state.lastRoll} — turn lost.`;
-  } else if (recentBanked !== null) {
-    statusText = `Banked +${recentBanked} points!`;
-  }
+  const statusDetail = state.winner
+    ? winInfo?.reason
+    : `Round ${round} · Rolling ${bustNumber} busts`;
 
-  return (
-    <div className="flex flex-col items-center gap-6">
-      {/* Scoreboard Card */}
-      <div className="w-full rounded-2xl bg-[#132621] p-4 sm:p-5 space-y-4">
-        {/* You */}
-        <div className="space-y-1.5">
-          <div className="flex items-baseline justify-between">
-            <div className="text-sm">
-              <span className="font-bold text-[#60A5FA]">You</span>
-              <span className="text-[#8AA39B] text-xs ml-1.5">
-                · {isMyTurn ? 'your turn' : `${Math.max(0, 50 - myScore)} to go`}
+  const boardContent = (
+    <div className="w-full max-w-md flex flex-col items-center gap-5">
+      {/* 1–6 Outcome Chips */}
+      <div className="flex items-center gap-1.5" aria-label="Dice outcome guide for current round">
+        {[1, 2, 3, 4, 5, 6].map((n) => {
+          const isDanger = n === bustNumber;
+          return (
+            <div
+              key={n}
+              className={`w-9 h-10 rounded-[10px] flex flex-col items-center justify-center leading-none gap-0.5 border ${
+                isDanger
+                  ? 'bg-[#251312] border-[#F26457] text-[#F26457]'
+                  : 'bg-[#101413] border-[#222A28] text-[#F3F6F5]'
+              }`}
+            >
+              <span className="text-xs font-bold tabular-nums">{n}</span>
+              <span className={`text-[9px] font-bold uppercase ${isDanger ? 'text-[#F26457]' : 'text-[#8C9895]'}`}>
+                {isDanger ? 'BUST' : `+${n}`}
               </span>
             </div>
-            <div className="tabular-nums">
-              <span className="text-xl font-black text-white">{myScore}</span>
-              <span className="text-xs font-semibold text-[#8AA39B] ml-1">/ 50</span>
-            </div>
-          </div>
-          <div className="h-2.5 w-full rounded-full bg-[#0B1714] overflow-hidden flex">
-            <div
-              className="h-full bg-[#60A5FA] transition-all duration-300"
-              style={{ width: `${myPct}%` }}
-            />
-            {myPotPct > 0 && (
-              <div
-                className="h-full transition-all duration-300"
-                style={{
-                  width: `${myPotPct}%`,
-                  backgroundImage:
-                    'repeating-linear-gradient(-45deg, #F5B82E, #F5B82E 4px, #3F3418 4px, #3F3418 8px)',
-                }}
-              />
-            )}
-          </div>
-        </div>
-
-        {/* Opponent */}
-        <div className="space-y-1.5">
-          <div className="flex items-baseline justify-between">
-            <div className="text-sm">
-              <span className="font-bold text-[#F4846B]">{opponentName}</span>
-              <span className="text-[#8AA39B] text-xs ml-1.5">
-                · {!isMyTurn && !state.winner ? 'rolling' : `${Math.max(0, 50 - oppScore)} to go`}
-              </span>
-            </div>
-            <div className="tabular-nums">
-              <span className="text-xl font-black text-white">{oppScore}</span>
-              <span className="text-xs font-semibold text-[#8AA39B] ml-1">/ 50</span>
-            </div>
-          </div>
-          <div className="h-2.5 w-full rounded-full bg-[#0B1714] overflow-hidden flex">
-            <div
-              className="h-full bg-[#F4846B] transition-all duration-300"
-              style={{ width: `${oppPct}%` }}
-            />
-            {oppPotPct > 0 && (
-              <div
-                className="h-full transition-all duration-300"
-                style={{
-                  width: `${oppPotPct}%`,
-                  backgroundImage:
-                    'repeating-linear-gradient(-45deg, #F5B82E, #F5B82E 4px, #3F3418 4px, #3F3418 8px)',
-                }}
-              />
-            )}
-          </div>
-        </div>
+          );
+        })}
       </div>
 
-      {/* Round Bust Number & 1–6 Chips */}
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        <p className="text-xs sm:text-sm">
-          <span className="font-bold text-[#F4846B]">Round {round}:</span>{' '}
-          <span className="font-semibold text-white">Rolling {bustNumber} busts</span>
-        </p>
-
-        <div className="flex items-center gap-1.5" aria-label="Dice outcome guide for current round">
-          {[1, 2, 3, 4, 5, 6].map((n) => {
-            const isDanger = n === bustNumber;
-            return (
-              <div
-                key={n}
-                className={`w-8 h-9 rounded-lg flex flex-col items-center justify-center leading-none gap-0.5 ${isDanger
-                    ? 'bg-[#F4846B] text-[#0D1916]'
-                    : 'bg-[#172B25] border border-white/10 text-white'
-                  }`}
-              >
-                <span className="text-xs font-black">{n}</span>
-                <span
-                  className={`text-[9px] font-bold uppercase ${isDanger ? 'text-[#0D1916]/85' : 'text-[#8AA39B]'
-                    }`}
-                >
-                  {isDanger ? 'BUST' : `+${n}`}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Die + At Risk Side-by-Side */}
-      <div className="flex items-center justify-center gap-8 sm:gap-12 py-2">
+      {/* Die + At Risk Pot */}
+      <div className="flex items-center justify-center gap-8 sm:gap-10 py-1">
         <DiceFace value={state.lastRoll} rolling={isRolling} isBust={isBust} />
 
         <div className="flex flex-col items-center min-w-[110px]">
-          <span className="text-xs font-medium text-[#8AA39B]">At risk this turn</span>
-          <span className="text-5xl font-black text-[#F5B82E] tabular-nums leading-none my-2">
+          <span className="text-xs font-medium text-[#8C9895]">At risk</span>
+          <span className="text-5xl font-extrabold text-[#32E6C5] tabular-nums leading-none my-2">
             {state.turnPoints}
           </span>
-          <div className="flex flex-wrap items-center justify-center gap-1.5 min-h-[22px]">
+          <div className="flex flex-wrap items-center justify-center gap-1 min-h-[22px]">
             {turnRolls.map((pts, idx) => (
               <span
                 key={idx}
-                className="px-2 py-0.5 rounded-md bg-[#172B25] text-[#8AA39B] text-xs font-bold font-mono"
+                className="px-2 py-0.5 rounded bg-[#101413] border border-[#222A28] text-[#8C9895] text-xs font-mono font-bold"
               >
                 +{pts}
               </span>
@@ -322,58 +247,30 @@ export function GreedDiceBoard({
         </div>
       </div>
 
-      {/* Status Line */}
-      <p role="status" aria-live="polite" className="text-sm font-bold text-white text-center">
-        {statusText}
-      </p>
-
-      {/* Two Big Action Buttons */}
-      <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* Action Buttons */}
+      <div className="w-full grid grid-cols-2 gap-3">
         <button
           type="button"
           disabled={!isMyTurn}
           onClick={handleRoll}
-          className="py-3.5 px-6 rounded-2xl bg-[#F5B82E] hover:bg-[#F7C54F] disabled:opacity-40 text-[#0D1916] flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D1916] transition active:scale-[0.99]"
+          className="py-3 px-4 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] disabled:opacity-40 text-[#0B1210] flex flex-col items-center justify-center transition-colors duration-150 cursor-pointer disabled:cursor-default"
         >
-          <span className="text-base font-black leading-tight">Roll</span>
-          <span className="text-xs font-semibold text-[#0D1916]/80 mt-0.5">
-            17% chance to bust
-          </span>
+          <span className="text-sm font-extrabold">Roll Die</span>
+          <span className="text-[11px] font-semibold text-[#0B1210]/75">17% bust risk</span>
         </button>
 
         <button
           type="button"
           disabled={!isMyTurn || state.turnPoints === 0}
           onClick={() => onMove({ action: 'bank' })}
-          className="py-3.5 px-6 rounded-2xl bg-transparent hover:bg-white/[0.04] border-2 border-white/80 disabled:border-white/20 disabled:text-white/30 text-white flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D1916] transition active:scale-[0.99]"
+          className="py-3 px-4 rounded-[12px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] disabled:opacity-40 text-[#F3F6F5] flex flex-col items-center justify-center transition-colors duration-150 cursor-pointer disabled:cursor-default"
         >
-          <span className="text-base font-black leading-tight">
-            Bank {state.turnPoints}
-          </span>
-          <span className="text-xs font-semibold text-[#8AA39B] mt-0.5">
+          <span className="text-sm font-bold tabular-nums">Bank +{state.turnPoints}</span>
+          <span className="text-[11px] text-[#8C9895] tabular-nums">
             {myScore} → {myScore + state.turnPoints}
           </span>
         </button>
       </div>
-
-      {isRevealing && winInfo && (
-        <div
-          onClick={skip}
-          className="inline-flex items-center gap-3 px-4 py-2 rounded-full bg-[#132621] border border-[#F5B82E]/60 text-xs sm:text-sm font-bold text-white cursor-pointer"
-        >
-          <span className="text-[#F5B82E]">{winInfo.reason}</span>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              skip();
-            }}
-            className="px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold"
-          >
-            Skip
-          </button>
-        </div>
-      )}
 
       {/* Round Bust Number Pop-up */}
       {rulePopupRound !== null && (
@@ -382,64 +279,106 @@ export function GreedDiceBoard({
           aria-modal="true"
           aria-labelledby="round-rule-title"
           onClick={() => setRulePopupRound(null)}
-          className="fixed inset-0 z-50 bg-[#0D1916]/80 backdrop-blur-sm flex items-center justify-center p-5 cursor-pointer"
+          className="animate-modal-fade-in fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-5 cursor-pointer"
         >
-          <div className="animate-rule-pop-in max-w-sm w-full rounded-3xl bg-[#132621] border-2 border-[#F5B82E]/80 p-6 text-center shadow-[0_24px_60px_-10px_rgba(0,0,0,0.85)] space-y-4">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5B82E] text-[#0D1916] text-[11px] font-black uppercase tracking-widest">
+          <div className="animate-rule-pop-in max-w-sm w-full rounded-[20px] bg-[#141918] border border-[#E8A838] p-6 text-center space-y-4">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8A838] text-[#0B1210] text-[11px] font-bold uppercase tracking-wider">
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
               Round {rulePopupRound}
             </div>
-
             <div>
-              <h3 id="round-rule-title" className="text-2xl font-black text-white">
+              <h3 id="round-rule-title" className="text-2xl font-extrabold text-[#F3F6F5]">
                 Rolling {bustNumber} Busts
               </h3>
-              <p className="text-sm font-semibold text-[#F4846B] mt-1">
+              <p className="text-xs text-[#F26457] mt-1 font-semibold">
                 Avoid rolling a {bustNumber} this round!
               </p>
             </div>
-
-            <div className="flex items-center justify-center gap-1.5 pt-1">
-              {[1, 2, 3, 4, 5, 6].map((n) => {
-                const isDanger = n === bustNumber;
-                return (
-                  <div
-                    key={n}
-                    className={`w-9 h-10 rounded-lg flex flex-col items-center justify-center leading-none gap-0.5 ${isDanger
-                        ? 'bg-[#F4846B] text-[#0D1916]'
-                        : 'bg-[#172B25] border border-white/10 text-white'
-                      }`}
-                  >
-                    <span className="text-xs font-black">{n}</span>
-                    <span
-                      className={`text-[9px] font-bold uppercase ${isDanger ? 'text-[#0D1916]/85' : 'text-[#8AA39B]'
-                        }`}
-                    >
-                      {isDanger ? 'BUST' : `+${n}`}
-                    </span>
-                  </div>
-                );
-              })}
+            <div className="h-1 w-full rounded-full bg-[#101413] overflow-hidden">
+              <div className="h-full bg-[#E8A838] animate-rule-bar-shrink" />
             </div>
-
-            <div className="pt-2 space-y-2">
-              <div className="h-1 w-full rounded-full bg-[#0B1714] overflow-hidden">
-                <div
-                  key={rulePopupRound}
-                  className="h-full bg-[#F5B82E] animate-rule-bar-shrink"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setRulePopupRound(null)}
-                className="text-[11px] font-semibold text-[#8AA39B] hover:text-white transition"
-              >
-                Tap anywhere to continue
-              </button>
-            </div>
+            <p className="text-[11px] text-[#8C9895]">Tap anywhere to continue</p>
           </div>
         </div>
       )}
     </div>
+  );
+
+  const sidebarContent =
+    isResult && winInfo && !reviewingBoard ? (
+      <ArenaResultCard
+        headline={state.winner === yourRole ? 'You Win!' : 'You Lose'}
+        outcome={state.winner === yourRole ? 'win' : 'loss'}
+        subtitle={winInfo.reason}
+        statLabel="Rounds played"
+        statValue={`Round ${round}`}
+        yourValue={`${myScore} / 50`}
+        oppValue={`${oppScore} / 50`}
+        opponentName={opponentName}
+        canRematch={false}
+        onReview={() => setReviewingBoard(true)}
+        onNewGame={onLeave}
+      />
+    ) : (
+      <>
+        <h3 className="text-xs font-bold uppercase tracking-wider text-[#8C9895]">
+          Race to 50
+        </h3>
+
+        <SidebarPlayerRows
+          activeRole={state.turn}
+          yourRole={yourRole}
+          opponentName={opponentName}
+          yourStat={`${myScore}/50`}
+          oppStat={`${oppScore}/50`}
+          yourSub={`${Math.max(0, 50 - myScore)} pts to win`}
+          oppSub={`${Math.max(0, 50 - oppScore)} pts to win`}
+          isOver={Boolean(state.winner)}
+        />
+
+        <div className="rounded-[12px] bg-[#101413] border border-[#222A28] p-3 space-y-2.5">
+          <div className="space-y-1">
+            <div className="flex justify-between text-[11px] text-[#8C9895]">
+              <span>You</span>
+              <span className="tabular-nums text-[#32E6C5]">{Math.round(myPct)}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-[#141918] overflow-hidden">
+              <div className="h-full bg-[#32E6C5] transition-all duration-300" style={{ width: `${myPct}%` }} />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <div className="flex justify-between text-[11px] text-[#8C9895]">
+              <span>{opponentName}</span>
+              <span className="tabular-nums text-[#E8A838]">{Math.round(oppPct)}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-[#141918] overflow-hidden">
+              <div className="h-full bg-[#E8A838] transition-all duration-300" style={{ width: `${oppPct}%` }} />
+            </div>
+          </div>
+        </div>
+
+        {reviewingBoard && state.winner && (
+          <button
+            type="button"
+            onClick={() => setReviewingBoard(false)}
+            className="w-full h-10 rounded-[10px] bg-[#32E6C5] text-[#0B1210] text-xs font-bold cursor-pointer"
+          >
+            View Result
+          </button>
+        )}
+      </>
+    );
+
+  return (
+    <GameTwoColShell
+      statusTitle={statusTitle}
+      statusDetail={statusDetail}
+      statusDanger={isBust || Boolean(state.winner && state.winner !== yourRole)}
+      canSkip={isRevealing}
+      onSkip={skip}
+      boardContent={boardContent}
+      sidebarContent={sidebarContent}
+      onBoardClick={isRevealing ? skip : undefined}
+    />
   );
 }

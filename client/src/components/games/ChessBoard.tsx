@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, Square } from 'chess.js';
 import { PlayerRole, ReactionId, SeriesScores } from '@tworivals/shared';
 import {
-  Volume2,
-  VolumeX,
   Handshake,
   Flag,
   RefreshCw,
@@ -13,24 +11,28 @@ import {
   BarChart2,
   ChevronLeft,
   ChevronRight,
-  RotateCcw,
-  Swords,
   Copy,
   Check,
-  Crown,
-  ShieldAlert,
 } from 'lucide-react';
 import { ChessPieceSet, ChessPieceSvg } from './ChessPieces';
 import { sound } from '../../lib/sound';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
+import { ArenaResultCard, GameStatusPill } from './GameShell';
 
-type BoardThemeId = 'slate' | 'emerald' | 'walnut';
+type BoardThemeId = 'sage' | 'slate' | 'emerald' | 'walnut';
 type DifficultyId = 'easy' | 'medium' | 'hard';
 
 const BOARD_THEMES: Record<
   BoardThemeId,
   { label: string; dark: string; light: string; coordOnDark: string; coordOnLight: string }
 > = {
+  sage: {
+    label: 'Sage',
+    dark: 'bg-[#536B63]',
+    light: 'bg-[#E8ECEB]',
+    coordOnDark: 'text-[#E8ECEB]/85',
+    coordOnLight: 'text-[#536B63]/90',
+  },
   slate: {
     label: 'Slate',
     dark: 'bg-[#4B647E]',
@@ -187,10 +189,7 @@ export function ChessBoard({
   state,
   yourRole,
   opponentName = 'Opponent',
-  seriesScores,
   lastReaction = null,
-  muted = false,
-  onToggleMute,
   onReaction,
   onLeave,
   onRevealComplete,
@@ -240,9 +239,9 @@ export function ChessBoard({
   const [boardTheme, setBoardTheme] = useState<BoardThemeId>(() => {
     try {
       const saved = localStorage.getItem('tworivals:chess_theme') as BoardThemeId | null;
-      return saved && BOARD_THEMES[saved] ? saved : 'slate';
+      return saved && BOARD_THEMES[saved] ? saved : 'sage';
     } catch {
-      return 'slate';
+      return 'sage';
     }
   });
   const [pieceSet, setPieceSet] = useState<ChessPieceSet>(() => {
@@ -752,40 +751,69 @@ export function ChessBoard({
   const iOfferedDraw = state.drawOfferFrom === yourRole;
   const activeReviewPly = reviewPly ?? moves.length;
   const incSec = Math.round((state.timeControl?.incMs ?? 1000) / 1000);
+  const showInlineResult = Boolean(isResult && winInfo && !dismissedEndModal);
+
+  const statusPillTitle = state.winner
+    ? state.endReason === 'checkmate'
+      ? 'Checkmate'
+      : state.endReason === 'timeout'
+        ? 'Time Out'
+        : state.endReason === 'resignation'
+          ? 'Resignation'
+          : state.endReason === 'stalemate'
+            ? 'Stalemate'
+            : 'Match Complete'
+    : isMyTurn
+      ? 'Your turn'
+      : `${opponentName} is thinking`;
+  const statusPillDetail = state.winner
+    ? winInfo?.reason
+    : isMyTurn
+      ? `${state.timeControl?.label ?? '2+1'} Blitz`
+      : 'Waiting for move…';
 
   return (
-    <div className="relative flex flex-col lg:grid lg:grid-cols-[auto_290px] items-center lg:items-start justify-center gap-5">
+    <div className="w-full flex flex-col items-center gap-4">
+      <GameStatusPill
+        title={statusPillTitle}
+        detail={statusPillDetail}
+        danger={Boolean(state.winner && state.winner !== yourRole && state.winner !== 'draw')}
+        canSkip={isRevealing}
+        onSkip={skip}
+      />
+
+      <div className="w-full relative flex flex-col lg:grid lg:grid-cols-[auto_300px] items-center lg:items-start justify-center gap-5">
       {/* Screen-reader live move announcer */}
       <div className="sr-only" aria-live="polite">
         {announcement}
       </div>
 
-      {/* Left Column: HUD + Eval Bar + Board + Player HUD */}
-      <div className="flex flex-col items-center gap-2.5 w-full max-w-[492px]">
+      {/* Left Column: HUD + Eval Bar + Board + Player HUD inside #141918 surface */}
+      <div className="flex flex-col items-center gap-3 w-full max-w-[492px]">
         {/* Opponent HUD Bar */}
         <div
-          className={`relative w-full rounded-xl bg-[#161B26]/90 border px-3.5 py-2.5 flex items-center justify-between gap-2 transition ${!isMyTurn && !state.winner
-              ? 'border-[#F5B82E]/65 shadow-[0_0_20px_-5px_rgba(245,184,46,0.38)]'
-              : 'border-white/10'
+          className={`relative w-full rounded-[14px] bg-[#141918] border px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors duration-150 ${!isMyTurn && !state.winner
+              ? 'border-[#E8A838]'
+              : 'border-[#252D2B]'
             }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-lg bg-[#222938] border border-white/15 flex items-center justify-center text-sm font-black text-white/90 shrink-0">
-              {isBotMatch ? '🤖' : opponentName[0]?.toUpperCase() ?? 'R'}
+            <span className="w-8 h-8 rounded-[10px] bg-[#101413] border border-[#222A28] flex items-center justify-center text-xs font-bold text-[#E8A838] shrink-0">
+              {opponentName[0]?.toUpperCase() ?? 'A'}
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm font-bold text-white truncate">
+                <span className="text-sm font-bold text-[#F3F6F5] truncate">
                   {opponentName}
                   {isBotMatch ? ` · ${DIFFICULTY_RATING[state.difficulty ?? 'medium']}` : ''}
                 </span>
                 {!isMyTurn && !state.winner && isBotMatch && (
-                  <span className="text-[11px] font-semibold text-[#F5B82E] animate-pulse">
+                  <span className="text-[11px] font-semibold text-[#E8A838] animate-pulse">
                     thinking…
                   </span>
                 )}
                 {lastReaction && (
-                  <span className="px-2 py-0.5 rounded-full bg-coral-500/20 border border-coral-400/40 text-coral-200 text-[10px] font-bold uppercase motion-safe:animate-bounce">
+                  <span className="px-2 py-0.5 rounded-full bg-[#101413] border border-[#252D2B] text-[#E8A838] text-[10px] font-bold uppercase">
                     {lastReaction}
                   </span>
                 )}
@@ -797,7 +825,7 @@ export function ChessBoard({
                   </span>
                 ))}
                 {oppAdv > 0 && (
-                  <span className="text-[11px] font-bold text-[#9CA3AF] ml-1">+{oppAdv}</span>
+                  <span className="text-[11px] font-bold text-[#8C9895] ml-1 tabular-nums">+{oppAdv}</span>
                 )}
               </div>
             </div>
@@ -805,14 +833,14 @@ export function ChessBoard({
 
           <div className="flex items-center gap-1.5">
             {incFlash === oppRole && incSec > 0 && (
-              <span className="text-[11px] font-mono font-bold text-emerald-400">+{incSec}s</span>
+              <span className="text-[11px] font-mono font-bold text-[#32E6C5]">+{incSec}s</span>
             )}
             <div
-              className={`px-3 py-1.5 rounded-lg font-mono font-black text-base tabular-nums border transition ${!isMyTurn && !state.winner
+              className={`px-3 py-1.5 rounded-[10px] font-mono font-bold text-base tabular-nums border transition-colors duration-150 ${!isMyTurn && !state.winner
                   ? oppLowTime
-                    ? 'bg-[#3B1618] border-[#EF4444] text-[#FCA5A5] motion-safe:animate-pulse'
-                    : 'bg-[#282214] border-[#F5B82E]/70 text-[#FDE68A] shadow-[0_0_14px_-4px_rgba(245,184,46,0.45)]'
-                  : 'bg-[#202634] border-white/10 text-[#9CA3AF]'
+                    ? 'bg-[#251312] border-[#F26457] text-[#F26457] motion-safe:animate-pulse'
+                    : 'bg-[#101413] border-[#E8A838]/70 text-[#E8A838]'
+                  : 'bg-[#101413] border-[#222A28] text-[#8C9895]'
                 }`}
             >
               {formatClock(oppClockMs)}
@@ -824,20 +852,20 @@ export function ChessBoard({
         <div className="w-full flex items-stretch gap-2">
           {showEvalBar && (
             <div
-              className="relative w-6 rounded-lg bg-[#242830] border border-white/15 overflow-hidden flex flex-col shrink-0"
+              className="relative w-6 rounded-[10px] bg-[#101413] border border-[#252D2B] overflow-hidden flex flex-col shrink-0"
               title={`Evaluation: ${evalLabel}`}
               aria-label={`Evaluation bar ${evalLabel}`}
             >
               <div
-                className="w-full bg-[#1E222B] transition-all duration-300"
+                className="w-full bg-[#141918] transition-all duration-300"
                 style={{ height: `${whiteAtBottom ? 100 - evalPercent : evalPercent}%` }}
               />
-              <div className="w-full flex-1 bg-[#F5F2E8]" />
+              <div className="w-full flex-1 bg-[#E8ECEB]" />
               <span
-                className={`pointer-events-none absolute left-0 right-0 text-center text-[9px] font-mono font-black leading-none px-0.5 ${
+                className={`pointer-events-none absolute left-0 right-0 text-center text-[9px] font-mono font-bold leading-none px-0.5 tabular-nums ${
                   (whiteAtBottom ? material.balance >= 0 : material.balance < 0)
-                    ? 'bottom-1.5 text-[#181A1F]'
-                    : 'top-1.5 text-white/90'
+                    ? 'bottom-1.5 text-[#0D1110]'
+                    : 'top-1.5 text-[#F3F6F5]'
                 }`}
               >
                 {evalLabel}
@@ -845,7 +873,7 @@ export function ChessBoard({
             </div>
           )}
 
-          <div className="relative flex-1 rounded-2xl bg-[#161B26] border border-white/10 p-2 sm:p-3 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)]">
+          <div className="relative flex-1 rounded-[20px] bg-[#141918] border border-[#252D2B] p-2.5 sm:p-3.5">
             <div
               ref={boardGridRef}
               tabIndex={0}
@@ -973,7 +1001,7 @@ export function ChessBoard({
                     >
                       {isLastMove && !isSel && (
                         <span
-                          className="absolute inset-0 bg-[#F5B82E]/35 pointer-events-none"
+                          className="absolute inset-0 bg-[#32E6C5]/30 ring-1 ring-inset ring-[#32E6C5]/60 pointer-events-none"
                           aria-hidden="true"
                         />
                       )}
@@ -997,13 +1025,13 @@ export function ChessBoard({
                       )}
                       {isSel && (
                         <span
-                          className="absolute inset-0 bg-[#F5B82E]/50 pointer-events-none"
+                          className="absolute inset-0 bg-[#32E6C5]/45 pointer-events-none"
                           aria-hidden="true"
                         />
                       )}
                       {isKeyFocused && (
                         <span
-                          className="absolute inset-0 ring-2 ring-inset ring-sky-400 pointer-events-none z-20"
+                          className="absolute inset-0 ring-2 ring-inset ring-[#32E6C5] pointer-events-none z-20"
                           aria-hidden="true"
                         />
                       )}
@@ -1012,7 +1040,7 @@ export function ChessBoard({
                           className="absolute inset-0 pointer-events-none"
                           style={{
                             background:
-                              'radial-gradient(circle, rgba(239,68,68,0.88) 0%, rgba(239,68,68,0.4) 50%, transparent 75%)',
+                              'radial-gradient(circle, rgba(242,100,87,0.92) 0%, rgba(242,100,87,0.45) 55%, transparent 80%)',
                           }}
                           aria-hidden="true"
                         />
@@ -1115,25 +1143,25 @@ export function ChessBoard({
 
         {/* Player HUD Bar */}
         <div
-          className={`relative w-full rounded-xl bg-[#161B26]/90 border px-3.5 py-2.5 flex items-center justify-between gap-2 transition ${isMyTurn
-              ? 'border-[#F5B82E]/65 shadow-[0_0_20px_-5px_rgba(245,184,46,0.38)]'
-              : 'border-white/10'
+          className={`relative w-full rounded-[14px] bg-[#141918] border px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors duration-150 ${isMyTurn
+              ? 'border-[#32E6C5]'
+              : 'border-[#252D2B]'
             }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-lg bg-[#222938] border border-[#F5B82E]/40 flex items-center justify-center text-sm font-black text-white shrink-0">
-              🧑
+            <span className="w-8 h-8 rounded-[10px] bg-[#102320] border border-[#246E61] flex items-center justify-center text-xs font-bold text-[#32E6C5] shrink-0">
+              Y
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-white">You</span>
+                <span className="text-sm font-bold text-[#F3F6F5]">You</span>
                 {isMyTurn && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#282214] border border-[#F5B82E]/50 text-[10px] font-bold uppercase tracking-wider text-[#F5B82E]">
+                  <span className="px-2 py-0.5 rounded-full bg-[#102320] border border-[#246E61] text-[10px] font-bold uppercase tracking-wider text-[#32E6C5]">
                     Your Turn
                   </span>
                 )}
                 {localReaction && (
-                  <span className="px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-400/40 text-sm motion-safe:animate-bounce">
+                  <span className="px-2 py-0.5 rounded-full bg-[#102320] border border-[#246E61] text-sm">
                     {localReaction}
                   </span>
                 )}
@@ -1145,7 +1173,7 @@ export function ChessBoard({
                   </span>
                 ))}
                 {myAdv > 0 && (
-                  <span className="text-[11px] font-bold text-[#F5B82E] ml-1">+{myAdv}</span>
+                  <span className="text-[11px] font-bold text-[#32E6C5] ml-1 tabular-nums">+{myAdv}</span>
                 )}
               </div>
             </div>
@@ -1153,14 +1181,14 @@ export function ChessBoard({
 
           <div className="flex items-center gap-1.5">
             {incFlash === yourRole && incSec > 0 && (
-              <span className="text-[11px] font-mono font-bold text-emerald-400">+{incSec}s</span>
+              <span className="text-[11px] font-mono font-bold text-[#32E6C5]">+{incSec}s</span>
             )}
             <div
-              className={`px-3 py-1.5 rounded-lg font-mono font-black text-base tabular-nums border transition ${isMyTurn
+              className={`px-3 py-1.5 rounded-[10px] font-mono font-bold text-base tabular-nums border transition-colors duration-150 ${isMyTurn
                   ? myLowTime
-                    ? 'bg-[#3B1618] border-[#EF4444] text-[#FCA5A5] motion-safe:animate-pulse'
-                    : 'bg-[#282214] border-[#F5B82E]/70 text-[#FDE68A] shadow-[0_0_14px_-4px_rgba(245,184,46,0.45)]'
-                  : 'bg-[#202634] border-white/10 text-[#9CA3AF]'
+                    ? 'bg-[#251312] border-[#F26457] text-[#F26457] motion-safe:animate-pulse'
+                    : 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
+                  : 'bg-[#101413] border-[#222A28] text-[#8C9895]'
                 }`}
             >
               {formatClock(myClockMs)}
@@ -1169,8 +1197,70 @@ export function ChessBoard({
         </div>
       </div>
 
-      {/* Right Column: Compact Match Sidebar */}
-      <aside className="w-full max-w-[492px] lg:w-[290px] rounded-2xl bg-[#161B26]/90 border border-white/10 p-4 flex flex-col gap-3.5 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.75)]">
+      {/* Right Column: Compact Match Sidebar (transitions to Result Card on Game Over) */}
+      <aside className="w-full max-w-[492px] lg:w-[300px] rounded-[20px] bg-[#141918] border border-[#252D2B] p-5 flex flex-col gap-3.5">
+        {showInlineResult ? (() => {
+          const iWon = state.winner === yourRole;
+          const isDraw = state.winner === 'draw';
+          const myColorLabel = myColor === 'w' ? 'White' : 'Black';
+          const oppColorLabel = myColor === 'w' ? 'Black' : 'White';
+          const headline =
+            state.endReason === 'checkmate'
+              ? 'Checkmate!'
+              : iWon
+                ? 'You Win!'
+                : isDraw
+                  ? 'Draw'
+                  : 'You Lose';
+          const subtitle = isDraw
+            ? winInfo?.reason || 'Game drawn'
+            : iWon
+              ? `You win as ${myColorLabel} · Accuracy ${accuracyStats.accuracy}%`
+              : `${opponentName} wins as ${oppColorLabel}`;
+          const lastSan = moves[moves.length - 1] ?? '—';
+          const moveNum = Math.ceil(moves.length / 2);
+          const finalMoveText = moves.length > 0 ? `${moveNum}. ${lastSan}` : (winInfo?.reason ?? 'Match complete');
+
+          return (
+            <ArenaResultCard
+              headline={headline}
+              outcome={isDraw ? 'draw' : iWon ? 'win' : 'loss'}
+              subtitle={subtitle}
+              statLabel="Final move"
+              statValue={finalMoveText}
+              yourValue={formatClock(myClockMs)}
+              oppValue={formatClock(oppClockMs)}
+              opponentName={opponentName}
+              canRematch={isBotMatch}
+              onRematch={() => onMove({ action: 'restart', playerColor: myColor === 'w' ? 'b' : 'w' })}
+              onReview={() => {
+                setDismissedEndModal(true);
+                setShowEvalBar(true);
+                if (moves.length > 0) setReviewPly(moves.length);
+              }}
+              onNewGame={onLeave}
+              extra={
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pgnMoves = movePairs
+                      .map((p) => `${p.num}. ${p.white ?? ''}${p.black ? ` ${p.black}` : ''}`)
+                      .join(' ');
+                    const pgn = `[Event "TwoRivals ${state.timeControl?.label ?? '2+1'} Blitz"]\n[Result "${isDraw ? '1/2-1/2' : iWon ? (myColor === 'w' ? '1-0' : '0-1') : (myColor === 'w' ? '0-1' : '1-0')}"]\n\n${pgnMoves}`;
+                    navigator.clipboard?.writeText(pgn);
+                    setCopiedPgn(true);
+                    setTimeout(() => setCopiedPgn(false), 2000);
+                  }}
+                  className="w-full py-1.5 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#222A28] text-[11px] font-semibold text-[#8C9895] hover:text-[#F3F6F5] flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
+                >
+                  {copiedPgn ? <Check className="w-3.5 h-3.5 text-[#32E6C5]" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedPgn ? 'Copied PGN' : 'Copy PGN'}
+                </button>
+              }
+            />
+          );
+        })() : (
+        <>
         {/* Top Row: Opening Name + Board Tools */}
         <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
           <div className="min-w-0">
@@ -1532,18 +1622,8 @@ export function ChessBoard({
           ))}
         </div>
 
-        {/* Single Sound Toggle, Draw, and Resign with Confirmations */}
-        <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-            title={muted ? 'Unmute' : 'Mute'}
-            className="p-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-white/75 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] transition"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-
+        {/* Draw and Resign with Confirmations (Sound is in unified header) */}
+        <div className="flex items-center justify-between gap-2 border-t border-[#252D2B] pt-2.5">
           <button
             type="button"
             disabled={Boolean(state.winner) || iOfferedDraw}
@@ -1556,9 +1636,9 @@ export function ChessBoard({
               }
             }}
             aria-label={confirmAction === 'draw' ? 'Confirm draw offer' : 'Offer draw'}
-            className={`flex-1 py-2 px-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] disabled:opacity-40 transition ${confirmAction === 'draw'
-                ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
-                : 'bg-white/[0.04] hover:bg-white/[0.1] border-white/10 text-white/80'
+            className={`flex-1 py-2 px-2 rounded-[10px] border text-xs font-semibold flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#32E6C5] disabled:opacity-40 transition-colors duration-150 ${confirmAction === 'draw'
+                ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
+                : 'bg-[#101413] hover:bg-[#19201E] border-[#222A28] text-[#F3F6F5]'
               }`}
           >
             <Handshake className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1577,15 +1657,17 @@ export function ChessBoard({
               }
             }}
             aria-label={confirmAction === 'resign' ? 'Confirm resign' : 'Resign match'}
-            className={`flex-1 py-2 px-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral-400 disabled:opacity-40 transition ${confirmAction === 'resign'
-                ? 'bg-coral-500/25 border-coral-400 text-coral-200'
-                : 'bg-white/[0.04] hover:bg-coral-500/15 border-white/10 text-coral-300'
+            className={`flex-1 py-2 px-2 rounded-[10px] border text-xs font-semibold flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26457] disabled:opacity-40 transition-colors duration-150 ${confirmAction === 'resign'
+                ? 'bg-[#251312] border-[#F26457] text-[#F26457]'
+                : 'bg-[#101413] hover:bg-[#251312] border-[#222A28] text-[#F26457]'
               }`}
           >
             <Flag className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{confirmAction === 'resign' ? 'Sure?' : 'Resign'}</span>
           </button>
         </div>
+        </>
+        )}
       </aside>
 
       {/* Floating Ghost Piece while Dragging */}
@@ -1598,177 +1680,7 @@ export function ChessBoard({
           <ChessPieceSvg code={dragState.code} pieceSet={pieceSet} />
         </div>
       )}
-
-      {/* Reveal Banner during revealing phase */}
-      {isRevealing && winInfo && (
-        <div
-          onClick={skip}
-          className="animate-phase-fade fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2 rounded-full bg-[#161B26]/95 border border-[#F5B82E]/60 shadow-2xl text-xs sm:text-sm font-bold text-white cursor-pointer"
-        >
-          <span className="text-[#F5B82E]">{winInfo.reason}</span>
-          <span className="text-white/40">·</span>
-          <span>
-            {winInfo.winner === yourRole
-              ? 'You win!'
-              : winInfo.winner === 'draw'
-                ? 'Draw'
-                : `${opponentName} wins`}
-          </span>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              skip();
-            }}
-            className="ml-1 px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold"
-          >
-            Skip
-          </button>
-        </div>
-      )}
-
-      {/* End-of-Game Modal (centered dark-indigo glass card) */}
-      {isResult && winInfo && !dismissedEndModal && (() => {
-        const iWon = state.winner === yourRole;
-        const isDraw = state.winner === 'draw';
-        const myColorLabel = myColor === 'w' ? 'White' : 'Black';
-        const oppColorLabel = myColor === 'w' ? 'Black' : 'White';
-        const modalTitle =
-          state.endReason === 'checkmate'
-            ? 'Checkmate'
-            : state.endReason === 'timeout'
-              ? 'Time Out'
-              : state.endReason === 'resignation'
-                ? 'Resignation'
-                : state.endReason === 'stalemate'
-                  ? 'Stalemate'
-                  : isDraw
-                    ? 'Draw'
-                    : 'Match Complete';
-        const outcomeSub = isDraw
-          ? winInfo.reason || 'Game drawn'
-          : iWon
-            ? `You won as ${myColorLabel}`
-            : `${opponentName} won as ${oppColorLabel}`;
-        const mySeries = seriesScores ? seriesScores[yourRole] : iWon ? 1 : 0;
-        const oppSeries = seriesScores ? seriesScores[oppRole] : !iWon && !isDraw ? 1 : 0;
-
-        return (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="chess-end-title"
-            className="animate-modal-fade-in fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-5"
-          >
-            <div className="animate-modal-card-in max-w-sm w-full rounded-2xl bg-[#131826]/95 backdrop-blur-md border border-[#F5B82E]/55 p-6 text-center space-y-4 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.9)]">
-              <div
-                className={`mx-auto w-12 h-12 rounded-2xl flex items-center justify-center border ${
-                  iWon
-                    ? 'bg-[#F5B82E]/15 border-[#F5B82E]/60 text-[#F5B82E]'
-                    : isDraw
-                      ? 'bg-white/[0.06] border-white/20 text-white/80'
-                      : 'bg-red-500/15 border-red-400/50 text-red-300'
-                }`}
-              >
-                {iWon ? (
-                  <Crown className="w-6 h-6" aria-hidden="true" />
-                ) : isDraw ? (
-                  <Handshake className="w-6 h-6" aria-hidden="true" />
-                ) : (
-                  <ShieldAlert className="w-6 h-6" aria-hidden="true" />
-                )}
-              </div>
-
-              <div>
-                <h3 id="chess-end-title" className="text-2xl font-black text-white">
-                  {modalTitle}
-                </h3>
-                <p className="mt-1 text-sm font-semibold text-[#F5B82E]">
-                  {outcomeSub}
-                </p>
-              </div>
-
-              {/* Compact 3-Column Stat Strip */}
-              <div className="grid grid-cols-3 gap-2 pt-1">
-                <div className="rounded-xl bg-[#0D111C] border border-white/10 p-2.5">
-                  <div className="text-sm font-black text-white tabular-nums">
-                    {mySeries} – {oppSeries}
-                  </div>
-                  <div className="text-[10px] uppercase tracking-wider text-white/50">Series</div>
-                </div>
-                <div className="rounded-xl bg-[#0D111C] border border-white/10 p-2.5">
-                  <div className="text-sm font-black text-white tabular-nums">
-                    {Math.ceil(moves.length / 2)}
-                  </div>
-                  <div className="text-[10px] uppercase tracking-wider text-white/50">Moves</div>
-                </div>
-                <div className="rounded-xl bg-[#0D111C] border border-white/10 p-2.5">
-                  <div className="text-sm font-black text-white font-mono tabular-nums">
-                    {formatClock(myClockMs)}
-                  </div>
-                  <div className="text-[10px] uppercase tracking-wider text-white/50">Time Left</div>
-                </div>
-              </div>
-
-              <div className="space-y-2 pt-1">
-                {isBotMatch && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onMove({ action: 'restart', playerColor: myColor === 'w' ? 'b' : 'w' })
-                    }
-                    className="w-full py-2.5 px-4 rounded-xl bg-[#F5B82E] hover:bg-[#F7C54F] text-[#0B1020] font-black text-sm flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4 shrink-0" />
-                    Rematch
-                  </button>
-                )}
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDismissedEndModal(true);
-                      setShowEvalBar(true);
-                      if (moves.length > 0) setReviewPly(moves.length);
-                    }}
-                    className="py-2 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white font-bold text-xs transition cursor-pointer"
-                  >
-                    Review Board
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const pgnMoves = movePairs
-                        .map((p) => `${p.num}. ${p.white ?? ''}${p.black ? ` ${p.black}` : ''}`)
-                        .join(' ');
-                      const pgn = `[Event "TwoRivals ${state.timeControl?.label ?? '2+1'} Blitz"]\n[Result "${isDraw ? '1/2-1/2' : iWon ? (myColor === 'w' ? '1-0' : '0-1') : (myColor === 'w' ? '0-1' : '1-0')}"]\n\n${pgnMoves}`;
-                      navigator.clipboard?.writeText(pgn);
-                      setCopiedPgn(true);
-                      setTimeout(() => setCopiedPgn(false), 2000);
-                    }}
-                    className="py-2 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-white/85 font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    {copiedPgn ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copiedPgn ? 'Copied PGN' : 'Copy PGN'}
-                  </button>
-                </div>
-
-                {onLeave && (
-                  <button
-                    type="button"
-                    onClick={onLeave}
-                    className="w-full py-1.5 text-xs font-semibold text-white/60 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <Swords className="w-3.5 h-3.5" />
-                    Exit to Lobby
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      </div>
     </div>
   );
 }

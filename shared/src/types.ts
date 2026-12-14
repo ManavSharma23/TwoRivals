@@ -44,8 +44,28 @@ export interface DraftState {
   currentStepIndex: number;
   turnActor: PlayerRole | null;
   deadlineMs: number;
+  paused?: boolean;
   selectedGames: GameId[];
   votes: Partial<Record<PlayerRole, MatchFormat>>;
+}
+
+export interface SeriesGameRecord {
+  gameIndex: number;
+  gameId: GameId;
+  pickedBy: PlayerRole | 'decider';
+  winner?: PlayerRole | 'draw';
+}
+
+export interface SeriesProgress {
+  isDraftSeries: boolean;
+  format: MatchFormat;
+  neededWins: number;
+  currentGameIndex: number;
+  selectedGames: GameId[];
+  pickedBy: (PlayerRole | 'decider')[];
+  bannedGames: { gameId: GameId; actor: PlayerRole }[];
+  history: SeriesGameRecord[];
+  scores: SeriesScores;
 }
 
 export interface SeriesScores {

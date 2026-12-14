@@ -3,6 +3,8 @@ import {
   GameId,
   MatchFormat,
   PlayerRole,
+  SeriesGameRecord,
+  SeriesProgress,
 } from '@tworivals/shared';
 import { ManagedRoom } from './rooms.js';
 import {
@@ -30,6 +32,9 @@ export interface ActiveMatchRuntime {
   nextGameTimer?: ReturnType<typeof setTimeout>;
   botTimer?: ReturnType<typeof setTimeout>;
   turnDeadlineMs: number;
+  seriesHistory: SeriesGameRecord[];
+  awaitingNextSeriesGame?: boolean;
+  replayCurrentSlotOnNext?: boolean;
 }
 
 export class MatchOrchestrator {
@@ -52,17 +57,53 @@ export class MatchOrchestrator {
         selectedGames: [room.fixedGameId],
         votes: {},
       };
-      const rt: ActiveMatchRuntime = { draft, turnDeadlineMs: 0 };
+      const rt: ActiveMatchRuntime = { draft, turnDeadlineMs: 0, seriesHistory: [] };
       this.runtimes.set(room.state.roomId, rt);
       this.startNextGame(room, rt);
       return;
     }
 
-    const draft = createDraftState(room.state.mode, room.format);
-    const rt: ActiveMatchRuntime = { draft, turnDeadlineMs: 0 };
+    const useDirectFormat = Boolean(room.format);
+    const firstActor: PlayerRole = room.state.isBot ? 'A' : room.matchCount % 2 === 1 ? 'B' : 'A';
+    const draft = createDraftState(
+      useDirectFormat ? 'friend' : room.state.mode,
+      room.format,
+      Date.now(),
+      firstActor
+    );
+    const rt: ActiveMatchRuntime = { draft, turnDeadlineMs: 0, seriesHistory: [] };
     this.runtimes.set(room.state.roomId, rt);
     this.broadcastDraft(room, rt);
     this.scheduleDraftStep(room, rt);
+  }
+
+  private buildSeriesProgress(room: ManagedRoom, rt: ActiveMatchRuntime): SeriesProgress {
+    const selectedGames = rt.draft.selectedGames;
+    const total = Math.max(1, selectedGames.length);
+    const pickedBy: (PlayerRole | 'decider')[] = [];
+    const pickSteps = rt.draft.steps.filter((s) => s.action === 'pick' && s.gameId);
+    for (let i = 0; i < selectedGames.length; i++) {
+      if (i < pickSteps.length) {
+        pickedBy.push(pickSteps[i].actor);
+      } else {
+        pickedBy.push('decider');
+      }
+    }
+    const bannedGames = rt.draft.steps
+      .filter((s) => s.action === 'ban' && s.gameId)
+      .map((s) => ({ gameId: s.gameId!, actor: s.actor }));
+
+    return {
+      isDraftSeries: !room.fixedGameId,
+      format: rt.draft.format ?? room.format ?? 'bo1',
+      neededWins: Math.floor(total / 2) + 1,
+      currentGameIndex: room.state.currentGameIndex,
+      selectedGames,
+      pickedBy,
+      bannedGames,
+      history: rt.seriesHistory,
+      scores: { ...room.state.seriesScores },
+    };
   }
 
   private broadcastDraft(room: ManagedRoom, rt: ActiveMatchRuntime): void {
@@ -75,6 +116,7 @@ export class MatchOrchestrator {
       currentStepIndex: rt.draft.currentStepIndex,
       turnActor: rt.draft.turnActor,
       deadlineMs: rt.draft.deadlineMs,
+      paused: Boolean(rt.draft.paused),
       selectedGames: rt.draft.selectedGames,
       votes: rt.draft.votes,
     };
@@ -85,7 +127,12 @@ export class MatchOrchestrator {
   }
 
   private scheduleDraftStep(room: ManagedRoom, rt: ActiveMatchRuntime): void {
-    if (rt.draftTimer) clearTimeout(rt.draftTimer);
+    if (rt.draftTimer) {
+      clearTimeout(rt.draftTimer);
+      rt.draftTimer = undefined;
+    }
+
+    if (rt.draft.paused) return;
 
     if (rt.draft.phase === 'format_vote') {
       const delay = Math.max(200, rt.draft.deadlineMs - Date.now());
@@ -106,7 +153,7 @@ export class MatchOrchestrator {
             this.broadcastDraft(room, rt);
             this.scheduleDraftStep(room, rt);
           }
-        }, 750);
+        }, 700);
         return;
       }
 
@@ -120,9 +167,61 @@ export class MatchOrchestrator {
     }
 
     if (rt.draft.phase === 'complete') {
+      // For Bot Draft Battle, let the user inspect the roadmap and press "Start Series"
+      if (room.state.isBot) return;
       rt.draftTimer = setTimeout(() => {
         this.startNextGame(room, rt);
       }, 1500);
+    }
+  }
+
+  handleDraftControl(
+    room: ManagedRoom,
+    _role: PlayerRole,
+    action: 'toggle_pause' | 'auto_finish' | 'start_series'
+  ): void {
+    const rt = this.runtimes.get(room.state.roomId);
+    if (!rt) return;
+
+    if (action === 'toggle_pause') {
+      if (rt.draft.phase === 'complete') return;
+      const nextPaused = !rt.draft.paused;
+      rt.draft = {
+        ...rt.draft,
+        paused: nextPaused,
+        deadlineMs: nextPaused ? rt.draft.deadlineMs : Date.now() + 15_000,
+      };
+      this.broadcastDraft(room, rt);
+      this.scheduleDraftStep(room, rt);
+      return;
+    }
+
+    if (action === 'auto_finish') {
+      if (rt.draftTimer) {
+        clearTimeout(rt.draftTimer);
+        rt.draftTimer = undefined;
+      }
+      if (rt.draft.phase === 'format_vote') {
+        rt.draft = finalizeFormatVote(rt.draft);
+      }
+      let guard = 0;
+      while (rt.draft.phase === 'veto' && guard < 10) {
+        const nextGame =
+          rt.draft.turnActor === 'B' && room.state.isBot
+            ? pickBotDraftGame(rt.draft)
+            : undefined;
+        rt.draft = nextGame
+          ? applyDraftAction(rt.draft, 'B', nextGame).draft
+          : autoVeto(rt.draft);
+        guard++;
+      }
+      rt.draft = { ...rt.draft, paused: false };
+      this.broadcastDraft(room, rt);
+      return;
+    }
+
+    if (action === 'start_series' && rt.draft.phase === 'complete' && !rt.activeGameId) {
+      this.startNextGame(room, rt);
     }
   }
 
@@ -152,6 +251,7 @@ export class MatchOrchestrator {
       gameId: rt.activeGameId,
       gameIndex: room.state.currentGameIndex,
       seriesScores: room.state.seriesScores,
+      seriesProgress: this.buildSeriesProgress(room, rt),
       publicState: engine.maskStateForPlayer(rt.gameState, role),
       deadlineMs: rt.turnDeadlineMs,
     });
@@ -313,10 +413,12 @@ export class MatchOrchestrator {
     rt.turnDeadlineMs = this.computeTurnDeadlineMs(gameId, rt.gameState, Date.now());
 
     const { players, seriesScores } = room.state;
+    const seriesProgress = this.buildSeriesProgress(room, rt);
     this.emitToPlayer(players.A.playerId, 'game_start', {
       gameId,
       gameIndex: idx,
       seriesScores,
+      seriesProgress,
       publicState: engine.maskStateForPlayer(rt.gameState, 'A'),
       deadlineMs: rt.turnDeadlineMs,
     });
@@ -325,6 +427,7 @@ export class MatchOrchestrator {
         gameId,
         gameIndex: idx,
         seriesScores,
+        seriesProgress,
         publicState: engine.maskStateForPlayer(rt.gameState, 'B'),
         deadlineMs: rt.turnDeadlineMs,
       });
@@ -490,11 +593,26 @@ export class MatchOrchestrator {
     if (room.state.seriesScores.A >= needed) seriesWinner = 'A';
     else if (room.state.seriesScores.B >= needed) seriesWinner = 'B';
 
+    const progressBeforePush = this.buildSeriesProgress(room, rt);
+    const currentIdx = room.state.currentGameIndex;
+    const pickedBy = progressBeforePush.pickedBy[currentIdx] ?? 'decider';
+
+    if (winner !== 'draw') {
+      rt.seriesHistory.push({
+        gameIndex: currentIdx,
+        gameId: rt.activeGameId!,
+        pickedBy,
+        winner,
+      });
+    }
+
+    const seriesProgress = this.buildSeriesProgress(room, rt);
     const payload = {
       gameId: rt.activeGameId!,
       winner,
       seriesScores: room.state.seriesScores,
       seriesWinner,
+      seriesProgress,
       summary,
     };
 
@@ -503,13 +621,69 @@ export class MatchOrchestrator {
       this.emitToPlayer(room.state.players.B.playerId, 'game_over', payload);
     }
 
-    if (!seriesWinner && room.state.currentGameIndex + 1 < totalGames) {
-      room.state.currentGameIndex += 1;
-      rt.nextGameTimer = setTimeout(() => {
-        rt.nextGameTimer = undefined;
-        this.startNextGame(room, rt);
-      }, 2600);
+    if (!seriesWinner && !room.fixedGameId) {
+      rt.awaitingNextSeriesGame = true;
+      rt.replayCurrentSlotOnNext = winner === 'draw' || currentIdx + 1 >= totalGames;
+      if (!room.state.isBot) {
+        rt.nextGameTimer = setTimeout(() => {
+          rt.nextGameTimer = undefined;
+          this.advanceSeriesGame(room);
+        }, 7000);
+      }
     }
+  }
+
+  advanceSeriesGame(room: ManagedRoom): void {
+    const rt = this.runtimes.get(room.state.roomId);
+    if (!rt || !rt.awaitingNextSeriesGame) return;
+    if (rt.nextGameTimer) {
+      clearTimeout(rt.nextGameTimer);
+      rt.nextGameTimer = undefined;
+    }
+    const replaySame = Boolean(rt.replayCurrentSlotOnNext);
+    rt.awaitingNextSeriesGame = false;
+    rt.replayCurrentSlotOnNext = false;
+    if (!replaySame && room.state.currentGameIndex + 1 < rt.draft.selectedGames.length) {
+      room.state.currentGameIndex += 1;
+    }
+    this.startNextGame(room, rt);
+  }
+
+  simulateBotGameOutcome(
+    room: ManagedRoom,
+    role: PlayerRole,
+    outcome: 'win' | 'loss' | 'draw'
+  ): string | null {
+    if (!room.state.isBot) return 'BOT_MATCH_ONLY';
+    const rt = this.runtimes.get(room.state.roomId);
+    if (!rt || !rt.activeGameId || !rt.gameState) return 'NO_ACTIVE_GAME';
+    if (rt.gameState.winner) return 'GAME_OVER';
+
+    if (rt.botTimer) {
+      clearTimeout(rt.botTimer);
+      rt.botTimer = undefined;
+    }
+    if (rt.gameTimer) {
+      clearTimeout(rt.gameTimer);
+      rt.gameTimer = undefined;
+    }
+    if (rt.scheduledTimer) {
+      clearTimeout(rt.scheduledTimer);
+      rt.scheduledTimer = undefined;
+    }
+
+    const opp: PlayerRole = role === 'A' ? 'B' : 'A';
+    const simWinner: PlayerRole | 'draw' =
+      outcome === 'win' ? role : outcome === 'loss' ? opp : 'draw';
+
+    rt.gameState = {
+      ...rt.gameState,
+      winner: simWinner,
+      winReason: outcome === 'draw' ? 'Simulated Draw' : 'Simulated Result',
+    };
+    this.broadcastState(room, rt);
+    this.handleGameOver(room, rt, simWinner, { simulated: true });
+    return null;
   }
 
   cleanup(roomId: string): void {

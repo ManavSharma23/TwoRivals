@@ -1,8 +1,8 @@
-import { GAME_METADATA, GameId, PlayerRole, ReactionId, SeriesScores } from '@tworivals/shared';
-import { Volume2, VolumeX, LogOut, HelpCircle, Clock, WifiOff, Eye } from 'lucide-react';
+import { GAME_METADATA, GameId, PlayerRole, ReactionId, SeriesProgress, SeriesScores } from '@tworivals/shared';
+import { Volume2, VolumeX, LogOut, HelpCircle, Clock, WifiOff, Eye, FlaskConical } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { sound } from '../lib/sound';
-import { GameUiProvider } from './games/GameShell';
+import { GameUiProvider, SeriesTrackerStrip } from './games/GameShell';
 import { GodsTrumpClashBoard } from './games/GodsTrumpClashBoard';
 import { TicTacToeBoard } from './games/TicTacToeBoard';
 import { Connect4Board } from './games/Connect4Board';
@@ -112,6 +112,9 @@ export function GameArena({
   yourRole,
   opponentName,
   seriesScores,
+  seriesProgress,
+  seriesWinner,
+  lastGameWinner,
   lastReaction,
   turnDeadlineMs,
   opponentStatus,
@@ -120,6 +123,8 @@ export function GameArena({
   onReaction,
   onRevealComplete,
   onSeriesRematch,
+  onNextSeriesGame,
+  onSimOutcome,
   onLeave,
 }: {
   gameId: GameId;
@@ -127,6 +132,9 @@ export function GameArena({
   yourRole: PlayerRole;
   opponentName: string;
   seriesScores: SeriesScores;
+  seriesProgress?: SeriesProgress | null;
+  seriesWinner?: PlayerRole | null;
+  lastGameWinner?: PlayerRole | 'draw' | null;
   lastReaction: string | null;
   turnDeadlineMs?: number | null;
   opponentStatus?: { status: 'active' | 'reconnecting' | 'left'; graceSec?: number };
@@ -135,9 +143,12 @@ export function GameArena({
   onReaction: (r: ReactionId) => void;
   onRevealComplete?: () => void;
   onSeriesRematch?: () => void;
+  onNextSeriesGame?: () => void;
+  onSimOutcome?: (outcome: 'win' | 'loss' | 'draw') => void;
   onLeave: () => void;
 }) {
   const [muted, setMuted] = useState(sound.muted);
+  const [testControlsOpen, setTestControlsOpen] = useState(false);
   const [highContrast, setHighContrast] = useState<boolean>(() => {
     try {
       return localStorage.getItem('tworivals:hc') === '1';
@@ -287,6 +298,11 @@ export function GameArena({
       lastReaction={lastReaction}
       highContrast={highContrast}
       shareText={shareText}
+      seriesProgress={seriesProgress}
+      seriesWinner={seriesWinner}
+      lastGameWinner={lastGameWinner}
+      yourRole={yourRole}
+      onNextSeriesGame={onNextSeriesGame}
     >
       <div className="max-w-5xl w-full text-[#F3F6F5] font-inter">
         {/* Unified Top Header Bar (identical across every game) */}
@@ -298,6 +314,11 @@ export function GameArena({
             </div>
 
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141918] border border-[#252D2B] text-xs font-semibold tabular-nums">
+              {seriesProgress?.isDraftSeries && (
+                <span className="text-[#8C9895] mr-0.5">
+                  {seriesProgress.format.toUpperCase()} Series · Game {seriesProgress.currentGameIndex + 1}/{seriesProgress.selectedGames.length} ·
+                </span>
+              )}
               <span className="text-[#32E6C5]">You {seriesScores[yourRole]}</span>
               <span className="text-[#8C9895]">–</span>
               <span className="text-[#E8A838]">
@@ -327,6 +348,21 @@ export function GameArena({
           </div>
 
           <div className="flex items-center gap-2">
+            {isBot && seriesProgress?.isDraftSeries && onSimOutcome && (
+              <button
+                type="button"
+                onClick={() => setTestControlsOpen((v) => !v)}
+                className={`h-10 px-3 rounded-[10px] border text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  testControlsOpen
+                    ? 'bg-[#241C0E] border-[#E8A838] text-[#E8A838]'
+                    : 'bg-[#141918] border-[#252D2B] text-[#8C9895] hover:text-[#F3F6F5]'
+                }`}
+                title="Toggle Test Controls for fast Series verification"
+              >
+                <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Test Controls</span>
+              </button>
+            )}
             {lastReaction && !isChess && (
               <span
                 role="status"
@@ -387,6 +423,47 @@ export function GameArena({
             </button>
           </div>
         </header>
+
+        {/* Compact Series Tracker Strip (Draft Series only) */}
+        {seriesProgress?.isDraftSeries && (
+          <SeriesTrackerStrip
+            progress={seriesProgress}
+            yourRole={yourRole}
+            opponentName={opponentName}
+          />
+        )}
+
+        {/* Built-In Bot-Test Fast-Forward Controls */}
+        {isBot && testControlsOpen && seriesProgress?.isDraftSeries && !publicState?.winner && onSimOutcome && (
+          <div className="mb-3 rounded-[12px] bg-[#141918] border border-[#E8A838]/50 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#E8A838] flex items-center gap-1.5">
+              <FlaskConical className="w-3.5 h-3.5" /> Test Controls (Dev Helper)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onSimOutcome('win')}
+                className="px-3 py-1 rounded-[8px] bg-[#102320] hover:bg-[#193832] border border-[#32E6C5] text-[#32E6C5] font-bold cursor-pointer"
+              >
+                Sim Win
+              </button>
+              <button
+                type="button"
+                onClick={() => onSimOutcome('loss')}
+                className="px-3 py-1 rounded-[8px] bg-[#251312] hover:bg-[#381B1A] border border-[#F26457] text-[#F26457] font-bold cursor-pointer"
+              >
+                Sim Loss
+              </button>
+              <button
+                type="button"
+                onClick={() => onSimOutcome('draw')}
+                className="px-3 py-1 rounded-[8px] bg-[#241C0E] hover:bg-[#382B16] border border-[#E8A838] text-[#E8A838] font-bold cursor-pointer"
+              >
+                Sim Draw
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Opponent Disconnect Countdown Banner */}
         {opponentStatus?.status === 'reconnecting' && (

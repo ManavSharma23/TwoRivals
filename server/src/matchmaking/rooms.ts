@@ -64,7 +64,8 @@ export class RoomManager {
     playerA: { playerId: string; name: string },
     playerB: { playerId: string; name: string },
     isBot: boolean,
-    fixedGameId?: GameId
+    fixedGameId?: GameId,
+    format?: MatchFormat
   ): ManagedRoom {
     const roomId = crypto.randomUUID();
     const room: ManagedRoom = {
@@ -79,6 +80,7 @@ export class RoomManager {
         seriesScores: { A: 0, B: 0 },
         currentGameIndex: 0,
       },
+      format,
       fixedGameId,
       matchCount: 0,
       reconnectTimers: {},

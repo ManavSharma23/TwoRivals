@@ -8,6 +8,8 @@ import {
   submitFormatVote,
 } from '../src/matchmaking/draft.js';
 import { MatchmakingQueue } from '../src/matchmaking/queue.js';
+import { RoomManager } from '../src/matchmaking/rooms.js';
+import { MatchOrchestrator } from '../src/matchmaking/orchestrator.js';
 
 describe('Valorant Draft Engine', () => {
   it('draws 7 unique games from the 10-game catalog', () => {
@@ -124,5 +126,60 @@ describe('Valorant Draft Engine', () => {
 
     q.remove('p1');
     expect(q.size()).toBe(0);
+  });
+
+  it('MatchOrchestrator executes Bo3 Bot Draft Series with autoFinish, sim win/loss, advance, and clinch', () => {
+    const events: { playerId: string; event: string; payload: any }[] = [];
+    const orch = new MatchOrchestrator((playerId, event, payload) => {
+      events.push({ playerId, event, payload });
+    });
+    const rm = new RoomManager();
+    const room = rm.createRandomRoom(
+      { playerId: 'pA', name: 'Guest_A' },
+      { playerId: 'bot-1', name: 'AtlasBot' },
+      true,
+      undefined,
+      'bo3'
+    );
+
+    orch.startDraft(room);
+    const firstDraft = events.find((e) => e.event === 'draft_update')!.payload;
+    expect(firstDraft.phase).toBe('veto');
+    expect(firstDraft.format).toBe('bo3');
+    expect(firstDraft.steps[0]).toMatchObject({ action: 'ban', actor: 'A' });
+    expect(firstDraft.steps[1]).toMatchObject({ action: 'ban', actor: 'B' });
+
+    orch.handleDraftControl(room, 'A', 'auto_finish');
+    const doneDraft = events[events.length - 1].payload;
+    expect(doneDraft.phase).toBe('complete');
+    expect(doneDraft.selectedGames).toHaveLength(3);
+
+    orch.handleDraftControl(room, 'A', 'start_series');
+    const gs1 = events.filter((e) => e.event === 'game_start').pop()!.payload;
+    expect(gs1.seriesProgress.isDraftSeries).toBe(true);
+    expect(gs1.seriesProgress.currentGameIndex).toBe(0);
+
+    // Game 1: Sim Win -> score 1-0, no clinch yet
+    expect(orch.simulateBotGameOutcome(room, 'A', 'win')).toBeNull();
+    const go1 = events.filter((e) => e.event === 'game_over').pop()!.payload;
+    expect(go1.seriesWinner).toBeNull();
+    expect(go1.seriesScores).toEqual({ A: 1, B: 0 });
+    expect(go1.seriesProgress.history).toHaveLength(1);
+
+    // Advance to Game 2 -> Sim Loss -> score 1-1
+    orch.advanceSeriesGame(room);
+    expect(room.state.currentGameIndex).toBe(1);
+    expect(orch.simulateBotGameOutcome(room, 'A', 'loss')).toBeNull();
+
+    // Advance to Game 3 (Decider) -> Sim Win -> Clinches 2-1
+    orch.advanceSeriesGame(room);
+    expect(room.state.currentGameIndex).toBe(2);
+    expect(orch.simulateBotGameOutcome(room, 'A', 'win')).toBeNull();
+    const go3 = events.filter((e) => e.event === 'game_over').pop()!.payload;
+    expect(go3.seriesWinner).toBe('A');
+    expect(go3.seriesScores).toEqual({ A: 2, B: 1 });
+    expect(go3.seriesProgress.history).toHaveLength(3);
+
+    orch.cleanup(room.state.roomId);
   });
 });

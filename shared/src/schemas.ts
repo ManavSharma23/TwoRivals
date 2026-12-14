@@ -9,6 +9,7 @@ export const JoinQueueSchema = z.object({
   turnstileToken: z.string().max(4096).optional(),
   preferBot: z.boolean().optional(),
   gameId: GameIdSchema.optional(),
+  format: MatchFormatSchema.optional(),
 });
 
 export const CancelQueueSchema = z.object({});
@@ -54,6 +55,20 @@ export const LeaveRoomSchema = z.object({
   roomId: z.string().uuid(),
 });
 
+export const DraftControlSchema = z.object({
+  roomId: z.string().uuid(),
+  action: z.enum(['toggle_pause', 'auto_finish', 'start_series']),
+});
+
+export const NextSeriesGameSchema = z.object({
+  roomId: z.string().uuid(),
+});
+
+export const SeriesSimOutcomeSchema = z.object({
+  roomId: z.string().uuid(),
+  outcome: z.enum(['win', 'loss', 'draw']),
+});
+
 export const ClientEventSchemas = {
   join_queue: JoinQueueSchema,
   cancel_queue: CancelQueueSchema,
@@ -61,6 +76,9 @@ export const ClientEventSchemas = {
   join_room: JoinRoomSchema,
   vote_format: VoteFormatSchema,
   draft_action: DraftActionSchema,
+  draft_control: DraftControlSchema,
+  next_series_game: NextSeriesGameSchema,
+  series_sim_outcome: SeriesSimOutcomeSchema,
   make_move: MakeMoveSchema,
   send_reaction: SendReactionSchema,
   rematch_vote: RematchVoteSchema,

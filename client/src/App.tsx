@@ -5,6 +5,7 @@ import {
   MatchFormat,
   PlayerRole,
   ReactionId,
+  SeriesProgress,
   SeriesScores,
 } from '@tworivals/shared';
 import { socket, saveToken } from './lib/socket';
@@ -37,6 +38,8 @@ export default function App() {
     gameId: GameId;
     publicState: any;
     seriesScores: SeriesScores;
+    seriesProgress?: SeriesProgress | null;
+    lastWinner?: PlayerRole | 'draw' | null;
   } | null>(null);
   const [seriesWinner, setSeriesWinner] = useState<PlayerRole | null>(null);
   const pendingSeriesWinnerRef = useRef<PlayerRole | null>(null);
@@ -114,7 +117,13 @@ export default function App() {
 
     socket.on(
       'game_start',
-      (data: { gameId: GameId; seriesScores: SeriesScores; publicState: any; deadlineMs?: number }) => {
+      (data: {
+        gameId: GameId;
+        seriesScores: SeriesScores;
+        seriesProgress?: SeriesProgress;
+        publicState: any;
+        deadlineMs?: number;
+      }) => {
         if (seriesFallbackTimerRef.current !== null) {
           window.clearTimeout(seriesFallbackTimerRef.current);
           seriesFallbackTimerRef.current = null;
@@ -129,6 +138,8 @@ export default function App() {
           gameId: data.gameId,
           publicState: data.publicState,
           seriesScores: data.seriesScores,
+          seriesProgress: data.seriesProgress ?? null,
+          lastWinner: null,
         });
       }
     );
@@ -147,8 +158,18 @@ export default function App() {
         winner: PlayerRole | 'draw';
         seriesScores: SeriesScores;
         seriesWinner: PlayerRole | null;
+        seriesProgress?: SeriesProgress;
       }) => {
-        setActiveGame((prev) => (prev ? { ...prev, seriesScores: data.seriesScores } : null));
+        setActiveGame((prev) =>
+          prev
+            ? {
+                ...prev,
+                seriesScores: data.seriesScores,
+                seriesProgress: data.seriesProgress ?? prev.seriesProgress,
+                lastWinner: data.winner,
+              }
+            : null
+        );
         if (data.seriesWinner) {
           pendingSeriesWinnerRef.current = data.seriesWinner;
           if (seriesFallbackTimerRef.current !== null) {
@@ -201,6 +222,9 @@ export default function App() {
             yourRole={match.yourRole}
             opponentName={match.opponentName}
             seriesScores={activeGame.seriesScores}
+            seriesProgress={activeGame.seriesProgress}
+            seriesWinner={seriesWinner}
+            lastGameWinner={activeGame.lastWinner}
             lastReaction={lastReaction}
             turnDeadlineMs={turnDeadlineMs}
             opponentStatus={opponentStatus}
@@ -211,6 +235,10 @@ export default function App() {
             }
             onRevealComplete={flushPendingSeriesWinner}
             onSeriesRematch={() => socket.emit('rematch_vote', { roomId: match.roomId })}
+            onNextSeriesGame={() => socket.emit('next_series_game', { roomId: match.roomId })}
+            onSimOutcome={(outcome) =>
+              socket.emit('series_sim_outcome', { roomId: match.roomId, outcome })
+            }
             onLeave={() => {
               if (seriesFallbackTimerRef.current !== null) {
                 window.clearTimeout(seriesFallbackTimerRef.current);
@@ -234,6 +262,9 @@ export default function App() {
             }
             onDraftAction={(gameId) =>
               socket.emit('draft_action', { roomId: match.roomId, gameId })
+            }
+            onDraftControl={(action) =>
+              socket.emit('draft_control', { roomId: match.roomId, action })
             }
           />
         ) : (
@@ -272,6 +303,7 @@ export default function App() {
             yourRole={match.yourRole}
             opponentName={match.opponentName}
             seriesScores={activeGame.seriesScores}
+            seriesProgress={activeGame.seriesProgress}
             revealedWord={
               activeGame.gameId === 'wordle_race'
                 ? activeGame.publicState?.targetWord
@@ -304,10 +336,10 @@ export default function App() {
         onlineCount={onlineCount}
         createdRoomCode={createdRoomCode}
         errorMsg={errorMsg}
-        onJoinQueue={(preferBot, gameId) => {
+        onJoinQueue={(preferBot, gameId, format) => {
           setErrorMsg(null);
           setQueuedGameId(gameId ?? null);
-          socket.emit('join_queue', { preferBot, gameId });
+          socket.emit('join_queue', { preferBot, gameId, format });
         }}
         onCreateRoom={(format: MatchFormat) => {
           setErrorMsg(null);

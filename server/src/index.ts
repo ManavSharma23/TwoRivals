@@ -183,7 +183,8 @@ io.on('connection', (socket) => {
         { playerId, name: guestName },
         { playerId: `bot-${crypto.randomUUID()}`, name: 'AtlasBot' },
         true,
-        parsed.data.gameId
+        parsed.data.gameId,
+        parsed.data.format
       );
       notifyMatchFound(room);
       return;
@@ -281,6 +282,37 @@ io.on('connection', (socket) => {
     const role = rooms.getPlayerRole(room, playerId);
     if (!role) return;
     const err = orchestrator.handleDraftAction(room, role, parsed.data.gameId);
+    if (err) socket.emit('error', { code: err, message: err });
+  });
+
+  socket.on('draft_control', (raw) => {
+    const parsed = ClientEventSchemas.draft_control.safeParse(raw);
+    if (!parsed.success) return;
+    const room = rooms.getRoom(parsed.data.roomId);
+    if (!room) return;
+    const role = rooms.getPlayerRole(room, playerId);
+    if (!role) return;
+    orchestrator.handleDraftControl(room, role, parsed.data.action);
+  });
+
+  socket.on('next_series_game', (raw) => {
+    const parsed = ClientEventSchemas.next_series_game.safeParse(raw);
+    if (!parsed.success) return;
+    const room = rooms.getRoom(parsed.data.roomId);
+    if (!room) return;
+    const role = rooms.getPlayerRole(room, playerId);
+    if (!role) return;
+    orchestrator.advanceSeriesGame(room);
+  });
+
+  socket.on('series_sim_outcome', (raw) => {
+    const parsed = ClientEventSchemas.series_sim_outcome.safeParse(raw);
+    if (!parsed.success) return;
+    const room = rooms.getRoom(parsed.data.roomId);
+    if (!room) return;
+    const role = rooms.getPlayerRole(room, playerId);
+    if (!role) return;
+    const err = orchestrator.simulateBotGameOutcome(room, role, parsed.data.outcome);
     if (err) socket.emit('error', { code: err, message: err });
   });
 

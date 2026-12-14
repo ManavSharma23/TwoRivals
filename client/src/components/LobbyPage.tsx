@@ -19,7 +19,7 @@ interface LobbyPageProps {
   guestName: string;
   onlineCount: number;
   createdRoomCode: string | null;
-  onJoinQueue: (preferBot: boolean, gameId?: GameId) => void;
+  onJoinQueue: (preferBot: boolean, gameId?: GameId, format?: MatchFormat) => void;
   onCreateRoom: (format: MatchFormat) => void;
   onJoinRoom: (code: string) => void;
   errorMsg: string | null;
@@ -127,6 +127,8 @@ export function LobbyPage({
   errorMsg,
 }: LobbyPageProps) {
   const [format, setFormat] = useState<MatchFormat>('bo3');
+  const [botDraftFormat, setBotDraftFormat] = useState<MatchFormat>('bo3');
+  const [botDraftOpen, setBotDraftOpen] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [copied, setCopied] = useState(false);
   const [friendModalOpen, setFriendModalOpen] = useState(false);
@@ -273,13 +275,57 @@ export function LobbyPage({
 
             <button
               type="button"
-              onClick={() => onJoinQueue(true)}
-              className={`px-5 py-3.5 rounded-xl bg-[#FDF6E2] hover:bg-[#FCEFC7] border-2 border-[#141414] shadow-[4px_4px_0px_#141414] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[3px_3px_0px_#141414] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none font-black text-sm tracking-wide uppercase text-[#141414] flex items-center gap-2 transition ${focusRing}`}
+              onClick={() => setBotDraftOpen((v) => !v)}
+              className={`px-5 py-3.5 rounded-xl border-2 border-[#141414] shadow-[4px_4px_0px_#141414] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[3px_3px_0px_#141414] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none font-black text-sm tracking-wide uppercase text-[#141414] flex items-center gap-2 transition ${
+                botDraftOpen ? 'bg-[#FDE68A]' : 'bg-[#FDF6E2] hover:bg-[#FCEFC7]'
+              } ${focusRing}`}
             >
               <Bot className="w-4 h-4 text-[#6E2B36]" aria-hidden="true" />
-              DRAFT VS BOT
+              DRAFT BATTLE VS ATLASBOT
             </button>
           </div>
+
+          {botDraftOpen && (
+            <div className="w-full rounded-2xl bg-[#FAF8F2] border-2 border-[#141414] shadow-[4px_4px_0px_#141414] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-2">
+                <div className="text-xs font-black uppercase tracking-wider text-[#6E2B36]">
+                  Bot Draft Series · Pick Format (10 → 7 Pool → Veto)
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      { id: 'bo1', label: 'Bo1', desc: 'First to 1 win' },
+                      { id: 'bo3', label: 'Bo3', desc: 'First to 2 wins' },
+                      { id: 'bo5', label: 'Bo5', desc: 'First to 3 wins' },
+                    ] as { id: MatchFormat; label: string; desc: string }[]
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setBotDraftFormat(f.id)}
+                      className={`px-3.5 py-2 rounded-xl border-2 border-[#141414] text-left transition cursor-pointer ${
+                        botDraftFormat === f.id
+                          ? 'bg-[#F6BE38] text-[#141414] shadow-[2px_2px_0px_#141414]'
+                          : 'bg-white text-[#141414] hover:bg-[#FDF6E2]'
+                      }`}
+                    >
+                      <div className="font-black text-xs uppercase">{f.label}</div>
+                      <div className="text-[11px] font-medium text-[#374151]">{f.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onJoinQueue(true, undefined, botDraftFormat)}
+                className={`px-6 py-3 rounded-xl bg-[#F6BE38] hover:bg-[#F4B41A] border-2 border-[#141414] shadow-[3px_3px_0px_#141414] font-black text-xs uppercase tracking-wider text-[#141414] shrink-0 flex items-center justify-center gap-2 transition cursor-pointer ${focusRing}`}
+              >
+                <Play className="w-3.5 h-3.5 fill-[#141414]" aria-hidden="true" />
+                Start Draft ({botDraftFormat.toUpperCase()})
+              </button>
+            </div>
+          )}
 
           <p className="text-xs sm:text-sm text-[#4B5563] font-medium flex items-center gap-1.5">
             <Zap className="w-3.5 h-3.5 text-[#F59E0B] fill-[#F59E0B]" aria-hidden="true" />

@@ -310,11 +310,23 @@ io.on('connection', (socket) => {
     const role = rooms.getPlayerRole(room, playerId);
     if (!role) return;
     room.rematchVotes.add(role);
+
     if (room.state.isBot || (room.rematchVotes.has('A') && room.rematchVotes.has('B'))) {
       room.rematchVotes.clear();
+      room.matchCount += 1;
       room.state.seriesScores = { A: 0, B: 0 };
       room.state.currentGameIndex = 0;
+      emitToPlayer(room.state.players.A.playerId, 'rematch_status', { votedBy: [] });
+      if (!room.state.isBot && room.state.players.B.playerId) {
+        emitToPlayer(room.state.players.B.playerId, 'rematch_status', { votedBy: [] });
+      }
       orchestrator.startDraft(room);
+    } else {
+      const votedBy = Array.from(room.rematchVotes);
+      emitToPlayer(room.state.players.A.playerId, 'rematch_status', { votedBy });
+      if (room.state.players.B.playerId) {
+        emitToPlayer(room.state.players.B.playerId, 'rematch_status', { votedBy });
+      }
     }
   });
 
@@ -328,8 +340,9 @@ io.on('connection', (socket) => {
     const oppRole = role === 'A' ? 'B' : 'A';
     const opp = room.state.players[oppRole];
     if (!room.state.isBot && opp.playerId) {
-      emitToPlayer(opp.playerId, 'opponent_status', { status: 'left' });
+      emitToPlayer(opp.playerId, 'opponent_status', { status: 'left', winner: oppRole });
     }
+    orchestrator.cleanup(room.state.roomId);
     rooms.deleteRoom(room.state.roomId);
   });
 
@@ -343,8 +356,9 @@ io.on('connection', (socket) => {
       const oppRole = role === 'A' ? 'B' : 'A';
       const opp = room.state.players[oppRole];
       if (!room.state.isBot && opp.playerId) {
-        emitToPlayer(opp.playerId, 'opponent_status', { status: 'left' });
+        emitToPlayer(opp.playerId, 'opponent_status', { status: 'left', winner: oppRole });
       }
+      orchestrator.cleanup(room.state.roomId);
       rooms.deleteRoom(room.state.roomId);
     });
 
@@ -353,7 +367,7 @@ io.on('connection', (socket) => {
       const oppRole = role === 'A' ? 'B' : 'A';
       const opp = room.state.players[oppRole];
       if (!room.state.isBot && opp.playerId) {
-        emitToPlayer(opp.playerId, 'opponent_status', { status: 'reconnecting', graceRemainingSec: 10 });
+        emitToPlayer(opp.playerId, 'opponent_status', { status: 'reconnecting', graceRemainingSec: 20 });
       }
     }
 

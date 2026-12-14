@@ -44,6 +44,8 @@ export interface MatchingFruitState {
   pendingReset: boolean;
   lastOutcome: 'match' | 'mismatch' | null;
   moves: number;
+  peekActive?: boolean;
+  peekUsed?: boolean;
   scores: { A: number; B: number };
   turn: PlayerRole;
   gridSize: MatchingGridSize;
@@ -63,6 +65,9 @@ export interface MatchingFruitPublicState {
   turn: PlayerRole;
   pendingReset: boolean;
   lastOutcome: 'match' | 'mismatch' | null;
+  lastMatchedPair?: [number, number] | null;
+  peekActive?: boolean;
+  peekUsed?: boolean;
   moves: number;
   gridSize: MatchingGridSize;
   difficulty: MatchingDifficulty;
@@ -70,12 +75,13 @@ export interface MatchingFruitPublicState {
 }
 
 const FlipSchema = z.object({ index: z.number().int().min(0).max(35) });
+const PeekSchema = z.object({ action: z.literal('peek') });
 const RestartSchema = z.object({
   action: z.literal('restart'),
   gridSize: z.enum(['4x3', '4x4', '6x4', '6x6']).optional(),
   difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
 });
-const MoveSchema = z.union([FlipSchema, RestartSchema]);
+const MoveSchema = z.union([FlipSchema, PeekSchema, RestartSchema]);
 
 function buildDeck(gridSize: MatchingGridSize): FruitType[] {
   const { pairs } = GRID_DIMENSIONS[gridSize];
@@ -124,6 +130,17 @@ export const matchingFruitEngine: GameEngine<
     if (!parsed.success) return { state, valid: false, error: 'INVALID_MOVE' };
 
     if ('action' in parsed.data) {
+      if (parsed.data.action === 'peek') {
+        if (state.winner || state.pendingReset || state.peekActive || state.peekUsed || state.moves > 0 || state.flipped.length > 0) {
+          return { state, valid: false, error: 'PEEK_UNAVAILABLE' };
+        }
+        return {
+          state: { ...state, peekActive: true, peekUsed: true },
+          valid: true,
+          nextTurn: null,
+          scheduleMs: 1100,
+        };
+      }
       const next = createInitialState(
         parsed.data.gridSize ?? state.gridSize ?? '4x4',
         parsed.data.difficulty ?? state.difficulty ?? 'medium'
@@ -132,7 +149,7 @@ export const matchingFruitEngine: GameEngine<
     }
 
     if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
-    if (state.pendingReset) return { state, valid: false, error: 'WAIT_FOR_FLIP_BACK' };
+    if (state.pendingReset || state.peekActive) return { state, valid: false, error: 'WAIT_FOR_FLIP_BACK' };
     if (state.turn !== player) return { state, valid: false, error: 'NOT_YOUR_TURN' };
 
     const { index } = parsed.data;
@@ -206,6 +223,13 @@ export const matchingFruitEngine: GameEngine<
     };
   },
   onScheduledTick(state): MoveResult<MatchingFruitState> {
+    if (state.peekActive) {
+      return {
+        state: { ...state, peekActive: false },
+        valid: true,
+        nextTurn: state.turn,
+      };
+    }
     if (!state.pendingReset) return { state, valid: true };
     const nextTurn: PlayerRole = state.turn === 'A' ? 'B' : 'A';
     return {
@@ -227,13 +251,16 @@ export const matchingFruitEngine: GameEngine<
         if (state.matched[idx]) {
           return { status: 'matched', fruit, owner: matchedBy[idx] };
         }
-        if (state.flipped.includes(idx)) return { status: 'flipped', fruit };
+        if (state.peekActive || state.flipped.includes(idx)) return { status: 'flipped', fruit };
         return { status: 'hidden' };
       }),
       scores: state.scores,
       turn: state.turn,
       pendingReset: state.pendingReset,
       lastOutcome: state.lastOutcome ?? null,
+      lastMatchedPair: state.lastMatchedPair ?? null,
+      peekActive: Boolean(state.peekActive),
+      peekUsed: Boolean(state.peekUsed),
       moves: state.moves ?? 0,
       gridSize: state.gridSize ?? '4x4',
       difficulty: state.difficulty ?? 'medium',
@@ -241,6 +268,6 @@ export const matchingFruitEngine: GameEngine<
     };
   },
   getCurrentTurn(state) {
-    return state.winner || state.pendingReset ? null : state.turn;
+    return state.winner || state.pendingReset || state.peekActive ? null : state.turn;
   },
 };

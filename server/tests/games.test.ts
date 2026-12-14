@@ -207,14 +207,21 @@ describe('All 10 Game Engines & Bot AI', () => {
     // Player A gets 1 unique green (index 0: 'A'), Player B gets 2 unique greens (index 0 'A', index 4 'E')
     const now = s.matchDeadlineMs - 10_000;
     for (let i = 0; i < 6; i++) {
-      s = eng.validateAndApplyMove(s, 'A', { word: 'ABBBB' }, now).state;
+      s = eng.validateAndApplyMove(s, 'A', { word: 'ABOUT' }, now).state;
     }
     for (let i = 0; i < 5; i++) {
-      s = eng.validateAndApplyMove(s, 'B', { word: 'ABBBE' }, now).state;
+      s = eng.validateAndApplyMove(s, 'B', { word: 'ABIDE' }, now).state;
     }
-    const endRes = eng.validateAndApplyMove(s, 'B', { word: 'ABBBE' }, now);
+    const endRes = eng.validateAndApplyMove(s, 'B', { word: 'ABIDE' }, now);
     expect(endRes.winner).toBe('B');
     expect((endRes.state as any).endReason).toBe('most_greens');
+
+    // Invalid dictionary word fails without spending a guess
+    const s2 = eng.init() as any;
+    const badRes = eng.validateAndApplyMove(s2, 'A', { word: 'ZZZZZ' }, s2.matchDeadlineMs - 5000);
+    expect(badRes.valid).toBe(false);
+    expect(badRes.error).toBe('NOT_IN_WORD_LIST');
+    expect((badRes.state as any).guesses.A).toHaveLength(0);
 
     const pubAfter = eng.maskStateForPlayer(endRes.state, 'A') as any;
     expect(pubAfter.targetWord).toBe('APPLE');
@@ -415,5 +422,42 @@ describe('All 10 Game Engines & Bot AI', () => {
     expect(popRes.valid).toBe(true);
     expect((popRes.state as any).grid[5][0]).toBe('A');
     expect((popRes.state as any).grid[4][0]).toBeNull();
+  });
+
+  it('Tic-Tac-Toe supports Fading Marks (max 3), alternating X, and lastMove tracking', () => {
+    const ttt = GAME_REGISTRY['tic_tac_toe'];
+    let s: any = ttt.init();
+    s = ttt.validateAndApplyMove(s, 'A', { action: 'restart', variant: 'fading', firstPlayer: 'A' }, 1000).state;
+    expect(s.variant).toBe('fading');
+    expect(s.xPlayer).toBe('A');
+
+    // Place 3 marks for A (0, 2, 7) and 3 for B (1, 3, 5), then 4th mark for A (8) vanishes cell 0!
+    s = ttt.validateAndApplyMove(s, 'A', { index: 0 }, 1000).state;
+    expect(s.lastMove).toBe(0);
+    s = ttt.validateAndApplyMove(s, 'B', { index: 1 }, 1000).state;
+    s = ttt.validateAndApplyMove(s, 'A', { index: 2 }, 1000).state;
+    s = ttt.validateAndApplyMove(s, 'B', { index: 3 }, 1000).state;
+    s = ttt.validateAndApplyMove(s, 'A', { index: 7 }, 1000).state;
+    s = ttt.validateAndApplyMove(s, 'B', { index: 5 }, 1000).state;
+    s = ttt.validateAndApplyMove(s, 'A', { index: 8 }, 1000).state;
+    expect(s.board[0]).toBeNull();
+    expect(s.board[8]).toBe('A');
+    expect(s.moveOrder.A).toEqual([2, 7, 8]);
+  });
+
+  it('Matching Fruit supports 1s peek power-up before first move', () => {
+    const mf = GAME_REGISTRY['matching_fruit'];
+    const s0: any = mf.init();
+    const peekRes = mf.validateAndApplyMove(s0, 'A', { action: 'peek' }, 1000);
+    expect(peekRes.valid).toBe(true);
+    expect(peekRes.scheduleMs).toBe(1100);
+    const pubPeek = mf.maskStateForPlayer(peekRes.state, 'A') as any;
+    expect(pubPeek.peekActive).toBe(true);
+    expect(pubPeek.tiles.every((t: any) => t.status === 'flipped' && Boolean(t.fruit))).toBe(true);
+
+    const afterTick = mf.onScheduledTick!(peekRes.state, 2100);
+    const pubAfter = mf.maskStateForPlayer(afterTick.state, 'A') as any;
+    expect(pubAfter.peekActive).toBe(false);
+    expect(pubAfter.tiles.every((t: any) => t.status === 'hidden')).toBe(true);
   });
 });

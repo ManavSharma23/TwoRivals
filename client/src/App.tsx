@@ -53,7 +53,25 @@ export default function App() {
     }
   }, []);
   const [lastReaction, setLastReaction] = useState<string | null>(null);
+  const [turnDeadlineMs, setTurnDeadlineMs] = useState<number | null>(null);
+  const [opponentStatus, setOpponentStatus] = useState<{
+    status: 'active' | 'reconnecting' | 'left';
+    graceSec?: number;
+  }>({ status: 'active' });
+  const [rematchVotes, setRematchVotes] = useState<PlayerRole[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (opponentStatus.status !== 'reconnecting') return;
+    const id = window.setInterval(() => {
+      setOpponentStatus((prev) =>
+        prev.status === 'reconnecting'
+          ? { ...prev, graceSec: Math.max(0, (prev.graceSec ?? 1) - 1) }
+          : prev
+      );
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [opponentStatus.status]);
 
   useEffect(() => {
     socket.connect();
@@ -82,6 +100,9 @@ export default function App() {
       setErrorMsg(null);
       setSeriesWinner(null);
       setActiveGame(null);
+      setTurnDeadlineMs(null);
+      setOpponentStatus({ status: 'active' });
+      setRematchVotes([]);
       setMatch(data);
     });
 
@@ -91,7 +112,7 @@ export default function App() {
 
     socket.on(
       'game_start',
-      (data: { gameId: GameId; seriesScores: SeriesScores; publicState: any }) => {
+      (data: { gameId: GameId; seriesScores: SeriesScores; publicState: any; deadlineMs?: number }) => {
         if (seriesFallbackTimerRef.current !== null) {
           window.clearTimeout(seriesFallbackTimerRef.current);
           seriesFallbackTimerRef.current = null;
@@ -99,6 +120,9 @@ export default function App() {
         pendingSeriesWinnerRef.current = null;
         setSeriesWinner(null);
         setDraft(null);
+        setRematchVotes([]);
+        setOpponentStatus({ status: 'active' });
+        setTurnDeadlineMs(data.deadlineMs ?? null);
         setActiveGame({
           gameId: data.gameId,
           publicState: data.publicState,
@@ -107,7 +131,8 @@ export default function App() {
       }
     );
 
-    socket.on('state_update', (data: { gameId: GameId; publicState: any }) => {
+    socket.on('state_update', (data: { gameId: GameId; publicState: any; deadlineMs?: number }) => {
+      if (typeof data.deadlineMs === 'number') setTurnDeadlineMs(data.deadlineMs);
       setActiveGame((prev) =>
         prev ? { ...prev, gameId: data.gameId, publicState: data.publicState } : null
       );
@@ -139,13 +164,18 @@ export default function App() {
       setTimeout(() => setLastReaction(null), 2500);
     });
 
-    socket.on('opponent_status', (data: { status: string }) => {
-      if (data.status === 'left') {
-        setMatch(null);
-        setDraft(null);
-        setActiveGame(null);
-        setSeriesWinner(null);
-        setErrorMsg('Opponent left the match.');
+    socket.on('rematch_status', (data: { votedBy?: PlayerRole[] }) => {
+      setRematchVotes(data.votedBy ?? []);
+    });
+
+    socket.on('opponent_status', (data: { status: string; graceRemainingSec?: number }) => {
+      if (data.status === 'reconnecting') {
+        setOpponentStatus({ status: 'reconnecting', graceSec: data.graceRemainingSec ?? 20 });
+      } else if (data.status === 'reconnected') {
+        setOpponentStatus({ status: 'active' });
+      } else if (data.status === 'left') {
+        sound.win();
+        setOpponentStatus({ status: 'left' });
       }
     });
 
@@ -170,11 +200,15 @@ export default function App() {
             opponentName={match.opponentName}
             seriesScores={activeGame.seriesScores}
             lastReaction={lastReaction}
+            turnDeadlineMs={turnDeadlineMs}
+            opponentStatus={opponentStatus}
+            isBot={match.isBot}
             onMove={(move) => socket.emit('make_move', { roomId: match.roomId, move })}
             onReaction={(reactionId: ReactionId) =>
               socket.emit('send_reaction', { roomId: match.roomId, reactionId })
             }
             onRevealComplete={flushPendingSeriesWinner}
+            onSeriesRematch={() => socket.emit('rematch_vote', { roomId: match.roomId })}
             onLeave={() => {
               if (seriesFallbackTimerRef.current !== null) {
                 window.clearTimeout(seriesFallbackTimerRef.current);
@@ -185,6 +219,7 @@ export default function App() {
               setMatch(null);
               setActiveGame(null);
               setDraft(null);
+              setOpponentStatus({ status: 'active' });
             }}
           />
         ) : draft ? (
@@ -203,6 +238,32 @@ export default function App() {
           <div className="text-navy-300">Preparing match...</div>
         )}
 
+        {opponentStatus.status === 'left' && (
+          <div className="animate-modal-fade-in fixed inset-0 bg-[#0D1110]/85 backdrop-blur-sm flex items-center justify-center p-6 z-50 font-inter">
+            <div className="animate-modal-card-in max-w-sm w-full bg-[#141918] border border-[#246E61] rounded-[20px] p-6 text-center space-y-4">
+              <h2 className="font-grotesk text-2xl font-extrabold text-[#32E6C5]">
+                Opponent left, you win!
+              </h2>
+              <p className="text-xs text-[#8C9895]">
+                {match.opponentName} forfeited the match by leaving the room.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setMatch(null);
+                  setActiveGame(null);
+                  setDraft(null);
+                  setSeriesWinner(null);
+                  setOpponentStatus({ status: 'active' });
+                }}
+                className="w-full h-11 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] text-sm font-bold transition-colors cursor-pointer"
+              >
+                Back to lobby
+              </button>
+            </div>
+          </div>
+        )}
+
         {seriesWinner && activeGame && (
           <SeriesModal
             seriesWinner={seriesWinner}
@@ -214,9 +275,11 @@ export default function App() {
                 ? activeGame.publicState?.targetWord
                 : undefined
             }
+            isBot={match.isBot}
+            rematchVotes={rematchVotes}
             onRematch={() => {
               sound.click();
-              setSeriesWinner(null);
+              if (match.isBot) setSeriesWinner(null);
               socket.emit('rematch_vote', { roomId: match.roomId });
             }}
             onNextStranger={() => {
@@ -224,6 +287,7 @@ export default function App() {
               setMatch(null);
               setActiveGame(null);
               setSeriesWinner(null);
+              setOpponentStatus({ status: 'active' });
             }}
           />
         )}

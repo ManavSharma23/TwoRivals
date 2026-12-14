@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
   GameEngine,
+  isValidWordleWord,
   MoveResult,
   PlayerRole,
   WORDLE_TARGET_WORDS,
@@ -204,6 +205,9 @@ export const wordleRaceEngine: GameEngine<
     }
 
     const word = (parsed.data as { word: string }).word;
+    if (!isValidWordleWord(word)) {
+      return { state, valid: false, error: 'NOT_IN_WORD_LIST' };
+    }
     const evals = evaluateGuess(word, state.target);
     const myGuesses = [...state.guesses[player], { word, evals }];
     const guesses = { ...state.guesses, [player]: myGuesses };

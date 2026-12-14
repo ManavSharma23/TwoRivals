@@ -866,7 +866,7 @@ export function ChessBoard({
                   (whiteAtBottom ? material.balance >= 0 : material.balance < 0)
                     ? 'bottom-1.5 text-[#0D1110]'
                     : 'top-1.5 text-[#F3F6F5]'
-                }`}
+                  }`}
               >
                 {evalLabel}
               </span>
@@ -1080,9 +1080,9 @@ export function ChessBoard({
                         const isGliding = glide?.sq === sq;
                         const style = isGliding
                           ? {
-                              transform: glide.active ? 'translate(0%, 0%)' : `translate(${glide.dxPct}%, ${glide.dyPct}%)`,
-                              transition: glide.active ? 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
-                            }
+                            transform: glide.active ? 'translate(0%, 0%)' : `translate(${glide.dxPct}%, ${glide.dyPct}%)`,
+                            transition: glide.active ? 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+                          }
                           : undefined;
                         return (
                           <div
@@ -1119,9 +1119,8 @@ export function ChessBoard({
                     style={{
                       left: `${Math.min(75, Math.max(0, vCol * 12.5))}%`,
                     }}
-                    className={`absolute ${
-                      promoAtTop ? 'top-2' : 'bottom-2'
-                    } bg-[#161B26] border border-[#F5B82E]/75 rounded-xl p-1.5 flex flex-col gap-1.5 shadow-2xl`}
+                    className={`absolute ${promoAtTop ? 'top-2' : 'bottom-2'
+                      } bg-[#161B26] border border-[#F5B82E]/75 rounded-xl p-1.5 flex flex-col gap-1.5 shadow-2xl`}
                   >
                     {(['q', 'r', 'b', 'n'] as const).map((p) => (
                       <button
@@ -1287,8 +1286,8 @@ export function ChessBoard({
               title="Toggle eval bar"
               aria-label="Toggle evaluation bar"
               className={`p-1.5 rounded-lg transition ${showEvalBar
-                  ? 'bg-[#F5B82E]/20 text-[#F5B82E]'
-                  : 'bg-white/[0.04] text-white/60 hover:text-white'
+                ? 'bg-[#F5B82E]/20 text-[#F5B82E]'
+                : 'bg-white/[0.04] text-white/60 hover:text-white'
                 }`}
             >
               <BarChart2 className="w-3.5 h-3.5" />
@@ -1299,8 +1298,8 @@ export function ChessBoard({
               title="Board & game settings"
               aria-label="Board and game settings"
               className={`p-1.5 rounded-lg transition ${settingsOpen
-                  ? 'bg-[#F5B82E]/20 text-[#F5B82E]'
-                  : 'bg-white/[0.04] text-white/75 hover:text-white'
+                ? 'bg-[#F5B82E]/20 text-[#F5B82E]'
+                : 'bg-white/[0.04] text-white/75 hover:text-white'
                 }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -1322,8 +1321,8 @@ export function ChessBoard({
                     type="button"
                     onClick={() => setBoardTheme(id)}
                     className={`py-1 rounded-lg border font-semibold transition ${boardTheme === id
-                        ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
-                        : 'bg-white/[0.03] border-white/10 text-white/70'
+                      ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
+                      : 'bg-white/[0.03] border-white/10 text-white/70'
                       }`}
                   >
                     {BOARD_THEMES[id].label}
@@ -1343,8 +1342,8 @@ export function ChessBoard({
                     type="button"
                     onClick={() => setPieceSet(ps)}
                     className={`py-1 rounded-lg border font-semibold capitalize transition ${pieceSet === ps
-                        ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
-                        : 'bg-white/[0.03] border-white/10 text-white/70'
+                      ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
+                      : 'bg-white/[0.03] border-white/10 text-white/70'
                       }`}
                   >
                     {ps}
@@ -1382,13 +1381,12 @@ export function ChessBoard({
                         key={opt.label}
                         type="button"
                         onClick={() => onMove({ action: 'restart', difficulty: opt.diff })}
-                        className={`py-1 rounded-lg border font-mono font-bold transition ${
-                          (opt.label === '800' && state.difficulty === 'easy') ||
-                          (opt.label === '1200' && (state.difficulty ?? 'medium') === 'medium') ||
-                          (opt.label === '1600' && state.difficulty === 'hard')
+                        className={`py-1 rounded-lg border font-mono font-bold transition ${(opt.label === '800' && state.difficulty === 'easy') ||
+                            (opt.label === '1200' && (state.difficulty ?? 'medium') === 'medium') ||
+                            (opt.label === '1600' && state.difficulty === 'hard')
                             ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
                             : 'bg-white/[0.03] border-white/10 text-white/70'
-                        }`}
+                          }`}
                       >
                         {opt.label}
                       </button>
@@ -1407,8 +1405,8 @@ export function ChessBoard({
                         type="button"
                         onClick={() => onMove({ action: 'restart', timeControl: tc })}
                         className={`py-1 rounded-lg border font-mono font-bold transition ${(state.timeControl?.label ?? '2+1') === tc.label
-                            ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
-                            : 'bg-white/[0.03] border-white/10 text-white/70'
+                          ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
+                          : 'bg-white/[0.03] border-white/10 text-white/70'
                           }`}
                       >
                         {tc.label}
@@ -1426,8 +1424,8 @@ export function ChessBoard({
                         type="button"
                         onClick={() => onMove({ action: 'restart', playerColor: col })}
                         className={`px-2.5 py-1 rounded-lg border font-semibold transition ${myColor === col
-                            ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
-                            : 'bg-white/[0.03] border-white/10 text-white/70'
+                          ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
+                          : 'bg-white/[0.03] border-white/10 text-white/70'
                           }`}
                       >
                         {col === 'w' ? 'White' : 'Black'}
@@ -1470,20 +1468,19 @@ export function ChessBoard({
                   type="button"
                   onClick={() => setReviewPly(pair.wPly === moves.length ? null : pair.wPly)}
                   className={`text-left px-2 py-0.5 rounded transition flex items-center gap-1 ${activeReviewPly === pair.wPly
-                      ? 'bg-[#282214] text-[#F5B82E] font-bold'
-                      : 'text-white/85 hover:bg-white/[0.06]'
+                    ? 'bg-[#282214] text-[#F5B82E] font-bold'
+                    : 'text-white/85 hover:bg-white/[0.06]'
                     }`}
                 >
                   <span>{pair.white ?? ''}</span>
                   {moveQualities[pair.wPly - 1] && (
                     <span
-                      className={`text-[10px] font-black ${
-                        moveQualities[pair.wPly - 1] === '!'
+                      className={`text-[10px] font-black ${moveQualities[pair.wPly - 1] === '!'
                           ? 'text-emerald-400'
                           : moveQualities[pair.wPly - 1] === '?!'
                             ? 'text-amber-400'
                             : 'text-red-400'
-                      }`}
+                        }`}
                     >
                       {moveQualities[pair.wPly - 1]}
                     </span>
@@ -1494,20 +1491,19 @@ export function ChessBoard({
                     type="button"
                     onClick={() => setReviewPly(pair.bPly === moves.length ? null : pair.bPly)}
                     className={`text-left px-2 py-0.5 rounded transition flex items-center gap-1 ${activeReviewPly === pair.bPly
-                        ? 'bg-[#282214] text-[#F5B82E] font-bold'
-                        : 'text-white/85 hover:bg-white/[0.06]'
+                      ? 'bg-[#282214] text-[#F5B82E] font-bold'
+                      : 'text-white/85 hover:bg-white/[0.06]'
                       }`}
                   >
                     <span>{pair.black}</span>
                     {moveQualities[pair.bPly - 1] && (
                       <span
-                        className={`text-[10px] font-black ${
-                          moveQualities[pair.bPly - 1] === '!'
+                        className={`text-[10px] font-black ${moveQualities[pair.bPly - 1] === '!'
                             ? 'text-emerald-400'
                             : moveQualities[pair.bPly - 1] === '?!'
                               ? 'text-amber-400'
                               : 'text-red-400'
-                        }`}
+                          }`}
                       >
                         {moveQualities[pair.bPly - 1]}
                       </span>
@@ -1604,25 +1600,7 @@ export function ChessBoard({
           </div>
         )}
 
-        {/* Lightweight Emoji Reactions */}
-        <div className="flex items-center justify-between gap-1.5 border-t border-white/10 pt-2.5">
-          {REACTIONS.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              disabled={reactionCooldown}
-              onClick={() => handleReactionClick(r.id, r.emoji)}
-              title={r.label}
-              aria-label={`Send ${r.label} reaction`}
-              className="flex-1 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-45 text-sm flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E] transition active:scale-95"
-            >
-              <span>{r.emoji}</span>
-              <span className="text-[10px] font-bold text-white/70">{r.label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Draw and Resign with Confirmations (Sound is in unified header) */}
+        {/* Draw and Resign with Confirmations (Reactions & Sound are in unified bar) */}
         <div className="flex items-center justify-between gap-2 border-t border-[#252D2B] pt-2.5">
           <button
             type="button"

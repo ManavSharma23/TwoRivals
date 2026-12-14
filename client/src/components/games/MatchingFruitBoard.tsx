@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlayerRole } from '@tworivals/shared';
-import { RotateCcw, Timer } from 'lucide-react';
+import { RotateCcw, Timer, Eye } from 'lucide-react';
 import { sound } from '../../lib/sound';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { ArenaResultCard, GameTwoColShell, SidebarPlayerRows } from './GameShell';
@@ -50,6 +50,8 @@ export function MatchingFruitBoard({
     pendingReset?: boolean;
     lastOutcome?: 'match' | 'mismatch' | null;
     lastMatchedPair?: [number, number] | null;
+    peekActive?: boolean;
+    peekUsed?: boolean;
     moves?: number;
     gridSize?: GridSize;
     difficulty?: Difficulty;
@@ -62,6 +64,7 @@ export function MatchingFruitBoard({
   onMove: (
     m:
       | { index: number }
+      | { action: 'peek' }
       | { action: 'restart'; gridSize?: GridSize; difficulty?: Difficulty }
   ) => void;
 }) {
@@ -88,7 +91,7 @@ export function MatchingFruitBoard({
   const cols = gridSize === '6x4' || gridSize === '6x6' ? 6 : 4;
   const totalPairs = Math.floor(state.tiles.length / 2);
   const pairsFound = state.scores.A + state.scores.B;
-  const isMyTurn = state.turn === yourRole && !state.winner && !state.pendingReset && !isRevealing;
+  const isMyTurn = state.turn === yourRole && !state.winner && !state.pendingReset && !state.peekActive && !isRevealing;
 
   const [elapsedSec, setElapsedSec] = useState(0);
   const [focusedIdx, setFocusedIdx] = useState(0);
@@ -192,17 +195,19 @@ export function MatchingFruitBoard({
       : state.winner === 'draw'
         ? 'Tie game!'
         : `${opponentName} wins!`
-    : state.pendingReset
-      ? 'Mismatch!'
-      : isMyTurn
-        ? state.lastOutcome === 'match'
-          ? 'Match! Go again'
-          : 'Your turn'
-        : `${opponentName} is picking…`;
+    : state.peekActive
+      ? 'Peek! Memorize the board'
+      : state.pendingReset
+        ? 'Mismatch!'
+        : isMyTurn
+          ? state.lastOutcome === 'match'
+            ? 'Match! Go again'
+            : 'Your turn'
+          : `${opponentName} is thinking…`;
 
   const statusDetail = state.winner
     ? winInfo?.reason
-    : `${pairsFound}/${totalPairs} pairs · ${state.moves ?? 0} moves`;
+    : `Pairs found ${pairsFound}/${totalPairs} · ${state.moves ?? 0} moves`;
 
   const boardContent = (
     <div className="flex flex-col items-center">
@@ -272,9 +277,9 @@ export function MatchingFruitBoard({
                     isRevealing && state.lastMatchedPair?.includes(i)
                       ? 'bg-[#102320] border-2 border-[#32E6C5] ring-2 ring-[#F3F6F5] scale-105'
                       : isYours
-                        ? `bg-[#102320] border-2 border-[#32E6C5] ${isRevealing && isMatched && !reducedMotion ? 'animate-pulse' : ''}`
+                        ? `bg-[#102320] border-2 border-[#32E6C5] ${state.lastMatchedPair?.includes(i) ? 'ring-1 ring-[#F3F6F5]/60' : ''} ${isRevealing && isMatched && !reducedMotion ? 'animate-pulse' : ''}`
                         : isOppClaim
-                          ? `bg-[#241C0E] border-2 border-dashed border-[#E8A838] ${isRevealing && isMatched && !reducedMotion ? 'animate-pulse' : ''}`
+                          ? `bg-[#241C0E] border-2 border-dashed border-[#E8A838] ${state.lastMatchedPair?.includes(i) ? 'ring-1 ring-[#E8A838]/80' : ''} ${isRevealing && isMatched && !reducedMotion ? 'animate-pulse' : ''}`
                           : isBotFlip
                             ? `${meta?.faceBg ?? 'bg-[#101413]'} border-2 border-[#E8A838]`
                             : `${meta?.faceBg ?? 'bg-[#101413]'} border-2 border-[#32E6C5]/70`
@@ -348,10 +353,22 @@ export function MatchingFruitBoard({
           opponentName={opponentName}
           yourStat={state.scores[yourRole]}
           oppStat={state.scores[oppRole]}
-          yourSub={`${pairsFound}/${totalPairs} found`}
+          yourSub={`Pairs found ${pairsFound}/${totalPairs}`}
           oppSub={bestMoves !== null ? `Best ${bestMoves}m` : undefined}
           isOver={Boolean(state.winner)}
         />
+
+        {!state.winner && !state.peekUsed && (state.moves ?? 0) === 0 && state.tiles.every((t) => t.status === 'hidden') && (
+          <button
+            type="button"
+            disabled={!isMyTurn}
+            onClick={() => onMove({ action: 'peek' })}
+            className="w-full h-10 rounded-[10px] bg-[#102320] hover:bg-[#16312d] border border-[#246E61] text-xs font-bold text-[#32E6C5] flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer disabled:opacity-45"
+          >
+            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+            1s Peek Power-Up
+          </button>
+        )}
 
         {isBotMatch && (
           <div className="space-y-2.5 pt-1 border-t border-[#222A28]">

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PlayerRole } from '@tworivals/shared';
 import { Dices, Sparkles } from 'lucide-react';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
+import { sound } from '../../lib/sound';
 import { ArenaResultCard, GameTwoColShell, SidebarPlayerRows } from './GameShell';
 
 interface GreedDicePublicState {
@@ -13,6 +14,7 @@ interface GreedDicePublicState {
   round?: number;
   turnsInRound?: 0 | 1;
   bustNumber?: number;
+  lastEvent?: { player: PlayerRole; type: 'roll' | 'bank' | 'bust'; value: number } | null;
   winner?: PlayerRole | null;
 }
 
@@ -84,7 +86,7 @@ export function GreedDiceBoard({
   opponentName?: string;
   onLeave?: () => void;
   onRevealComplete?: () => void;
-  onMove: (m: { action: 'roll' | 'bank' }) => void;
+  onMove: (m: { action: 'roll' | 'bank' | 'restart' }) => void;
 }) {
   const opp: PlayerRole = yourRole === 'A' ? 'B' : 'A';
   const myScore = state.scores[yourRole];
@@ -176,14 +178,42 @@ export function GreedDiceBoard({
     return () => clearTimeout(t);
   }, [isRolling]);
 
-  const handleRoll = () => {
+  const handleRoll = useCallback(() => {
     if (!isMyTurn) return;
     setIsRolling(true);
+    sound.flip();
     onMove({ action: 'roll' });
-  };
+  }, [isMyTurn, onMove]);
+
+  useEffect(() => {
+    if (!isMyTurn || rulePopupRound !== null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'r' || e.key === 'R' || e.key === ' ') {
+        e.preventDefault();
+        handleRoll();
+      } else if ((e.key === 'b' || e.key === 'B') && state.turnPoints > 0) {
+        e.preventDefault();
+        sound.matchChime();
+        onMove({ action: 'bank' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMyTurn, rulePopupRound, state.turnPoints, handleRoll, onMove]);
 
   const myPct = Math.min(100, (myScore / 50) * 100);
   const oppPct = Math.min(100, (oppScore / 50) * 100);
+
+  const lastActorName =
+    state.lastEvent?.player === yourRole ? 'You' : opponentName;
+  const lastEventText = state.lastEvent
+    ? state.lastEvent.type === 'bust'
+      ? `${lastActorName} busted rolling ${state.lastEvent.value}`
+      : state.lastEvent.type === 'bank'
+        ? `${lastActorName} banked +${state.lastEvent.value}`
+        : `${lastActorName} rolled ${state.lastEvent.value}`
+    : null;
 
   const statusTitle = state.winner
     ? state.winner === yourRole
@@ -195,11 +225,11 @@ export function GreedDiceBoard({
         ? `Banked +${recentBanked}!`
         : isMyTurn
           ? 'Your turn'
-          : `${opponentName}'s turn`;
+          : `${opponentName} is thinking…`;
 
   const statusDetail = state.winner
     ? winInfo?.reason
-    : `Round ${round} · Rolling ${bustNumber} busts`;
+    : `Round ${round} · Rolling ${bustNumber} busts${lastEventText ? ` · ${lastEventText}` : ''}`;
 
   const boardContent = (
     <div className="w-full max-w-md flex flex-col items-center gap-5">
@@ -315,7 +345,8 @@ export function GreedDiceBoard({
         yourValue={`${myScore} / 50`}
         oppValue={`${oppScore} / 50`}
         opponentName={opponentName}
-        canRematch={false}
+        canRematch={opponentName === 'AtlasBot'}
+        onRematch={() => onMove({ action: 'restart' })}
         onReview={() => setReviewingBoard(true)}
         onNewGame={onLeave}
       />

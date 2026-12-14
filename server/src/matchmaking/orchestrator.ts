@@ -14,6 +14,11 @@ import {
 } from './draft.js';
 import { GAME_REGISTRY } from '../games/registry.js';
 import { pickBotDraftGame, pickBotMove } from './bot.js';
+import { greedDiceEngine } from '../games/greedDice.js';
+import { connect4Engine } from '../games/connect4.js';
+import { dotsAndBoxesEngine } from '../games/dotsAndBoxes.js';
+import { ticTacToeEngine } from '../games/ticTacToe.js';
+import { chessEngine } from '../games/chess.js';
 
 export interface ActiveMatchRuntime {
   draft: DraftState;
@@ -144,6 +149,110 @@ export class MatchOrchestrator {
     return null;
   }
 
+  private computeTurnDeadlineMs(gameId: GameId, state: any, nowMs: number): number {
+    if (gameId === 'wordle_race') {
+      return typeof state?.matchDeadlineMs === 'number' ? state.matchDeadlineMs : nowMs + 120_000;
+    }
+    if (gameId === 'chess') {
+      const started = (state?.moves?.length ?? 0) > 0;
+      if (!started) return nowMs + 30_000;
+      const turn: PlayerRole = state?.turn === 'B' ? 'B' : 'A';
+      const rem = state?.clocksMs?.[turn] ?? 30_000;
+      return nowMs + Math.max(1_000, rem);
+    }
+    if (gameId === 'rps') return nowMs + 12_000;
+    if (gameId === 'mini_battleship') return nowMs + (state?.phase === 'place' ? 16_000 : 18_000);
+    if (gameId === 'connect_4') return nowMs + (state?.turnTimerSec === 10 ? 11_000 : 25_000);
+    return nowMs + 25_000;
+  }
+
+  private scheduleTurnTimer(room: ManagedRoom, rt: ActiveMatchRuntime): void {
+    if (rt.gameTimer) {
+      clearTimeout(rt.gameTimer);
+      rt.gameTimer = undefined;
+    }
+    if (!rt.activeGameId || !rt.gameState) return;
+    const engine = GAME_REGISTRY[rt.activeGameId];
+    const turn = engine.getCurrentTurn(rt.gameState);
+    if (!turn) return;
+
+    const delayMs = Math.max(500, rt.turnDeadlineMs - Date.now());
+    rt.gameTimer = setTimeout(() => {
+      rt.gameTimer = undefined;
+      this.handleTurnTimeout(room, rt);
+    }, delayMs);
+  }
+
+  private pickAutoMoveForPlayer(gameId: GameId, state: any, player: PlayerRole): unknown {
+    if (gameId === 'chess') return { action: 'timeout' };
+    if (gameId === 'wordle_race') return { action: 'timeout' };
+    if (gameId === 'rps') {
+      const opts = ['rock', 'paper', 'scissors'] as const;
+      return { choice: opts[Math.floor(Math.random() * opts.length)] };
+    }
+    if (gameId === 'gods_trump_clash') {
+      const hand = state?.hands?.[player] ?? [];
+      if (hand.length === 0) return null;
+      return { cardId: hand[0].id };
+    }
+    if (gameId === 'mini_battleship') {
+      if (state?.phase === 'place') {
+        return {
+          action: 'place',
+          ships: [
+            { id: 1, cells: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }] },
+            { id: 2, cells: [{ x: 0, y: 2 }, { x: 1, y: 2 }] },
+            { id: 3, cells: [{ x: 4, y: 4 }, { x: 4, y: 5 }] },
+          ],
+        };
+      }
+      const shots = state?.shots?.[player] ?? [];
+      const hitSet = new Set(shots.map((s: any) => `${s.x},${s.y}`));
+      for (let y = 0; y < 6; y++) {
+        for (let x = 0; x < 6; x++) {
+          if (!hitSet.has(`${x},${y}`)) return { action: 'fire', x, y };
+        }
+      }
+      return null;
+    }
+    if (gameId === 'greed_dice') {
+      return (state?.turnPoints ?? 0) > 0 ? { action: 'bank' } : { action: 'roll' };
+    }
+    return pickBotMove(gameId, state);
+  }
+
+  private handleTurnTimeout(room: ManagedRoom, rt: ActiveMatchRuntime): void {
+    if (!rt.activeGameId || !rt.gameState) return;
+    const gameId = rt.activeGameId;
+    const engine = GAME_REGISTRY[gameId];
+    const turn = engine.getCurrentTurn(rt.gameState);
+    if (!turn) return;
+
+    if (turn === 'both') {
+      if (gameId === 'wordle_race') {
+        this.handleMove(room, 'A', { action: 'timeout' });
+        return;
+      }
+      const roles: PlayerRole[] = ['A', 'B'];
+      for (const r of roles) {
+        const alreadyDone =
+          gameId === 'mini_battleship'
+            ? Boolean(rt.gameState?.ships?.[r])
+            : Boolean(rt.gameState?.locked?.[r]);
+        if (!alreadyDone && (r === 'A' || !room.state.isBot)) {
+          const mv = this.pickAutoMoveForPlayer(gameId, rt.gameState, r);
+          if (mv) this.handleMove(room, r, mv);
+        }
+      }
+      return;
+    }
+
+    const mv = this.pickAutoMoveForPlayer(gameId, rt.gameState, turn);
+    if (mv) {
+      this.handleMove(room, turn, mv);
+    }
+  }
+
   private startNextGame(room: ManagedRoom, rt: ActiveMatchRuntime): void {
     const idx = room.state.currentGameIndex;
     const gameId = rt.draft.selectedGames[idx];
@@ -151,8 +260,23 @@ export class MatchOrchestrator {
 
     const engine = GAME_REGISTRY[gameId];
     rt.activeGameId = gameId;
-    rt.gameState = engine.init();
-    rt.turnDeadlineMs = Date.now() + 15_000;
+    const starter: PlayerRole = (room.matchCount + idx) % 2 === 1 ? 'B' : 'A';
+    let initState = engine.init();
+    if (starter === 'B') {
+      if (gameId === 'chess') {
+        initState = chessEngine.validateAndApplyMove(initState, 'A', { action: 'restart', playerColor: 'b' }, Date.now()).state;
+      } else if (gameId === 'connect_4') {
+        initState = connect4Engine.validateAndApplyMove(initState, 'A', { action: 'restart', firstPlayer: 'B' }, Date.now()).state;
+      } else if (gameId === 'dots_and_boxes') {
+        initState = dotsAndBoxesEngine.validateAndApplyMove(initState, 'A', { action: 'restart', firstPlayer: 'B' }, Date.now()).state;
+      } else if (gameId === 'tic_tac_toe') {
+        initState = ticTacToeEngine.validateAndApplyMove(initState, 'A', { action: 'restart', firstPlayer: 'B' }, Date.now()).state;
+      } else if (gameId === 'greed_dice') {
+        initState = greedDiceEngine.validateAndApplyMove(initState, 'A', { action: 'restart', firstPlayer: 'B' }, Date.now()).state;
+      }
+    }
+    rt.gameState = initState;
+    rt.turnDeadlineMs = this.computeTurnDeadlineMs(gameId, rt.gameState, Date.now());
 
     const { players, seriesScores } = room.state;
     this.emitToPlayer(players.A.playerId, 'game_start', {
@@ -172,6 +296,7 @@ export class MatchOrchestrator {
       });
     }
 
+    this.scheduleTurnTimer(room, rt);
     this.maybeTriggerBotMove(room, rt);
   }
 
@@ -181,13 +306,15 @@ export class MatchOrchestrator {
 
     const engine = GAME_REGISTRY[rt.activeGameId];
 
-    // Connect 4, Chess, Matching Fruit, Wordle Race, Dots & Boxes, & RPS table controls
+    // Connect 4, Chess, Matching Fruit, Wordle Race, Dots & Boxes, TicTacToe, GreedDice, Battleship, RPS table controls
     if (
       (rt.activeGameId === 'connect_4' ||
         rt.activeGameId === 'chess' ||
         rt.activeGameId === 'matching_fruit' ||
         rt.activeGameId === 'wordle_race' ||
         rt.activeGameId === 'dots_and_boxes' ||
+        rt.activeGameId === 'tic_tac_toe' ||
+        rt.activeGameId === 'greed_dice' ||
         rt.activeGameId === 'rps' ||
         rt.activeGameId === 'mini_battleship') &&
       move !== null &&
@@ -202,8 +329,10 @@ export class MatchOrchestrator {
             action === 'restart' &&
             rt.gameState?.winner === 'draw') ||
           (rt.activeGameId === 'chess' &&
-            (action === 'resign' || action === 'offer_draw' || action === 'accept_draw')) ||
-          (rt.activeGameId === 'wordle_race' && action === 'round_timeout');
+            (action === 'resign' || action === 'offer_draw' || action === 'accept_draw' || action === 'timeout')) ||
+          (rt.activeGameId === 'wordle_race' && (action === 'round_timeout' || action === 'timeout')) ||
+          (rt.activeGameId === 'matching_fruit' && action === 'peek') ||
+          (rt.activeGameId === 'mini_battleship' && (action === 'place' || action === 'fire' || action === 'sonar'));
         if (!allowedVsHuman) {
           return 'BOT_MATCH_ONLY';
         }
@@ -214,7 +343,7 @@ export class MatchOrchestrator {
     if (!res.valid) return res.error ?? 'INVALID_MOVE';
 
     rt.gameState = res.state;
-    rt.turnDeadlineMs = Date.now() + 15_000;
+    rt.turnDeadlineMs = this.computeTurnDeadlineMs(rt.activeGameId, rt.gameState, Date.now());
     this.broadcastState(room, rt);
 
     if (res.scheduleMs && engine.onScheduledTick) {
@@ -222,11 +351,17 @@ export class MatchOrchestrator {
         clearTimeout(rt.botTimer);
         rt.botTimer = undefined;
       }
+      if (rt.gameTimer) {
+        clearTimeout(rt.gameTimer);
+        rt.gameTimer = undefined;
+      }
       if (rt.scheduledTimer) clearTimeout(rt.scheduledTimer);
       rt.scheduledTimer = setTimeout(() => {
         const tickRes = engine.onScheduledTick!(rt.gameState, Date.now());
         rt.gameState = tickRes.state;
+        rt.turnDeadlineMs = this.computeTurnDeadlineMs(rt.activeGameId!, rt.gameState, Date.now());
         this.broadcastState(room, rt);
+        this.scheduleTurnTimer(room, rt);
         this.maybeTriggerBotMove(room, rt);
       }, res.scheduleMs);
       return null;
@@ -237,10 +372,15 @@ export class MatchOrchestrator {
         clearTimeout(rt.botTimer);
         rt.botTimer = undefined;
       }
+      if (rt.gameTimer) {
+        clearTimeout(rt.gameTimer);
+        rt.gameTimer = undefined;
+      }
       this.handleGameOver(room, rt, res.winner, res.summary);
       return null;
     }
 
+    this.scheduleTurnTimer(room, rt);
     this.maybeTriggerBotMove(room, rt);
     return null;
   }

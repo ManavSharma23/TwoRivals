@@ -1,5 +1,28 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { PlayerRole } from '@tworivals/shared';
+
+interface GameUiContextValue {
+  sentReaction?: string | null;
+  lastReaction?: string | null;
+}
+
+const GameUiContext = createContext<GameUiContextValue>({});
+
+export function GameUiProvider({
+  sentReaction,
+  lastReaction,
+  children,
+}: {
+  sentReaction?: string | null;
+  lastReaction?: string | null;
+  children: ReactNode;
+}) {
+  return (
+    <GameUiContext.Provider value={{ sentReaction, lastReaction }}>
+      {children}
+    </GameUiContext.Provider>
+  );
+}
 
 export function GameStatusPill({
   title,
@@ -257,11 +280,12 @@ export function SidebarPlayerRows({
   const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
   const youActive = !isOver && activeRole === yourRole;
   const oppActive = !isOver && activeRole === oppRole;
+  const { sentReaction, lastReaction } = useContext(GameUiContext);
 
   return (
     <div className="space-y-2">
       <div
-        className={`rounded-[12px] px-3.5 py-2.5 flex items-center justify-between border transition-colors duration-150 ${
+        className={`relative rounded-[12px] px-3.5 py-2.5 flex items-center justify-between border transition-colors duration-150 ${
           youActive
             ? 'bg-[#102320]/75 border-[#32E6C5]'
             : 'bg-[#101413] border-[#222A28]'
@@ -271,6 +295,11 @@ export function SidebarPlayerRows({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#32E6C5] shrink-0" aria-hidden="true" />
             <span className="text-xs font-semibold text-[#F3F6F5] truncate">You</span>
+            {sentReaction && (
+              <span className="animate-modal-card-in px-2 py-0.5 rounded-full bg-[#32E6C5] text-[#0B1210] text-[10px] font-extrabold leading-tight">
+                {sentReaction}
+              </span>
+            )}
           </div>
           {yourSub && <div className="text-[11px] text-[#8C9895] mt-0.5 pl-4">{yourSub}</div>}
         </div>
@@ -278,16 +307,26 @@ export function SidebarPlayerRows({
       </div>
 
       <div
-        className={`rounded-[12px] px-3.5 py-2.5 flex items-center justify-between border transition-colors duration-150 ${
+        className={`relative rounded-[12px] px-3.5 py-2.5 flex items-center justify-between border transition-colors duration-150 ${
           oppActive
             ? 'bg-[#102320]/75 border-[#32E6C5]'
             : 'bg-[#101413] border-[#222A28]'
         }`}
       >
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="w-2 h-2 rounded-full bg-[#E8A838] shrink-0" aria-hidden="true" />
             <span className="text-xs font-semibold text-[#F3F6F5] truncate">{opponentName}</span>
+            {oppActive && !lastReaction && (
+              <span className="text-[10px] font-semibold text-[#E8A838] animate-pulse">
+                thinking…
+              </span>
+            )}
+            {lastReaction && (
+              <span className="animate-modal-card-in px-2 py-0.5 rounded-full bg-[#E8A838] text-[#0B1210] text-[10px] font-extrabold leading-tight uppercase">
+                {lastReaction}
+              </span>
+            )}
           </div>
           {oppSub && <div className="text-[11px] text-[#8C9895] mt-0.5 pl-4">{oppSub}</div>}
         </div>

@@ -28,6 +28,7 @@ export interface DotsAndBoxesState {
   winReason?: string | null;
   lastEdge: (DotsEdgeMove & { player: PlayerRole }) | null;
   lastClosedCount: number;
+  lastCapturedBoxes?: [number, number][];
   history: DotsHistoryEntry[];
   difficulty: DotsDifficulty;
 }
@@ -42,6 +43,7 @@ const ActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('undo') }),
   z.object({
     action: z.literal('restart'),
+    firstPlayer: z.enum(['A', 'B']).optional(),
     size: z.union([z.literal(3), z.literal(4), z.literal(5)]).optional(),
     difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
   }),
@@ -90,11 +92,13 @@ export const dotsAndBoxesEngine: GameEngine<
       const act = parsed.data;
       if (act.action === 'restart') {
         const swapFirst = act.size === undefined && act.difficulty === undefined;
-        const nextStarter: PlayerRole = swapFirst
-          ? (state.startingPlayer ?? 'A') === 'A'
-            ? 'B'
-            : 'A'
-          : 'A';
+        const nextStarter: PlayerRole =
+          act.firstPlayer ??
+          (swapFirst
+            ? (state.startingPlayer ?? 'A') === 'A'
+              ? 'B'
+              : 'A'
+            : 'A');
         const nextRound = swapFirst ? (state.round ?? 1) + 1 : 1;
         const next = createEmptyBoard(
           act.size ?? state.size ?? 3,
@@ -155,6 +159,7 @@ export const dotsAndBoxesEngine: GameEngine<
     }
 
     let closed = 0;
+    const capturedBoxes: [number, number][] = [];
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
         if (
@@ -165,6 +170,7 @@ export const dotsAndBoxesEngine: GameEngine<
           vEdges[r][c + 1] !== null
         ) {
           boxes[r][c] = player;
+          capturedBoxes.push([r, c]);
           closed++;
         }
       }
@@ -197,6 +203,7 @@ export const dotsAndBoxesEngine: GameEngine<
         winReason,
         lastEdge: { type, row, col, player },
         lastClosedCount: closed,
+        lastCapturedBoxes: capturedBoxes,
         history,
       },
       valid: true,

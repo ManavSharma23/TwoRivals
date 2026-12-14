@@ -16,6 +16,7 @@ export interface ManagedRoom {
   state: RoomState;
   format?: MatchFormat;
   fixedGameId?: GameId;
+  matchCount: number;
   reconnectTimers: Partial<Record<PlayerRole, ReturnType<typeof setTimeout>>>;
   rematchVotes: Set<PlayerRole>;
   createdAtMs: number;
@@ -47,6 +48,7 @@ export class RoomManager {
         currentGameIndex: 0,
       },
       format,
+      matchCount: 0,
       reconnectTimers: {},
       rematchVotes: new Set(),
       createdAtMs: Date.now(),
@@ -78,6 +80,7 @@ export class RoomManager {
         currentGameIndex: 0,
       },
       fixedGameId,
+      matchCount: 0,
       reconnectTimers: {},
       rematchVotes: new Set(),
       createdAtMs: Date.now(),
@@ -134,7 +137,7 @@ export class RoomManager {
     }
     room.reconnectTimers[role] = setTimeout(() => {
       onGraceExpired(room, role);
-    }, 10000);
+    }, 20_000);
 
     return { room, role };
   }

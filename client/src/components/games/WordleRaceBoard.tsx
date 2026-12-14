@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PlayerRole } from '@tworivals/shared';
+import { isValidWordleWord, PlayerRole } from '@tworivals/shared';
 import { Delete, Eye } from 'lucide-react';
 import { sound } from '../../lib/sound';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
@@ -195,6 +195,10 @@ export function WordleRaceBoard({
       triggerShake('Not enough letters');
       return;
     }
+    if (!isValidWordleWord(currentGuess)) {
+      triggerShake('Not in word list');
+      return;
+    }
     onMove({ word: currentGuess });
     setCurrentGuess('');
   }, [canType, currentGuess, onMove, triggerShake]);
@@ -279,10 +283,12 @@ export function WordleRaceBoard({
 
   const statusTitle = state.winner
     ? state.winner === yourRole
-      ? 'Solved!'
+      ? `Solved in ${isSolvedRowIdx + 1 || state.myGuesses.length} guesses!`
       : state.winner === 'draw'
-        ? 'Draw'
-        : `${opponentName} wins`
+        ? 'Draw!'
+        : oppSolved
+          ? `${opponentName} solved it in ${oppSolvedRowIdx + 1}!`
+          : `${opponentName} wins!`
     : 'Wordle Race';
   const statusDetail = state.winner
     ? `${winInfo?.reason ?? ''}${state.targetWord ? ` · Word: ${state.targetWord}` : ''}`
@@ -293,6 +299,15 @@ export function WordleRaceBoard({
       <div className="sr-only" aria-live="polite">
         {announcement}
       </div>
+
+      {oppSolved && !isSolved && state.winner && (
+        <div
+          role="status"
+          className="px-4 py-1.5 rounded-full bg-[#251312] border border-[#F26457]/60 text-[#F26457] text-xs font-bold"
+        >
+          {opponentName} solved it! Board locked.
+        </div>
+      )}
 
       {shakeMsg && (
         <div
@@ -439,6 +454,23 @@ export function WordleRaceBoard({
         onRematch={() => onMove({ action: 'restart' })}
         onReview={() => setReviewingBoard(true)}
         onNewGame={onLeave}
+        extra={
+          state.targetWord ? (
+            <div className="space-y-1.5">
+              <div className="text-[11px] text-[#8C9895]">The word was</div>
+              <div className="grid grid-cols-5 gap-1.5">
+                {state.targetWord.split('').map((ch, idx) => (
+                  <div
+                    key={idx}
+                    className={`h-9 rounded-[8px] flex items-center justify-center font-extrabold text-sm ${correctClass}`}
+                  >
+                    {ch}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : undefined
+        }
       />
     ) : (
       <>

@@ -47,6 +47,7 @@ const ActionMoveSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('offer_draw') }),
   z.object({ action: z.literal('accept_draw') }),
   z.object({ action: z.literal('takeback') }),
+  z.object({ action: z.literal('timeout') }),
   z.object({
     action: z.literal('restart'),
     difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
@@ -134,6 +135,22 @@ export const chessEngine: GameEngine<ChessState, ChessMove, ChessState> = {
       if (act.action === 'resign') {
         return {
           state: { ...state, winner: opp, endReason: 'resignation', drawOfferFrom: null },
+          valid: true,
+          winner: opp,
+          nextTurn: null,
+        };
+      }
+
+      if (act.action === 'timeout') {
+        if (state.turn !== player) return { state, valid: false, error: 'NOT_YOUR_TURN' };
+        return {
+          state: {
+            ...state,
+            clocksMs: { ...state.clocksMs, [player]: 0 },
+            winner: opp,
+            endReason: 'timeout',
+            drawOfferFrom: null,
+          },
           valid: true,
           winner: opp,
           nextTurn: null,

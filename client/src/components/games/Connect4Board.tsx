@@ -15,6 +15,23 @@ function findDropRow(grid: (PlayerRole | null)[][], col: number): number {
   return -1;
 }
 
+function checkImmediateFour(grid: (PlayerRole | null)[][], row: number, col: number, player: PlayerRole): boolean {
+  const dirs: [number, number][] = [[0, 1], [1, 0], [1, 1], [1, -1]];
+  for (const [dr, dc] of dirs) {
+    let count = 1;
+    for (const sign of [1, -1]) {
+      for (let k = 1; k < 4; k++) {
+        const nr = row + dr * k * sign;
+        const nc = col + dc * k * sign;
+        if (nr < 0 || nr >= 6 || nc < 0 || nc >= 7 || grid[nr][nc] !== player) break;
+        count++;
+      }
+    }
+    if (count >= 4) return true;
+  }
+  return false;
+}
+
 export function Connect4Board({
   state,
   yourRole,
@@ -47,6 +64,7 @@ export function Connect4Board({
 }) {
   const [hoveredCol, setHoveredCol] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [threatHint, setThreatHint] = useState<boolean>(true);
   const [reviewingBoard, setReviewingBoard] = useState(false);
   const [turnTimeLeft, setTurnTimeLeft] = useState<number>(10);
 
@@ -193,6 +211,17 @@ export function Connect4Board({
     return findDropRow(state.grid, hoveredCol);
   }, [isMyTurn, hoveredCol, state.grid]);
 
+  const columnThreats = useMemo(() => {
+    if (!threatHint || state.winner) return Array(7).fill(null) as ('win' | 'block' | null)[];
+    return Array.from({ length: 7 }, (_, c) => {
+      const r = findDropRow(state.grid, c);
+      if (r === -1) return null;
+      if (checkImmediateFour(state.grid, r, c, yourRole)) return 'win';
+      if (checkImmediateFour(state.grid, r, c, oppRole)) return 'block';
+      return null;
+    });
+  }, [threatHint, state.winner, state.grid, yourRole, oppRole]);
+
   const canUndo =
     isBotMatch &&
     isMyTurn &&
@@ -227,16 +256,25 @@ export function Connect4Board({
           : statusTitle}
       </div>
 
-      {/* Floating Disc Preview Row */}
+      {/* Floating Disc Preview & Threat Hint Row */}
       <div className="grid grid-cols-7 gap-2 sm:gap-2.5 px-2 h-10 sm:h-11 items-center">
         {Array.from({ length: 7 }).map((_, c) => {
           const colPlayable = isMyTurn && state.grid[0][c] === null;
           const showPreview = colPlayable && hoveredCol === c;
+          const threat = columnThreats[c];
           return (
-            <div key={c} className="w-9 sm:w-12 flex items-center justify-center" aria-hidden="true">
-              {showPreview && (
+            <div key={c} className="w-9 sm:w-12 flex items-center justify-center relative" aria-hidden="true">
+              {showPreview ? (
                 <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-[#32E6C5] border-2 border-[#8ff5e3] translate-y-1 transition-transform duration-150" />
-              )}
+              ) : threat === 'win' ? (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#102320] border border-[#32E6C5] text-[9px] font-extrabold text-[#32E6C5]">
+                  WIN
+                </span>
+              ) : threat === 'block' ? (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#251312] border border-[#F26457] text-[9px] font-extrabold text-[#F26457]">
+                  BLOCK
+                </span>
+              ) : null}
             </div>
           );
         })}
@@ -529,6 +567,18 @@ export function Connect4Board({
                 </div>
               </div>
             )}
+
+            <label className="flex items-center justify-between pt-1 cursor-pointer">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#8C9895]">
+                Threat Hint (Win/Block)
+              </span>
+              <input
+                type="checkbox"
+                checked={threatHint}
+                onChange={(e) => setThreatHint(e.target.checked)}
+                className="accent-[#32E6C5]"
+              />
+            </label>
           </div>
         )}
 

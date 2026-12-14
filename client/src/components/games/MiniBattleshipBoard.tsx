@@ -436,7 +436,7 @@ export function MiniBattleshipBoard({
             <div className="grid grid-cols-[20px_repeat(6,1fr)] gap-1.5 sm:gap-2 mb-1.5">
               <div />
               {COL_LABELS.map((col) => (
-                <div key={col} className="text-center text-[11px] font-semibold text-[#a8bdb4] w-10 sm:w-12">
+                <div key={col} className="text-center text-[11px] font-semibold text-[#8C9895] w-10 sm:w-12">
                   {col}
                 </div>
               ))}
@@ -445,7 +445,7 @@ export function MiniBattleshipBoard({
             <div className="space-y-1.5 sm:space-y-2">
               {Array.from({ length: 6 }).map((_, y) => (
                 <div key={y} className="grid grid-cols-[20px_repeat(6,1fr)] gap-1.5 sm:gap-2 items-center">
-                  <div className="text-[11px] font-semibold text-[#a8bdb4] text-right pr-1">{y + 1}</div>
+                  <div className="text-[11px] font-semibold text-[#8C9895] text-right pr-1">{y + 1}</div>
                   {Array.from({ length: 6 }).map((__, x) => {
                     const placedShip = myEffectiveShips.find((s) =>
                       s.cells.some((c) => c.x === x && c.y === y),
@@ -463,27 +463,27 @@ export function MiniBattleshipBoard({
                         onFocus={() => setHoverCell({ x, y })}
                         onClick={() => handlePlaceCellClick(x, y)}
                         aria-label={`Square ${coordLabel(x, y)}${placedShip ? ', ship placed' : ', empty'}`}
-                        className={`relative w-10 h-10 sm:w-12 sm:h-12 rounded-xl border border-[#2a3a34] bg-[#18221e] transition-colors ${
-                          state.myPlaced ? 'cursor-default' : 'cursor-pointer hover:border-[#3f554b]'
+                        className={`relative w-10 h-10 sm:w-12 sm:h-12 rounded-[10px] border border-[#222A28] bg-[#101413] transition-colors ${
+                          state.myPlaced ? 'cursor-default' : 'cursor-pointer hover:border-[#3A4743]'
                         }`}
                       >
                         {placedShip && seg && (
                           <span
-                            className={`absolute inset-1 bg-[#10302b] border-2 border-[#2dd4bf] shadow-[0_0_12px_rgba(45,212,191,0.2)] flex items-center justify-center ${seg.roundClass} ${
+                            className={`absolute inset-1 bg-[#102320] border-2 border-[#32E6C5] flex items-center justify-center ${seg.roundClass} ${
                               seg.hasLeft ? '-left-2 border-l-0' : ''
                             } ${seg.hasRight ? '-right-2 border-r-0' : ''} ${
                               seg.hasUp ? '-top-2 border-t-0' : ''
                             } ${seg.hasDown ? '-bottom-2 border-b-0' : ''}`}
                           >
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#5eead4]/55" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#32E6C5]/65" />
                           </span>
                         )}
                         {!placedShip && isPreview && (
                           <span
-                            className={`absolute inset-0.5 rounded-xl border-2 border-dashed ${
+                            className={`absolute inset-0.5 rounded-[10px] border-2 border-dashed ${
                               previewValid
-                                ? 'bg-[#10302b]/70 border-[#2dd4bf]'
-                                : 'bg-[#3b1518]/70 border-[#fb7185]'
+                                ? 'bg-[#102320]/80 border-[#32E6C5]'
+                                : 'bg-[#251312]/80 border-[#F26457]'
                             }`}
                           />
                         )}
@@ -496,9 +496,9 @@ export function MiniBattleshipBoard({
           </div>
 
           {/* Right Panel: Your Ships */}
-          <div className="w-full max-w-sm rounded-3xl bg-[#151c19] border border-[#2a3a34] p-5 flex flex-col justify-between gap-4 shadow-2xl">
+          <div className="w-full max-w-sm rounded-[20px] bg-[#141918] border border-[#252D2B] p-5 flex flex-col justify-between gap-4">
             <div className="space-y-3">
-              <h3 className="font-grotesk font-bold text-base text-[#eaf3ee]">Your ships</h3>
+              <h3 className="font-grotesk font-bold text-base text-[#F3F6F5]">Your ships</h3>
 
               <div className="space-y-2.5">
                 {SHIP_SPECS.map((spec) => {
@@ -510,26 +510,26 @@ export function MiniBattleshipBoard({
                       type="button"
                       disabled={state.myPlaced}
                       onClick={() => setActiveShipId(spec.id)}
-                      className={`w-full rounded-2xl px-4 py-3 flex items-center justify-between border transition-all text-left ${
+                      className={`w-full rounded-[12px] px-4 py-3 flex items-center justify-between border transition-all text-left ${
                         isActive
-                          ? 'bg-[#10302b]/80 border-[#2dd4bf] shadow-[0_0_18px_rgba(45,212,191,0.16)]'
+                          ? 'bg-[#102320]/80 border-[#32E6C5]'
                           : isPlaced
-                            ? 'bg-[#18221e] border-[#2a3a34]'
-                            : 'bg-[#18221e]/70 border-[#2a3a34] hover:border-[#3f554b]'
+                            ? 'bg-[#101413] border-[#252D2B]'
+                            : 'bg-[#101413]/70 border-[#222A28] hover:border-[#3A4743]'
                       }`}
                     >
                       <div className="space-y-1.5">
-                        <div className="font-grotesk font-semibold text-sm text-[#eaf3ee]">{spec.name}</div>
+                        <div className="font-grotesk font-semibold text-sm text-[#F3F6F5]">{spec.name}</div>
                         <div className="flex items-center gap-1">
                           {Array.from({ length: spec.len }).map((_, idx) => (
                             <span
                               key={idx}
                               className={`w-3.5 h-2.5 rounded-xs ${
                                 isPlaced
-                                  ? 'bg-[#2dd4bf]'
+                                  ? 'bg-[#32E6C5]'
                                   : isActive
-                                    ? 'border border-[#2dd4bf] bg-[#2dd4bf]/20'
-                                    : 'border border-[#3f554b]'
+                                    ? 'border border-[#32E6C5] bg-[#32E6C5]/20'
+                                    : 'border border-[#3A4743]'
                               }`}
                             />
                           ))}
@@ -537,7 +537,7 @@ export function MiniBattleshipBoard({
                       </div>
                       <span
                         className={`text-xs font-semibold ${
-                          isPlaced ? 'text-[#5eead4]' : isActive ? 'text-[#2dd4bf]' : 'text-[#a8bdb4]'
+                          isPlaced ? 'text-[#32E6C5]' : isActive ? 'text-[#32E6C5]' : 'text-[#8C9895]'
                         }`}
                       >
                         {isPlaced ? 'Placed' : isActive ? 'Placing…' : 'Waiting'}
@@ -547,9 +547,9 @@ export function MiniBattleshipBoard({
                 })}
               </div>
 
-              <p className="text-[11px] leading-relaxed text-[#a8bdb4] pt-1">
+              <p className="text-[11px] leading-relaxed text-[#8C9895] pt-1">
                 Click a square to place or pick up a ship. Press{' '}
-                <kbd className="px-1 py-0.5 rounded bg-[#18221e] border border-[#2a3a34] text-[#eaf3ee]">R</kbd>{' '}
+                <kbd className="px-1 py-0.5 rounded bg-[#101413] border border-[#222A28] text-[#F3F6F5]">R</kbd>{' '}
                 to rotate. Auto-locks at 0s.
               </p>
             </div>
@@ -560,27 +560,27 @@ export function MiniBattleshipBoard({
                   type="button"
                   disabled={state.myPlaced}
                   onClick={() => setOrientation((o) => (o === 'h' ? 'v' : 'h'))}
-                  className="h-10 rounded-xl bg-[#18221e] hover:bg-[#1e2a25] border border-[#2a3a34] text-xs font-semibold text-[#eaf3ee] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
+                  className="h-10 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-xs font-semibold text-[#F3F6F5] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
                 >
-                  <RotateCw className="w-3.5 h-3.5 text-[#2dd4bf]" aria-hidden="true" />
+                  <RotateCw className="w-3.5 h-3.5 text-[#32E6C5]" aria-hidden="true" />
                   <span>{orientation === 'h' ? 'Horiz (R)' : 'Vert (R)'}</span>
                 </button>
                 <button
                   type="button"
                   disabled={state.myPlaced}
                   onClick={handleRandomize}
-                  className="h-10 rounded-xl bg-[#18221e] hover:bg-[#1e2a25] border border-[#2a3a34] text-xs font-semibold text-[#eaf3ee] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
+                  className="h-10 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-xs font-semibold text-[#F3F6F5] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
                 >
-                  <Shuffle className="w-3.5 h-3.5 text-[#2dd4bf]" aria-hidden="true" />
+                  <Shuffle className="w-3.5 h-3.5 text-[#32E6C5]" aria-hidden="true" />
                   <span>Randomize</span>
                 </button>
                 <button
                   type="button"
                   disabled={state.myPlaced || draftShips.length === 0}
                   onClick={handleClear}
-                  className="h-10 rounded-xl bg-[#18221e] hover:bg-[#1e2a25] border border-[#2a3a34] text-xs font-semibold text-[#eaf3ee] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
+                  className="h-10 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-xs font-semibold text-[#F3F6F5] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
                 >
-                  <Trash2 className="w-3.5 h-3.5 text-[#a8bdb4]" aria-hidden="true" />
+                  <Trash2 className="w-3.5 h-3.5 text-[#8C9895]" aria-hidden="true" />
                   <span>Clear</span>
                 </button>
               </div>
@@ -589,7 +589,7 @@ export function MiniBattleshipBoard({
                 type="button"
                 disabled={draftShips.length !== 3 || state.myPlaced}
                 onClick={handleReady}
-                className="w-full h-11 rounded-xl bg-[#2dd4bf] hover:bg-[#5eead4] disabled:bg-[#2a3a34] disabled:text-[#a8bdb4] text-[#04201c] font-grotesk font-bold text-sm transition cursor-pointer disabled:cursor-not-allowed"
+                className="w-full h-11 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] disabled:bg-[#222A28] disabled:text-[#8C9895] text-[#0B1210] font-grotesk font-bold text-sm transition cursor-pointer disabled:cursor-not-allowed"
               >
                 {state.myPlaced ? 'Ready — Waiting…' : 'Ready'}
               </button>
@@ -794,15 +794,15 @@ export function MiniBattleshipBoard({
         {/* Left: Enemy Waters */}
         <div className="w-full max-w-[360px] space-y-2.5">
           <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#eaf3ee]">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#ffb547]" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs font-bold text-[#F3F6F5]">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#E8A838]" aria-hidden="true" />
               <span>Enemy waters</span>
             </div>
-            <span className="text-[11px] font-bold tracking-wider uppercase text-[#5eead4] flex items-center gap-1">
+            <span className="text-[11px] font-bold tracking-wider uppercase text-[#32E6C5] flex items-center gap-1">
               {sonarMode && sonarAnchor ? (
                 <>
-                  <Radar className="w-3 h-3 text-[#ffb547]" aria-hidden="true" />
-                  <span className="text-[#ffb547]">
+                  <Radar className="w-3 h-3 text-[#E8A838]" aria-hidden="true" />
+                  <span className="text-[#E8A838]">
                     Scan {coordLabel(sonarAnchor.x, sonarAnchor.y)}–{coordLabel(sonarAnchor.x + 1, sonarAnchor.y + 1)}
                   </span>
                 </>
@@ -823,20 +823,20 @@ export function MiniBattleshipBoard({
 
           <div
             onMouseLeave={() => setBattleHover(null)}
-            className={`rounded-3xl bg-[#151c19] p-4 border-2 transition-all duration-300 ${
+            className={`rounded-[20px] bg-[#141918] p-4 border transition-colors duration-150 ${
               sonarMode
-                ? 'border-[#ffb547] shadow-[0_0_28px_rgba(255,181,71,0.2)]'
+                ? 'border-[#E8A838]'
                 : isMyTurn
-                  ? 'border-[#2dd4bf] shadow-[0_0_28px_rgba(45,212,191,0.16)]'
+                  ? 'border-[#32E6C5]'
                   : isRevealing
-                    ? 'border-[#f46a55] shadow-[0_0_28px_rgba(244,106,85,0.2)]'
-                    : 'border-[#2a3a34]'
+                    ? 'border-[#F26457]'
+                    : 'border-[#252D2B]'
             }`}
           >
             <div className="grid grid-cols-[16px_repeat(6,1fr)] gap-1.5 mb-1.5">
               <div />
               {COL_LABELS.map((col) => (
-                <div key={col} className="text-center text-[10px] font-semibold text-[#a8bdb4]">
+                <div key={col} className="text-center text-[10px] font-semibold text-[#8C9895]">
                   {col}
                 </div>
               ))}
@@ -844,7 +844,7 @@ export function MiniBattleshipBoard({
             <div className="space-y-1.5">
               {Array.from({ length: 6 }).map((_, y) => (
                 <div key={y} className="grid grid-cols-[16px_repeat(6,1fr)] gap-1.5 items-center">
-                  <div className="text-[10px] font-semibold text-[#a8bdb4] text-right pr-1">{y + 1}</div>
+                  <div className="text-[10px] font-semibold text-[#8C9895] text-right pr-1">{y + 1}</div>
                   {Array.from({ length: 6 }).map((__, x) => {
                     const shot = state.myShots.find((s) => s.x === x && s.y === y);
                     const isLatest = myLatestShot?.x === x && myLatestShot?.y === y;
@@ -891,22 +891,22 @@ export function MiniBattleshipBoard({
                           }
                         }}
                         aria-label={`Enemy square ${coordLabel(x, y)}${shot ? (shot.hit ? ', hit' : ', miss') : ', uncharted'}`}
-                        className={`relative aspect-square w-full rounded-xl border text-sm font-black flex items-center justify-center transition-all duration-150 ${
+                        className={`relative aspect-square w-full rounded-[10px] border text-sm font-black flex items-center justify-center transition-all duration-150 ${
                           inSonarHover
-                            ? 'bg-[#2b1e08] border-2 border-[#ffb547] cursor-crosshair'
+                            ? 'bg-[#241C0E] border-2 border-[#E8A838] cursor-crosshair'
                             : inLastSonar && !shot
-                              ? 'bg-[#1b2b28] border-[#ffb547]/45'
+                              ? 'bg-[#102320] border-[#E8A838]/45'
                               : shot && !shot.hit
-                                ? `bg-[#18221e] border-[#2a3a34] text-[#a8bdb4] ${isLatest && !reducedMotion ? 'animate-card-match-pop' : ''}`
+                                ? `bg-[#101413] border-[#222A28] text-[#8C9895] ${isLatest && !reducedMotion ? 'animate-card-match-pop' : ''}`
                                 : canClick
-                                  ? 'bg-[#18221e] border-[#2a3a34] hover:border-[#2dd4bf] hover:bg-[#10302b]/60 cursor-crosshair'
-                                  : 'bg-[#18221e] border-[#2a3a34] cursor-default'
+                                  ? 'bg-[#101413] border-[#222A28] hover:border-[#32E6C5] hover:bg-[#102320]/60 cursor-crosshair'
+                                  : 'bg-[#101413] border-[#222A28] cursor-default'
                         }`}
                       >
                         {/* Connected crimson hull silhouette when an enemy ship is sunk */}
                         {sunkShip && sunkSeg ? (
                           <span
-                            className={`absolute inset-0.5 bg-[#9f2320] border-2 border-[#fb7185] text-white flex items-center justify-center ${sunkSeg.roundClass} ${
+                            className={`absolute inset-0.5 bg-[#9f2320] border-2 border-[#F26457] text-white flex items-center justify-center ${sunkSeg.roundClass} ${
                               sunkSeg.hasLeft ? '-left-1.5 border-l-0' : ''
                             } ${sunkSeg.hasRight ? '-right-1.5 border-r-0' : ''} ${
                               sunkSeg.hasUp ? '-top-1.5 border-t-0' : ''
@@ -918,7 +918,7 @@ export function MiniBattleshipBoard({
                           </span>
                         ) : shot?.hit ? (
                           <span
-                            className={`w-full h-full rounded-xl bg-[#f46a55] border border-[#fb7185] text-[#2b0905] flex items-center justify-center ${
+                            className={`w-full h-full rounded-[10px] bg-[#F26457] border border-[#F26457] text-[#0B1210] flex items-center justify-center ${
                               isLatest ? 'ring-2 ring-white/85 animate-card-match-pop' : ''
                             }`}
                           >
@@ -944,8 +944,8 @@ export function MiniBattleshipBoard({
                 onClick={() => setSonarMode((v) => !v)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                   sonarMode
-                    ? 'bg-[#ffb547] text-[#2b1a00] border-[#ffb547]'
-                    : 'bg-[#151c19] text-[#eaf3ee] border-[#2a3a34] hover:border-[#ffb547]'
+                    ? 'bg-[#E8A838] text-[#0B1210] border-[#E8A838]'
+                    : 'bg-[#141918] text-[#F3F6F5] border-[#252D2B] hover:border-[#E8A838]'
                 }`}
               >
                 <Radar className="w-3.5 h-3.5" aria-hidden="true" />
@@ -959,7 +959,7 @@ export function MiniBattleshipBoard({
               </button>
 
               {state.myLastSonar && (
-                <span className="px-2.5 py-1 rounded-full bg-[#2b1e08] border border-[#ffb547]/50 text-[11px] font-bold text-[#ffc766]">
+                <span className="px-2.5 py-1 rounded-full bg-[#241C0E] border border-[#E8A838]/50 text-[11px] font-bold text-[#E8A838]">
                   {coordLabel(state.myLastSonar.x, state.myLastSonar.y)}–
                   {coordLabel(state.myLastSonar.x + 1, state.myLastSonar.y + 1)}: {state.myLastSonar.count} seg
                 </span>
@@ -972,16 +972,16 @@ export function MiniBattleshipBoard({
                 return (
                   <div
                     key={spec.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#151c19] border border-[#2a3a34] text-[11px] font-medium text-[#a8bdb4]"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#141918] border border-[#252D2B] text-[11px] font-medium text-[#8C9895]"
                   >
-                    <span className={sunk ? 'line-through text-[#f46a55]' : 'text-[#eaf3ee]'}>
+                    <span className={sunk ? 'line-through text-[#F26457]' : 'text-[#F3F6F5]'}>
                       {spec.name}
                     </span>
                     <div className="flex items-center gap-0.5">
                       {Array.from({ length: spec.len }).map((_, idx) => (
                         <span
                           key={idx}
-                          className={`w-1.5 h-1.5 rounded-full ${sunk ? 'bg-[#f46a55]' : 'bg-[#3f554b]'}`}
+                          className={`w-1.5 h-1.5 rounded-full ${sunk ? 'bg-[#F26457]' : 'bg-[#3A4743]'}`}
                         />
                       ))}
                     </div>
@@ -995,20 +995,20 @@ export function MiniBattleshipBoard({
         {/* Right: Your Fleet with Connected Naval Hulls */}
         <div className="w-full max-w-[360px] space-y-2.5">
           <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#eaf3ee]">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#2dd4bf]" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs font-bold text-[#F3F6F5]">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#32E6C5]" aria-hidden="true" />
               <span>Your fleet</span>
             </div>
-            <span className="text-[11px] font-medium text-[#a8bdb4]">
+            <span className="text-[11px] font-medium text-[#8C9895]">
               {opponentName} hit {oppHits}
             </span>
           </div>
 
-          <div className="rounded-3xl bg-[#151c19] p-4 border border-[#2a3a34]">
+          <div className="rounded-[20px] bg-[#141918] p-4 border border-[#252D2B]">
             <div className="grid grid-cols-[16px_repeat(6,1fr)] gap-1.5 mb-1.5">
               <div />
               {COL_LABELS.map((col) => (
-                <div key={col} className="text-center text-[10px] font-semibold text-[#a8bdb4]">
+                <div key={col} className="text-center text-[10px] font-semibold text-[#8C9895]">
                   {col}
                 </div>
               ))}
@@ -1016,7 +1016,7 @@ export function MiniBattleshipBoard({
             <div className="space-y-1.5">
               {Array.from({ length: 6 }).map((_, y) => (
                 <div key={y} className="grid grid-cols-[16px_repeat(6,1fr)] gap-1.5 items-center">
-                  <div className="text-[10px] font-semibold text-[#a8bdb4] text-right pr-1">{y + 1}</div>
+                  <div className="text-[10px] font-semibold text-[#8C9895] text-right pr-1">{y + 1}</div>
                   {Array.from({ length: 6 }).map((__, x) => {
                     const ship = myEffectiveShips.find((s) =>
                       s.cells.some((c) => c.x === x && c.y === y),
@@ -1028,23 +1028,23 @@ export function MiniBattleshipBoard({
                       <div
                         key={`${x}-${y}`}
                         aria-label={`Your square ${coordLabel(x, y)}${ship ? ', your ship' : ''}${shot ? (shot.hit ? ', hit' : ', miss') : ''}`}
-                        className={`relative aspect-square w-full rounded-xl border border-[#2a3a34] bg-[#18221e] text-sm font-black flex items-center justify-center ${
-                          shot && !shot.hit ? 'text-[#a8bdb4]' : ''
-                        } ${isLatest && !shot?.hit ? 'ring-1 ring-[#ffb547]/70' : ''}`}
+                        className={`relative aspect-square w-full rounded-[10px] border border-[#222A28] bg-[#101413] text-sm font-black flex items-center justify-center ${
+                          shot && !shot.hit ? 'text-[#8C9895]' : ''
+                        } ${isLatest && !shot?.hit ? 'ring-1 ring-[#E8A838]/70' : ''}`}
                       >
                         {ship && seg && (
                           <span
                             className={`absolute inset-1 border-2 flex items-center justify-center ${
                               shot?.hit
-                                ? 'bg-[#3b1518] border-[#f46a55] text-[#f46a55]'
-                                : 'bg-[#10302b] border-[#2dd4bf]'
+                                ? 'bg-[#251312] border-[#F26457] text-[#F26457]'
+                                : 'bg-[#102320] border-[#32E6C5]'
                             } ${seg.roundClass} ${seg.hasLeft ? '-left-1.5 border-l-0' : ''} ${
                               seg.hasRight ? '-right-1.5 border-r-0' : ''
                             } ${seg.hasUp ? '-top-1.5 border-t-0' : ''} ${
                               seg.hasDown ? '-bottom-1.5 border-b-0' : ''
                             } ${isLatest && shot?.hit ? 'ring-2 ring-white/80' : ''}`}
                           >
-                            {shot?.hit ? '×' : <span className="w-1.5 h-1.5 rounded-full bg-[#5eead4]/45" />}
+                            {shot?.hit ? '×' : <span className="w-1.5 h-1.5 rounded-full bg-[#32E6C5]/50" />}
                           </span>
                         )}
                         {!ship && shot ? '•' : ''}
@@ -1066,9 +1066,9 @@ export function MiniBattleshipBoard({
               return (
                 <div
                   key={spec.id}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#151c19] border border-[#2a3a34] text-[11px] font-medium text-[#a8bdb4]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#141918] border border-[#252D2B] text-[11px] font-medium text-[#8C9895]"
                 >
-                  <span className={hitsOnShip >= spec.len ? 'line-through text-[#f46a55]' : 'text-[#eaf3ee]'}>
+                  <span className={hitsOnShip >= spec.len ? 'line-through text-[#F26457]' : 'text-[#F3F6F5]'}>
                     {spec.name}
                   </span>
                   <div className="flex items-center gap-0.5">
@@ -1076,7 +1076,7 @@ export function MiniBattleshipBoard({
                       <span
                         key={idx}
                         className={`w-1.5 h-1.5 rounded-full ${
-                          idx < hitsOnShip ? 'bg-[#f46a55]' : 'bg-[#2dd4bf]'
+                          idx < hitsOnShip ? 'bg-[#F26457]' : 'bg-[#32E6C5]'
                         }`}
                       />
                     ))}

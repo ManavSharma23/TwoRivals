@@ -19,6 +19,7 @@ interface DotsState {
   winReason?: string | null;
   lastEdge?: { type: 'h' | 'v'; row: number; col: number; player: PlayerRole } | null;
   lastClosedCount?: number;
+  lastCapturedBoxes?: [number, number][];
   history?: { type: 'h' | 'v'; row: number; col: number; player: PlayerRole; closed: number }[];
   difficulty?: Difficulty;
 }
@@ -171,10 +172,14 @@ export function DotsAndBoxesBoard({
         ? 'Draw!'
         : `${oppDisplayName} wins!`
     : isMyTurn
-      ? (state.lastClosedCount ?? 0) > 0
-        ? 'Box claimed! Go again'
-        : 'Your turn'
-      : `${oppDisplayName} is thinking…`;
+      ? (state.lastClosedCount ?? 0) > 1
+        ? `Chain ×${state.lastClosedCount}! Go again`
+        : (state.lastClosedCount ?? 0) > 0
+          ? 'Box claimed! Go again'
+          : 'Your turn'
+      : (state.lastClosedCount ?? 0) > 1
+        ? `${oppDisplayName} chained ×${state.lastClosedCount}!`
+        : `${oppDisplayName} is thinking…`;
 
   const statusDetail = state.winner
     ? winInfo?.reason
@@ -323,10 +328,18 @@ export function DotsAndBoxesBoard({
             const boxIsMine = boxOwner === yourRole;
             const isWinnerBox = Boolean(state.winner && state.winner !== 'draw' && boxOwner === state.winner);
             const isLoserBox = Boolean(state.winner && state.winner !== 'draw' && boxOwner && boxOwner !== state.winner);
+            const chainIdx = (state.lastCapturedBoxes ?? []).findIndex(
+              ([br, bc]) => br === r && bc === c
+            );
 
             return (
               <div key={`${gridR}-${gridC}`} className="p-1.5 flex items-center justify-center">
                 <div
+                  style={
+                    chainIdx >= 0 && !reducedMotion
+                      ? { animationDelay: `${chainIdx * 150}ms` }
+                      : undefined
+                  }
                   className={`w-full h-full rounded-[10px] flex items-center justify-center font-grotesk font-bold text-2xl sm:text-3xl leading-none transition-all ${
                     boxOwner
                       ? boxIsMine

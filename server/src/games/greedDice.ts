@@ -11,10 +11,15 @@ export interface GreedDiceState {
   round: number;
   turnsInRound: 0 | 1;
   bustNumber: number;
+  startingPlayer?: PlayerRole;
+  lastEvent?: { player: PlayerRole; type: 'roll' | 'bank' | 'bust'; value: number } | null;
   winner: PlayerRole | null;
 }
 
-const MoveSchema = z.object({ action: z.enum(['roll', 'bank']) });
+const MoveSchema = z.union([
+  z.object({ action: z.enum(['roll', 'bank']) }),
+  z.object({ action: z.literal('restart'), firstPlayer: z.enum(['A', 'B']).optional() }),
+]);
 
 export function bustNumberForRound(round: number): number {
   return ((round - 1) % 6) + 1;
@@ -69,7 +74,7 @@ function advanceTurn(
 
 export const greedDiceEngine: GameEngine<
   GreedDiceState,
-  { action: 'roll' | 'bank' },
+  { action: 'roll' | 'bank' } | { action: 'restart'; firstPlayer?: PlayerRole },
   GreedDiceState
 > = {
   id: 'greed_dice',
@@ -83,26 +88,45 @@ export const greedDiceEngine: GameEngine<
       round: 1,
       turnsInRound: 0,
       bustNumber: 1,
+      startingPlayer: 'A',
+      lastEvent: null,
       winner: null,
     };
   },
   validateAndApplyMove(state, player, rawMove): MoveResult<GreedDiceState> {
-    if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
-    if (state.turn !== player) return { state, valid: false, error: 'NOT_YOUR_TURN' };
     const parsed = MoveSchema.safeParse(rawMove);
     if (!parsed.success) return { state, valid: false, error: 'INVALID_MOVE' };
+    if (parsed.data.action === 'restart') {
+      const nextStarter: PlayerRole =
+        parsed.data.firstPlayer ?? ((state.startingPlayer ?? 'A') === 'A' ? 'B' : 'A');
+      return {
+        state: {
+          ...greedDiceEngine.init(),
+          turn: nextStarter,
+          startingPlayer: nextStarter,
+        },
+        valid: true,
+        nextTurn: nextStarter,
+      };
+    }
+
+    if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
+    if (state.turn !== player) return { state, valid: false, error: 'NOT_YOUR_TURN' };
 
     const opp: PlayerRole = player === 'A' ? 'B' : 'A';
     if (parsed.data.action === 'roll') {
       const roll = crypto.randomInt(1, 7);
       if (roll === state.bustNumber) {
         return {
-          state: advanceTurn(state, opp, {
-            scores: state.scores,
-            lastRoll: roll,
-            busted: true,
-            winner: null,
-          }),
+          state: {
+            ...advanceTurn(state, opp, {
+              scores: state.scores,
+              lastRoll: roll,
+              busted: true,
+              winner: null,
+            }),
+            lastEvent: { player, type: 'bust', value: roll },
+          },
           valid: true,
           nextTurn: opp,
         };
@@ -117,6 +141,7 @@ export const greedDiceEngine: GameEngine<
             turnPoints: 0,
             lastRoll: roll,
             busted: false,
+            lastEvent: { player, type: 'roll', value: roll },
             winner: player,
           },
           valid: true,
@@ -125,22 +150,32 @@ export const greedDiceEngine: GameEngine<
         };
       }
       return {
-        state: { ...state, turnPoints, lastRoll: roll, busted: false },
+        state: {
+          ...state,
+          turnPoints,
+          lastRoll: roll,
+          busted: false,
+          lastEvent: { player, type: 'roll', value: roll },
+        },
         valid: true,
         nextTurn: player,
       };
     }
 
     // bank
+    const bankedVal = state.turnPoints;
     const scores = { ...state.scores, [player]: state.scores[player] + state.turnPoints };
     const winner = scores[player] >= 50 ? player : null;
     return {
-      state: advanceTurn(state, opp, {
-        scores,
-        lastRoll: null,
-        busted: false,
-        winner,
-      }),
+      state: {
+        ...advanceTurn(state, opp, {
+          scores,
+          lastRoll: null,
+          busted: false,
+          winner,
+        }),
+        lastEvent: { player, type: 'bank', value: bankedVal },
+      },
       valid: true,
       winner,
       nextTurn: winner ? null : opp,

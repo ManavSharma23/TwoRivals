@@ -76,7 +76,7 @@ const GAME_TUTORIAL_STEPS: Record<GameId, [string, string, string]> = {
   gods_trump_clash: [
     'Pick a Deity and optional 1× Relic matching the active trait.',
     '6-Class Wheel adds +8 (Cosmic→Mystic→Villain→Warrior→Beast→Elemental).',
-    'Win points + tied pots; first to 4 or uncatchable lead wins!',
+    'Win points + tied pots; uncatchable majority lead wins!',
   ],
 };
 
@@ -565,7 +565,13 @@ export function GameArena({
         )}
       </AnimatePresence>
 
-      <div className="relative z-10 max-w-5xl w-full text-[#F3F6F5] font-inter">
+      <div
+        className={`relative z-10 w-full text-[#F3F6F5] font-inter ${
+          gameId === 'gods_trump_clash'
+            ? 'max-w-[1440px] mx-auto px-4 lg:px-8'
+            : 'max-w-5xl'
+        }`}
+      >
         {/* Unified Top Header Bar (with Odometer Score Flip & Floating Speech Pills) */}
         <header className="relative flex items-center justify-between gap-3 pb-3 mb-1">
           <div className="flex items-center gap-2 flex-wrap">

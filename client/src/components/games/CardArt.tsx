@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { GodCard, GodClass, GodTrait, RelicCard } from '@tworivals/shared';
 
 export const CLASS_META: Record<
@@ -259,7 +259,7 @@ export function CardBack({
 }
 
 /** Clean full-art 2:3 God Card with ZERO HTML overlays on artwork; falls back cleanly onError. */
-export function GodArt({
+export const GodArt = memo(function GodArt({
   card,
   activeTrait,
   className = '',
@@ -290,10 +290,10 @@ export function GodArt({
       )}
     </div>
   );
-}
+});
 
 /** Clean full-art 2:3 Relic Card; falls back cleanly onError. */
-export function RelicArt({
+export const RelicArt = memo(function RelicArt({
   relic,
   className = '',
 }: {
@@ -326,4 +326,4 @@ export function RelicArt({
       )}
     </div>
   );
-}
+});

@@ -359,6 +359,13 @@ export class MatchOrchestrator {
       return { choice: opts[Math.floor(Math.random() * opts.length)] };
     }
     if (gameId === 'gods_trump_clash') {
+      if (state?.pendingTraitChooser === player) {
+        const traits = ['atk', 'def', 'int', 'pwr'] as const;
+        return {
+          action: 'choose_trait',
+          trait: traits[Math.floor(Math.random() * traits.length)],
+        };
+      }
       const hand = state?.hands?.[player] ?? [];
       if (hand.length === 0) return null;
       return { cardId: hand[0].id };

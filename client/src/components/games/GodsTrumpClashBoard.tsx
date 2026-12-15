@@ -270,6 +270,54 @@ function getRelicHeadline(
   }
 }
 
+function getShowdownRelicEffect(
+  relicId: RelicId,
+  ownerRole: PlayerRole,
+  res: RoundResolution
+): { label: string; cancelled: boolean } {
+  const cancelled = Boolean(res.relicBlocked?.[ownerRole]);
+  if (cancelled) {
+    return { label: 'CANCELLED!', cancelled: true };
+  }
+  const oppToOwner: PlayerRole = ownerRole === 'A' ? 'B' : 'A';
+  switch (relicId) {
+    case 'zeus_bolt':
+    case 'mjolnir':
+    case 'shiva_trishula':
+      return { label: `+12 ${res.trait.toUpperCase()} BOOST`, cancelled: false };
+    case 'ruyi_staff': {
+      const isWarrior = res.cards[ownerRole].godClass === 'warrior';
+      return { label: isWarrior ? '+14 WARRIOR BOOST' : '+10 OVERDRIVE', cancelled: false };
+    }
+    case 'amrit_kalash':
+      return { label: '2× POINTS (+8)', cancelled: false };
+    case 'aegis_shield':
+      return {
+        label:
+          res.relics?.[oppToOwner] && res.relicBlocked?.[oppToOwner]
+            ? 'CANCELS FOE RELIC +6'
+            : '+6 AEGIS GUARD',
+        cancelled: false,
+      };
+    case 'anubis_scales':
+      return { label: 'NULLIFIES CLASS +6', cancelled: false };
+    case 'gungnir_spear':
+      return { label: 'FORCES +8 CLASS', cancelled: false };
+    case 'loki_trick':
+      return { label: `FLIPS TRAIT → ${res.trait.toUpperCase()}`, cancelled: false };
+    case 'pandora_box':
+      return { label: 'SWAPS BASE STATS', cancelled: false };
+    case 'isis_ankh':
+      return { label: 'TURNS LOSS → TIE', cancelled: false };
+    case 'sudarshana_chakra':
+      return { label: '-12 ENEMY DRAIN', cancelled: false };
+    case 'horus_eye':
+      return { label: 'PEEK NEXT +8', cancelled: false };
+    case 'kusanagi_blade':
+      return { label: '+10 · WINS TIES', cancelled: false };
+  }
+}
+
 function getClassStatusForRole(
   res: RoundResolution,
   role: PlayerRole
@@ -958,6 +1006,99 @@ export function GodsTrumpClashBoard({
 
   const showFullScreenClash = Boolean(res && clashPhase !== 'idle' && !isResult);
 
+  // Side Relic Reveal beside each Deity during Calc & Clash phases
+  const renderShowdownRelicSide = (role: PlayerRole, side: 'left' | 'right') => {
+    if (!res || (clashPhase !== 'calc' && clashPhase !== 'clash')) return null;
+    const relic = role === yourRole ? yourRelicUsed : oppRelicUsed;
+    if (!relic) return null;
+
+    const info = getShowdownRelicEffect(relic.id, role, res);
+    const isLeft = side === 'left';
+    const isYourSide = role === yourRole;
+    const losingSideFade =
+      clashPhase === 'clash' &&
+      clashBeat === 'impact' &&
+      res.winner !== 'draw' &&
+      res.winner !== role;
+
+    return (
+      <motion.div
+        key={`showdown-relic-${role}-${res.round}`}
+        initial={
+          reducedMotion
+            ? false
+            : { scale: 0.7, opacity: 0, x: isLeft ? 24 : -24, rotate: 0 }
+        }
+        animate={{
+          scale: losingSideFade ? 0.86 : 1,
+          opacity: losingSideFade ? 0 : 1,
+          x: 0,
+          rotate: reducedMotion ? 0 : isLeft ? -8 : 8,
+        }}
+        transition={SPRING_POP}
+        className="will-change-transform flex flex-col items-center gap-1.5 max-w-[112px] sm:max-w-[132px]"
+      >
+        <div
+          className={`relative w-16 sm:w-24 aspect-[2/3] rounded-xl border-2 overflow-hidden shadow-2xl ${
+            info.cancelled
+              ? 'border-[#F26457]/80 grayscale brightness-75'
+              : isYourSide
+                ? 'border-[#32E6C5] shadow-[0_0_24px_rgba(50,230,197,0.35)]'
+                : 'border-[#E8A838] shadow-[0_0_24px_rgba(232,168,56,0.35)]'
+          }`}
+        >
+          <RelicArt relic={relic} />
+          {info.cancelled && (
+            <>
+              {!reducedMotion && (
+                <motion.div
+                  initial={{ scale: 0.4, opacity: 0.95 }}
+                  animate={{ scale: 1.8, opacity: 0 }}
+                  transition={{ duration: 0.55, ease: 'easeOut' }}
+                  className="pointer-events-none absolute inset-0 m-auto w-14 h-14 rounded-full border-2 border-[#32E6C5]"
+                />
+              )}
+              <motion.div
+                initial={reducedMotion ? false : { scale: 1.6, rotate: -20, opacity: 0 }}
+                animate={{ scale: 1, rotate: -12, opacity: 1 }}
+                transition={SPRING_POP}
+                className="absolute inset-0 bg-black/65 flex items-center justify-center"
+              >
+                <span className="px-2 py-0.5 rounded bg-[#251312] border-2 border-[#F26457] text-[10px] sm:text-xs font-black tracking-wider text-[#F26457] line-through shadow-lg">
+                  CANCELLED!
+                </span>
+              </motion.div>
+            </>
+          )}
+        </div>
+
+        {/* Crisp Glowing Relic Info Pill */}
+        <div
+          className={`px-2 py-1 rounded-lg border text-center leading-tight shadow-lg ${
+            info.cancelled
+              ? 'bg-[#251312]/95 border-[#F26457]/65'
+              : 'bg-[#0D1110]/95 border-[#E8A838]/75'
+          }`}
+        >
+          <div className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-[#F3F6F5] truncate max-w-[116px]">
+            {relic.name}
+          </div>
+          <div
+            className={`text-[9px] sm:text-[10px] font-black mt-0.5 ${
+              info.cancelled
+                ? 'text-[#F26457] line-through'
+                : isYourSide
+                  ? 'text-[#32E6C5]'
+                  : 'text-[#E8A838]'
+            }`}
+          >
+            {info.label}
+          </div>
+        </div>
+      </motion.div>
+    );
+  };
+
   // Hero-sized Relic Power Spotlight Card component
   const renderHeroRelicCard = () => {
     if (!inspectedRelicObj || state.myLocked) return null;
@@ -1616,6 +1757,8 @@ export function GodsTrumpClashBoard({
               </div>
 
               <div className="flex items-center justify-center gap-2 sm:gap-4">
+                {renderShowdownRelicSide(yourRole, 'left')}
+
                 <div className="relative w-36 sm:w-52 aspect-[2/3] perspective-800">
                   {/* Pulsing Mint Aura + Rising Sparks behind Your Card */}
                   {!reducedMotion && (
@@ -1922,6 +2065,8 @@ export function GodsTrumpClashBoard({
                     </motion.div>
                   </motion.div>
                 </div>
+
+                {renderShowdownRelicSide(oppRole, 'right')}
               </div>
 
               {clashPhase === 'flip' ? (

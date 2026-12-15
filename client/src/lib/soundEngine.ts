@@ -208,6 +208,13 @@ class SoundEngine {
     this.tone(base * 2, base * 2, 0.04, 'sine', 0.025, 0.012);
   }
 
+  /** Escalating low-time alert beep (5s -> 1s: 720Hz -> 1040Hz) */
+  lowTimeAlert(secLeft: number) {
+    const clamped = Math.max(1, Math.min(5, secLeft));
+    const freq = 720 + (5 - clamped) * 80;
+    this.tone(freq, freq * 1.02, 0.085, 'triangle', 0.065, 0);
+  }
+
   /** Heavy card knockout impact: low bass thud + crisp metallic snap */
   cardClashImpact() {
     const ctx = this.getCtx();

@@ -14,8 +14,7 @@ import {
 
 const TRAITS: GodTrait[] = ['atk', 'def', 'int', 'pwr'];
 
-const MAX_ROUNDS = 7;
-const TARGET_WINS = 4;
+export const TOTAL_ROUNDS = Math.floor(GOD_CARDS.length / 2);
 
 const CLASS_BEATS: Record<GodClass, GodClass> = {
   cosmic: 'mystic',
@@ -243,21 +242,17 @@ export function resolveGodsRound(
     pot += 1;
   }
 
-  // 7 Rounds (First to 4 Wins), Mercy Rule & Sudden Death check
+  // Uncatchable Majority (Mercy Rule), End of Deck & Sudden Death check
   let matchWinner: PlayerRole | 'draw' | null = null;
   if (state.suddenDeath) {
     if (roundWinner !== 'draw') matchWinner = roundWinner;
-  } else if (scores.A >= TARGET_WINS && scores.A > scores.B) {
-    matchWinner = 'A';
-  } else if (scores.B >= TARGET_WINS && scores.B > scores.A) {
-    matchWinner = 'B';
   } else {
-    const remainingRounds = MAX_ROUNDS - state.round;
+    const remainingRounds = TOTAL_ROUNDS - state.round;
     if (scores.A > scores.B + remainingRounds + pot) {
       matchWinner = 'A';
     } else if (scores.B > scores.A + remainingRounds + pot) {
       matchWinner = 'B';
-    } else if (state.round >= MAX_ROUNDS) {
+    } else if (state.round >= TOTAL_ROUNDS) {
       if (scores.A > scores.B) matchWinner = 'A';
       else if (scores.B > scores.A) matchWinner = 'B';
     }
@@ -381,7 +376,7 @@ export const godsTrumpClashEngine: GameEngine<
     }
 
     const enterSuddenDeath =
-      !res.winner && (state.suddenDeath || state.round >= MAX_ROUNDS);
+      !res.winner && (state.suddenDeath || state.round >= TOTAL_ROUNDS);
 
     if (enterSuddenDeath && nextHandA.length === 0) {
       const sdPool = shuffle(GOD_CARDS);

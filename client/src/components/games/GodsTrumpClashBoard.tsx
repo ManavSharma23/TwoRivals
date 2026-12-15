@@ -398,19 +398,23 @@ export function GodsTrumpClashBoard({
   const timerRoundRef = useRef<number | null>(null);
   const lastAlertSecRef = useRef<number | null>(null);
 
+  // Full-screen slow trait splash (~2.2s) backed by lastShownSplashRoundRef
   const [activeSplash, setActiveSplash] = useState<{ round: number; trait: GodTrait } | null>(null);
-  const announcedRoundRef = useRef<number>(0);
+  const lastShownSplashRoundRef = useRef<number>(0);
   const splashTimerRef = useRef<number | null>(null);
 
   // "+18 Demolition" Trait-Pick UX state
   const [hoveredChoiceTrait, setHoveredChoiceTrait] = useState<GodTrait | null>(null);
   const [lockedChoiceTrait, setLockedChoiceTrait] = useState<GodTrait | null>(null);
   const [oppPickStage, setOppPickStage] = useState<OppPickStage>('idle');
+  const oppPickStageRef = useRef<OppPickStage>(oppPickStage);
+  oppPickStageRef.current = oppPickStage;
   const [oppScanIdx, setOppScanIdx] = useState<number>(0);
   const [oppChosenTrait, setOppChosenTrait] = useState<GodTrait | null>(null);
   const demolitionOppHandledRoundRef = useRef<number>(0);
   const oppPickStartMsRef = useRef<number>(0);
   const oppLockTimerRef = useRef<number | null>(null);
+  const prevPendingChooserRef = useRef<PlayerRole | null>(state.pendingTraitChooser);
 
   // Full-screen 4-phase Clash Showdown state machine
   const [clashPhase, setClashPhase] = useState<ClashPhase>('idle');
@@ -428,6 +432,8 @@ export function GodsTrumpClashBoard({
   const timersRef = useRef<number[]>([]);
   const winnerRef = useRef(state.winner);
   winnerRef.current = state.winner;
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
   const prevResRoundRef = useRef<number | null>(null);
   const prevRoundRef = useRef<number>(state.round);
   const prevScoresRef = useRef<{ A: number; B: number }>(state.scores);
@@ -477,13 +483,37 @@ export function GodsTrumpClashBoard({
     introTimersRef.current = [];
   }, []);
 
+  const showRoundSplash = useCallback(
+    (roundNum: number, trait: GodTrait) => {
+      if (roundNum <= lastShownSplashRoundRef.current || winnerRef.current) return;
+      lastShownSplashRoundRef.current = roundNum;
+      if (splashTimerRef.current !== null) {
+        window.clearTimeout(splashTimerRef.current);
+      }
+      setActiveSplash({ round: roundNum, trait });
+      soundEngine.whoosh();
+      splashTimerRef.current = window.setTimeout(
+        () => {
+          setActiveSplash(null);
+          splashTimerRef.current = null;
+        },
+        reducedMotion ? 550 : 2200
+      );
+    },
+    [reducedMotion]
+  );
+
+  // Moment A (Match Start): finishes opening shuffle/deal (or Skip Intro) -> fires Round Splash
   const finishIntro = useCallback(() => {
     clearIntroTimers();
     hasPlayedIntroRef.current = true;
     introDoneRef.current = true;
     setIntroStage('done');
     setIntroDone(true);
-  }, [clearIntroTimers]);
+    if (!latestStateRef.current.pendingTraitChooser) {
+      showRoundSplash(latestStateRef.current.round, latestStateRef.current.trait);
+    }
+  }, [clearIntroTimers, showRoundSplash]);
 
   // Run 54-Deity + 14-Relic Match-Start Opening once on fresh match (StrictMode-safe)
   useEffect(() => {
@@ -710,6 +740,8 @@ export function GodsTrumpClashBoard({
         setOppPickStage('idle');
         setOppChosenTrait(null);
         oppLockTimerRef.current = null;
+        // Moment C (After Opp Demolition Trait Pick): fire slow Round Splash
+        showRoundSplash(latestStateRef.current.round, latestStateRef.current.trait);
       },
       reducedMotion ? 300 : 900
     );
@@ -719,29 +751,44 @@ export function GodsTrumpClashBoard({
         oppLockTimerRef.current = null;
       }
     };
-  }, [oppPickStage, reducedMotion]);
+  }, [oppPickStage, reducedMotion, showRoundSplash]);
 
+  // Moment C (After You Demolition Trait Pick): pendingTraitChooser transitions non-null -> null
   useEffect(() => {
-    if (!introDone || state.winner || clashPhase !== 'idle') return;
-    if (state.pendingTraitChooser !== null || oppPickStage !== 'idle') return;
-    if (state.round <= announcedRoundRef.current) return;
-    announcedRoundRef.current = state.round;
-    setActiveSplash({ round: state.round, trait: state.trait });
-    soundEngine.whoosh();
-  }, [introDone, state.winner, clashPhase, state.pendingTraitChooser, oppPickStage, state.round, state.trait]);
-
-  useEffect(() => {
-    if (!activeSplash) return;
-    if (splashTimerRef.current !== null) {
-      window.clearTimeout(splashTimerRef.current);
+    const prevChooser = prevPendingChooserRef.current;
+    prevPendingChooserRef.current = state.pendingTraitChooser;
+    if (
+      prevChooser !== null &&
+      state.pendingTraitChooser === null &&
+      introDone &&
+      clashPhase === 'idle' &&
+      oppPickStage === 'idle' &&
+      !state.winner
+    ) {
+      showRoundSplash(state.round, state.trait);
     }
-    splashTimerRef.current = window.setTimeout(
-      () => {
-        setActiveSplash(null);
-        splashTimerRef.current = null;
-      },
-      reducedMotion ? 550 : 2250
-    );
+  }, [
+    state.pendingTraitChooser,
+    state.round,
+    state.trait,
+    state.winner,
+    introDone,
+    clashPhase,
+    oppPickStage,
+    showRoundSplash,
+  ]);
+
+  // StrictMode-safe splash timer cleanup (never re-runs on card clicks or round increments)
+  useEffect(() => {
+    if (activeSplash && splashTimerRef.current === null) {
+      splashTimerRef.current = window.setTimeout(
+        () => {
+          setActiveSplash(null);
+          splashTimerRef.current = null;
+        },
+        reducedMotion ? 550 : 2200
+      );
+    }
     return () => {
       if (splashTimerRef.current !== null) {
         window.clearTimeout(splashTimerRef.current);
@@ -792,7 +839,15 @@ export function GodsTrumpClashBoard({
             setClashPhase('idle');
             setActiveResolution(null);
             setClashFadingOut(false);
-
+            const cur = latestStateRef.current;
+            const oppDomPending = Boolean(
+              cur.lastResolution?.isDomination &&
+                cur.lastResolution?.winner === oppRole &&
+                demolitionOppHandledRoundRef.current < cur.round
+            );
+            if (!isReplay && !winnerRef.current && !cur.pendingTraitChooser && !oppDomPending && oppPickStageRef.current === 'idle') {
+              showRoundSplash(cur.round, cur.trait);
+            }
           }, 2050);
         }
         return;
@@ -882,11 +937,20 @@ export function GodsTrumpClashBoard({
           setClashPhase('idle');
           setActiveResolution(null);
           setClashFadingOut(false);
-
+          // Moment B (After Normal Round Clash): show next round's slow splash
+          const cur = latestStateRef.current;
+          const oppDomPending = Boolean(
+            cur.lastResolution?.isDomination &&
+              cur.lastResolution?.winner === oppRole &&
+              demolitionOppHandledRoundRef.current < cur.round
+          );
+          if (!isReplay && !winnerRef.current && !cur.pendingTraitChooser && !oppDomPending && oppPickStageRef.current === 'idle') {
+            showRoundSplash(cur.round, cur.trait);
+          }
         }
       }, clashStartMs + 1450);
     },
-    [clearChoreoTimers, reducedMotion, scheduleTimer, yourRole]
+    [clearChoreoTimers, oppRole, reducedMotion, scheduleTimer, showRoundSplash, yourRole]
   );
 
   useEffect(() => {
@@ -923,7 +987,16 @@ export function GodsTrumpClashBoard({
       setClashPhase('idle');
       setActiveResolution(null);
       setClashFadingOut(false);
-
+      // Moment B (Skip Clash): fire next round's slow splash if no trait pick pending
+      const cur = latestStateRef.current;
+      const oppDomPending = Boolean(
+        cur.lastResolution?.isDomination &&
+          cur.lastResolution?.winner === oppRole &&
+          demolitionOppHandledRoundRef.current < cur.round
+      );
+      if (!winnerRef.current && !cur.pendingTraitChooser && !oppDomPending && oppPickStageRef.current === 'idle') {
+        showRoundSplash(cur.round, cur.trait);
+      }
     }, 900);
   };
 

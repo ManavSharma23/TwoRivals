@@ -31,13 +31,25 @@
   font-family: 'Inter', 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
+.font-display {
+  font-family: 'Barlow Condensed', 'Space Grotesk', system-ui, sans-serif;
+}
+
+.font-tactical {
+  font-family: 'Barlow', 'Inter', system-ui, sans-serif;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
 @layer base {
   body {
-    background-color: #060d1c;
+    background-color: #0D1110;
+    color: #F3F6F5;
     background-image:
-      radial-gradient(circle at 15% 15%, rgba(37, 99, 235, 0.16), transparent 40%),
-      radial-gradient(circle at 85% 80%, rgba(255, 94, 77, 0.13), transparent 42%),
-      radial-gradient(circle at 50% 0%, rgba(27, 52, 99, 0.35), transparent 55%);
+      radial-gradient(circle at 15% 12%, rgba(50, 230, 197, 0.08), transparent 38%),
+      radial-gradient(circle at 85% 82%, rgba(232, 168, 56, 0.07), transparent 40%);
     background-attachment: fixed;
     min-height: 100vh;
   }
@@ -242,6 +254,344 @@
   animation: rps-right-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes coin-spin-3d {
+  0% { transform: rotateY(0deg) scale(0.82); opacity: 0.7; }
+  45% { transform: rotateY(540deg) scale(1.12); opacity: 1; }
+  85% { transform: rotateY(1040deg) scale(1.03); }
+  100% { transform: rotateY(1080deg) scale(1); }
+}
+
+@keyframes card-deal-in {
+  0% { opacity: 0; transform: translateY(16px) rotateX(28deg) scale(0.94); }
+  100% { opacity: 1; transform: translateY(0) rotateX(0deg) scale(1); }
+}
+
+@keyframes ban-stamp-pop {
+  0% { transform: scale(1.32); opacity: 0.4; }
+  60% { transform: scale(0.95); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes ban-micro-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  50% { transform: translateX(2px); }
+  75% { transform: translateX(-2px); }
+}
+
+@keyframes ban-slash-sweep {
+  0% { stroke-dashoffset: 180; opacity: 0.95; }
+  70% { stroke-dashoffset: 0; opacity: 0.9; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes pick-sweep-glow {
+  0% { opacity: 0; transform: translateX(-100%); }
+  45% { opacity: 0.65; }
+  100% { opacity: 0; transform: translateX(120%); }
+}
+
+@keyframes hero-shimmer {
+  0% { background-position: -120% 50%; }
+  100% { background-position: 220% 50%; }
+}
+
+@keyframes connector-grow {
+  0% { transform: scaleX(0); opacity: 0.4; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+
+.animate-coin-spin {
+  animation: coin-spin-3d 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-card-deal-in {
+  animation: card-deal-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-ban-stamp {
+  animation: ban-stamp-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ban-shake {
+  animation: ban-micro-shake 0.2s ease-in-out;
+}
+
+.animate-ban-slash {
+  stroke-dasharray: 180;
+  animation: ban-slash-sweep 0.26s ease-out forwards;
+}
+
+.animate-pick-sweep {
+  animation: pick-sweep-glow 0.65s ease-out forwards;
+}
+
+.animate-hero-shimmer {
+  background-size: 220% 100%;
+  animation: hero-shimmer 2.1s ease-in-out infinite;
+}
+
+.animate-connector-grow {
+  transform-origin: left center;
+  animation: connector-grow 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes titan-holo-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.55;
+  }
+  65% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.titan-holo-foil {
+  animation: titan-holo-sweep 2.8s ease-in-out infinite;
+}
+
+/* =========================================================
+   Valorant-Style Tactical Veto & Ban Draft System
+   ========================================================= */
+[data-tone="ban"] {
+  --tone: #FF4757;
+  --tone-rgb: 255, 71, 87;
+}
+[data-tone="you"] {
+  --tone: #2EE6C5;
+  --tone-rgb: 46, 230, 197;
+}
+[data-tone="bot"] {
+  --tone: #F6B02C;
+  --tone-rgb: 246, 176, 44;
+}
+[data-tone="fin"] {
+  --tone: #EAF3F1;
+  --tone-rgb: 234, 243, 241;
+}
+
+@keyframes orb-drift-a {
+  0% { transform: translate(-20px, -15px) scale(1); }
+  100% { transform: translate(35px, 28px) scale(1.08); }
+}
+@keyframes orb-drift-b {
+  0% { transform: translate(20px, 15px) scale(1.05); }
+  100% { transform: translate(-35px, -25px) scale(0.96); }
+}
+@keyframes diag-beam-sweep {
+  0% { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+  12% { opacity: 0.08; }
+  28% { transform: translateX(180%) skewX(-24deg); opacity: 0; }
+  100% { transform: translateX(180%) skewX(-24deg); opacity: 0; }
+}
+
+.animate-orb-a { animation: orb-drift-a 22s ease-in-out infinite alternate; }
+.animate-orb-b { animation: orb-drift-b 26s ease-in-out infinite alternate; }
+.animate-diag-beam { animation: diag-beam-sweep 14s ease-in-out infinite; }
+
+.draft-skew-banner {
+  clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
+}
+
+@keyframes banner-sweep {
+  0% { transform: translateX(-120%) skewX(-22deg); opacity: 0.75; }
+  100% { transform: translateX(220%) skewX(-22deg); opacity: 0; }
+}
+@keyframes banner-slide {
+  0% { opacity: 0; transform: translateX(-18px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+@keyframes ring-urgent-pulse {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.07); }
+}
+@keyframes ai-ring-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+@keyframes ai-dot-blink {
+  0%, 80%, 100% { opacity: 0.2; transform: scale(0.85); }
+  40% { opacity: 1; transform: scale(1.15); }
+}
+
+.animate-banner-sweep { animation: banner-sweep 0.9s ease-out forwards; }
+.animate-banner-slide { animation: banner-slide 0.5s cubic-bezier(.2,.8,.2,1) both; }
+.animate-ring-urgent { animation: ring-urgent-pulse 0.5s ease-in-out infinite alternate; }
+.animate-ai-spin { animation: ai-ring-spin 1.4s linear infinite; }
+.animate-ai-dot { animation: ai-dot-blink 1.2s ease-in-out infinite; }
+
+.draft-perspective {
+  perspective: 1100px;
+}
+
+@keyframes draft-deal {
+  0% {
+    opacity: 0;
+    transform: translateY(46px) rotateX(-26deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotateX(0deg) scale(1);
+  }
+}
+@keyframes draft-dealout {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotateX(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-30px) rotateX(18deg) scale(0.92);
+  }
+}
+@keyframes halo-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+@keyframes scanline-sweep {
+  0% { transform: translateY(-120%); opacity: 0.2; }
+  50% { opacity: 0.85; }
+  100% { transform: translateY(220%); opacity: 0.2; }
+}
+
+.animate-draft-deal { animation: draft-deal 0.7s cubic-bezier(.2,.9,.25,1) both; }
+.animate-draft-dealout { animation: draft-dealout 0.28s ease-in both; }
+.animate-halo-spin { animation: halo-spin 28s linear infinite; }
+.animate-scanline { animation: scanline-sweep 1.4s linear infinite; }
+
+/* Corner Lock-On Brackets (.cn) & 3D Hover/Lock Lift */
+.draft-card {
+  transform: translateY(var(--ty, 0px)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.22s cubic-bezier(.2,.8,.2,1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.draft-card.is-interactive:hover {
+  --ty: -5px;
+}
+.draft-card.is-sel,
+.draft-card.is-scan {
+  --ty: -8px;
+}
+
+.draft-card .cn {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 25;
+  border-color: var(--tone);
+  transition:
+    top 0.25s cubic-bezier(.2,.8,.2,1),
+    bottom 0.25s cubic-bezier(.2,.8,.2,1),
+    left 0.25s cubic-bezier(.2,.8,.2,1),
+    right 0.25s cubic-bezier(.2,.8,.2,1),
+    opacity 0.2s ease,
+    border-color 0.2s ease;
+}
+.draft-card .cn.tl { top: 14px; left: 14px; border-top: 2px solid var(--tone); border-left: 2px solid var(--tone); }
+.draft-card .cn.tr { top: 14px; right: 14px; border-top: 2px solid var(--tone); border-right: 2px solid var(--tone); }
+.draft-card .cn.bl { bottom: 14px; left: 14px; border-bottom: 2px solid var(--tone); border-left: 2px solid var(--tone); }
+.draft-card .cn.br { bottom: 14px; right: 14px; border-bottom: 2px solid var(--tone); border-right: 2px solid var(--tone); }
+
+.draft-card.is-sel .cn,
+.draft-card.is-scan .cn {
+  opacity: 1;
+}
+.draft-card.is-sel .cn.tl,
+.draft-card.is-scan .cn.tl { top: 6px; left: 6px; }
+.draft-card.is-sel .cn.tr,
+.draft-card.is-scan .cn.tr { top: 6px; right: 6px; }
+.draft-card.is-sel .cn.bl,
+.draft-card.is-scan .cn.bl { bottom: 6px; left: 6px; }
+.draft-card.is-sel .cn.br,
+.draft-card.is-scan .cn.br { bottom: 6px; right: 6px; }
+.draft-card.is-scan .cn {
+  border-color: #F6B02C;
+}
+
+@keyframes ban-laser-slash {
+  0% { clip-path: inset(0 100% 0 0); opacity: 1; }
+  100% { clip-path: inset(0 0 0 0); opacity: 1; }
+}
+@keyframes ban-stamp-slam {
+  0% { opacity: 0; transform: rotate(-11deg) scale(2.4); }
+  100% { opacity: 1; transform: rotate(-11deg) scale(1); }
+}
+@keyframes draft-shard-fly {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) rotate(calc(var(--rot, 0deg) + 140deg)) scale(0.35);
+  }
+}
+@keyframes draft-red-flash {
+  0% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+@keyframes draft-panel-shake {
+  0%, 100% { transform: translate(0, 0); }
+  18% { transform: translate(-5px, 2px); }
+  36% { transform: translate(5px, -2px); }
+  54% { transform: translate(-4px, -1px); }
+  72% { transform: translate(3px, 2px); }
+}
+
+.animate-ban-laser { animation: ban-laser-slash 0.45s cubic-bezier(.7,0,.2,1) forwards; }
+.animate-ban-stamp-slam { animation: ban-stamp-slam 0.5s cubic-bezier(.2,1.4,.4,1) 0.32s both; }
+.animate-shard-fly { animation: draft-shard-fly 0.7s cubic-bezier(.1,.7,.3,1) forwards; }
+.animate-red-flash { animation: draft-red-flash 0.55s ease-out forwards; }
+.animate-panel-shake { animation: draft-panel-shake 0.38s ease-in-out; }
+
+@keyframes pick-tag-pop {
+  0% { opacity: 0; transform: scale(0.3); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pick-sheen {
+  0% { transform: translateX(-130%) skewX(-22deg); opacity: 0.8; }
+  100% { transform: translateX(230%) skewX(-22deg); opacity: 0; }
+}
+@keyframes roadmap-slot-in {
+  0% { transform: scale(0.94); }
+  55% { transform: scale(1.025); }
+  100% { transform: scale(1); }
+}
+@keyframes decider-breathe {
+  0%, 100% { box-shadow: 0 0 18px rgba(234, 243, 241, 0.25), inset 0 0 14px rgba(234, 243, 241, 0.08); }
+  50% { box-shadow: 0 0 34px rgba(234, 243, 241, 0.55), inset 0 0 22px rgba(234, 243, 241, 0.16); }
+}
+@keyframes cta-glow-pulse {
+  0%, 100% { box-shadow: 0 0 18px -2px rgba(var(--tone-rgb), 0.45); }
+  50% { box-shadow: 0 0 30px 2px rgba(var(--tone-rgb), 0.78); }
+}
+@keyframes cta-shimmer-bar {
+  0% { transform: translateX(-140%) skewX(-20deg); opacity: 0; }
+  20% { opacity: 0.45; }
+  45% { transform: translateX(240%) skewX(-20deg); opacity: 0; }
+  100% { transform: translateX(240%) skewX(-20deg); opacity: 0; }
+}
+@keyframes log-entry-in {
+  0% { opacity: 0; transform: translateY(-10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.animate-pick-tag-pop { animation: pick-tag-pop 0.5s cubic-bezier(.2,1.4,.4,1) both; }
+.animate-pick-sheen { animation: pick-sheen 0.9s ease-out forwards; }
+.animate-roadmap-slot-in { animation: roadmap-slot-in 0.7s cubic-bezier(.2,.9,.25,1) both; }
+.animate-decider-breathe { animation: decider-breathe 2.4s ease-in-out infinite; }
+.animate-cta-pulse { animation: cta-glow-pulse 1.8s ease-in-out infinite; }
+.animate-cta-shimmer { animation: cta-shimmer-bar 2.2s ease-in-out infinite; }
+.animate-log-in { animation: log-entry-in 0.35s cubic-bezier(.2,.8,.2,1) both; }
+
 @media (prefers-reduced-motion: reduce) {
   .animate-dice-tumble,
   .animate-rule-pop-in,
@@ -257,7 +607,41 @@
   .animate-disc-drop,
   .animate-svg-line-draw,
   .animate-rps-left-in,
-  .animate-rps-right-in {
-    animation: none;
+  .animate-rps-right-in,
+  .animate-coin-spin,
+  .animate-card-deal-in,
+  .animate-ban-stamp,
+  .animate-ban-shake,
+  .animate-ban-slash,
+  .animate-pick-sweep,
+  .animate-hero-shimmer,
+  .animate-connector-grow,
+  .titan-holo-foil,
+  .animate-orb-a,
+  .animate-orb-b,
+  .animate-diag-beam,
+  .animate-banner-sweep,
+  .animate-banner-slide,
+  .animate-ring-urgent,
+  .animate-ai-spin,
+  .animate-ai-dot,
+  .animate-draft-deal,
+  .animate-draft-dealout,
+  .animate-halo-spin,
+  .animate-scanline,
+  .animate-ban-laser,
+  .animate-ban-stamp-slam,
+  .animate-shard-fly,
+  .animate-red-flash,
+  .animate-panel-shake,
+  .animate-pick-tag-pop,
+  .animate-pick-sheen,
+  .animate-roadmap-slot-in,
+  .animate-decider-breathe,
+  .animate-cta-pulse,
+  .animate-cta-shimmer,
+  .animate-log-in {
+    animation: none !important;
+    transition: none !important;
   }
 }

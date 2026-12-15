@@ -27,8 +27,32 @@ export function pickBotMove(gameId: GameId, state: any): unknown {
       const s = state as GodsTrumpState;
       const hand = s.hands.B;
       if (hand.length === 0) return null;
-      const best = [...hand].sort((a, b) => b[s.trait] - a[s.trait])[0];
-      return { cardId: best.id };
+      const sorted = [...hand].sort((a, b) => b[s.trait] - a[s.trait]);
+      const best = sorted[0];
+      const weakest = sorted[sorted.length - 1];
+
+      let chosenCard = best;
+      let relicId: GodsTrumpState['relics']['B'][number] | undefined;
+
+      const availRelics = s.relics.B;
+      if (availRelics.length > 0 && (s.pot > 0 || s.suddenDeath || s.round >= 2) && crypto.randomInt(0, 10) < 5) {
+        if (best[s.trait] < 72 && availRelics.includes('loki_trick')) {
+          relicId = 'loki_trick';
+        } else if (weakest[s.trait] < 65 && availRelics.includes('pandora_box')) {
+          chosenCard = weakest;
+          relicId = 'pandora_box';
+        } else if (best.godClass === 'warrior' && availRelics.includes('ruyi_staff')) {
+          relicId = 'ruyi_staff';
+        } else if ((s.pot > 0 || best[s.trait] >= 88) && availRelics.includes('amrit_kalash')) {
+          relicId = 'amrit_kalash';
+        } else {
+          const offensivePool = availRelics.filter((r) => r !== 'loki_trick' && r !== 'pandora_box');
+          const pool = offensivePool.length > 0 ? offensivePool : availRelics;
+          relicId = pool[crypto.randomInt(0, pool.length)];
+        }
+      }
+
+      return relicId ? { cardId: chosenCard.id, relicId } : { cardId: chosenCard.id };
     }
     case 'chess': {
       const chess = new Chess(state.fen);

@@ -500,7 +500,8 @@ export function GameArena({
 
   const isChess = gameId === 'chess';
   const isWordle = gameId === 'wordle_race';
-  const showGlobalTurnClock = !isChess && !isWordle && !publicState?.winner && turnSecLeft !== null;
+  const isPantheon = gameId === 'gods_trump_clash';
+  const showGlobalTurnClock = !isChess && !isWordle && !isPantheon && !publicState?.winner && turnSecLeft !== null;
   const clockWarning = turnSecLeft !== null && turnSecLeft <= 10;
 
   let modeLabel = GAME_METADATA[gameId].name;
@@ -836,6 +837,7 @@ export function GameArena({
               state={publicState}
               yourRole={yourRole}
               opponentName={opponentName}
+              turnDeadlineMs={turnDeadlineMs}
               onLeave={onLeave}
               onRevealComplete={onRevealComplete}
               onMove={handleMove}

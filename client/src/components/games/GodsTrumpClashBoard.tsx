@@ -68,8 +68,22 @@ export interface GodsPublicState {
 }
 
 type ClashPhase = 'idle' | 'flip' | 'relic' | 'calc' | 'clash';
+type IntroStage =
+  | 'deity_cascade'
+  | 'deity_converge'
+  | 'deity_riffle'
+  | 'deity_deal'
+  | 'relic_fan'
+  | 'relic_spin'
+  | 'relic_split'
+  | 'done';
 
 const TOTAL_ROUNDS = Math.floor(GOD_CARDS.length / 2);
+// 24 representative deities (4 per class across all 6 classes) for 60fps opening cascade
+const SHOWCASE_DEITIES: GodCardType[] = (
+  ['cosmic', 'mystic', 'villain', 'warrior', 'beast', 'elemental'] as GodClass[]
+).flatMap((cls) => GOD_CARDS.filter((g) => g.godClass === cls).slice(0, 4));
+
 const TRAIT_THEME: Record<
   GodTrait,
   {
@@ -345,7 +359,20 @@ export function GodsTrumpClashBoard({
   const [reviewingBoard, setReviewingBoard] = useState(false);
   const [reducedMotion, setReducedMotion] = useState<boolean>(getPrefersReducedMotion);
 
-  const introDone = true;
+  // Epic 54-Deity & 14-Relic Match-Start Opening Intro
+  const hasPlayedIntroRef = useRef<boolean>(false);
+  const [introDone, setIntroDone] = useState<boolean>(
+    () => getPrefersReducedMotion() || !(state.round === 1 && !state.lastResolution)
+  );
+  const introDoneRef = useRef<boolean>(introDone);
+  introDoneRef.current = introDone;
+  const [introStage, setIntroStage] = useState<IntroStage>(() =>
+    getPrefersReducedMotion() || !(state.round === 1 && !state.lastResolution)
+      ? 'done'
+      : 'deity_cascade'
+  );
+  const [riffleBurst, setRiffleBurst] = useState<number>(0);
+  const introTimersRef = useRef<number[]>([]);
 
   // Perimeter timer state
   const [remainingMs, setRemainingMs] = useState<number>(25000);
@@ -417,6 +444,88 @@ export function GodsTrumpClashBoard({
     timersRef.current.push(id);
     return id;
   }, []);
+
+  const clearIntroTimers = useCallback(() => {
+    for (const id of introTimersRef.current) window.clearTimeout(id);
+    introTimersRef.current = [];
+  }, []);
+
+  const finishIntro = useCallback(() => {
+    clearIntroTimers();
+    hasPlayedIntroRef.current = true;
+    introDoneRef.current = true;
+    setIntroStage('done');
+    setIntroDone(true);
+  }, [clearIntroTimers]);
+
+  // Run 54-Deity + 14-Relic Match-Start Opening once on fresh match (StrictMode-safe)
+  useEffect(() => {
+    if (introDoneRef.current || hasPlayedIntroRef.current) return;
+    if (reducedMotion || state.round !== 1 || state.lastResolution) {
+      finishIntro();
+      return;
+    }
+
+    hasPlayedIntroRef.current = true;
+    setIntroStage('deity_cascade');
+    soundEngine.whoosh();
+
+    const pushTimer = (fn: () => void, ms: number) => {
+      introTimersRef.current.push(window.setTimeout(fn, ms));
+    };
+
+    // Act 1: 54 Deities Cascade (0->3.2s) -> Converge (3.2->3.7s) -> Riffle (3.7->4.5s) -> Deal (4.5->4.9s)
+    pushTimer(() => {
+      setIntroStage('deity_converge');
+      soundEngine.whoosh();
+    }, 3200);
+
+    pushTimer(() => {
+      setIntroStage('deity_riffle');
+      setRiffleBurst(1);
+      soundEngine.rouletteTick();
+    }, 3700);
+    pushTimer(() => {
+      setRiffleBurst(2);
+      soundEngine.rouletteTick();
+    }, 3950);
+    pushTimer(() => {
+      setRiffleBurst(3);
+      soundEngine.rouletteTick();
+    }, 4200);
+
+    pushTimer(() => {
+      setIntroStage('deity_deal');
+      sound.flip();
+    }, 4500);
+
+    // Act 2: 14 Relics Fan (4.9->7.3s) -> Spin Shuffle (7.3->7.8s) -> 7/7 Split (7.8->8.3s)
+    pushTimer(() => {
+      setIntroStage('relic_fan');
+      soundEngine.relicActivate();
+    }, 4900);
+
+    pushTimer(() => {
+      setIntroStage('relic_spin');
+      soundEngine.rouletteTick();
+    }, 7300);
+
+    pushTimer(() => {
+      setIntroStage('relic_split');
+      sound.flip();
+    }, 7800);
+
+    pushTimer(() => {
+      finishIntro();
+    }, 8300);
+
+    return () => {
+      clearIntroTimers();
+      if (!introDoneRef.current) {
+        hasPlayedIntroRef.current = false;
+      }
+    };
+  }, [reducedMotion, state.round, state.lastResolution, clearIntroTimers, finishIntro]);
 
   // Perimeter timer loop + <= 5s escalating beeps (pauses cleanly during intro & trait splash)
   useEffect(() => {
@@ -1141,9 +1250,270 @@ export function GodsTrumpClashBoard({
     );
   };
 
+  const renderMatchIntro = () => {
+    if (introDone || introStage === 'done') return null;
+
+    const isAct1 =
+      introStage === 'deity_cascade' ||
+      introStage === 'deity_converge' ||
+      introStage === 'deity_riffle' ||
+      introStage === 'deity_deal';
+
+    return (
+      <div className="fixed inset-0 z-50 bg-[#070B0A]/90 backdrop-blur-md flex flex-col items-center justify-center p-4 overflow-hidden">
+        {/* Top-Right Skip Intro Button */}
+        <button
+          type="button"
+          onClick={() => {
+            sound.click();
+            finishIntro();
+          }}
+          className="fixed top-5 right-5 z-[60] inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#141918] hover:bg-[#1E2624] border border-[#32E6C5]/50 text-xs font-bold text-[#F3F6F5] cursor-pointer"
+        >
+          <FastForward className="w-3.5 h-3.5 text-[#32E6C5]" aria-hidden="true" />
+          Skip Intro
+        </button>
+
+        {isAct1 ? (
+          <div className="relative w-full max-w-5xl flex flex-col items-center gap-6">
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="text-center"
+            >
+              <div className="text-xs font-black uppercase tracking-[0.28em] text-[#32E6C5]">
+                Act I · Pantheon Deck
+              </div>
+              <h2 className="font-grotesk text-3xl sm:text-5xl font-black tracking-tight text-[#F3F6F5] mt-1">
+                54 MYTHIC DEITIES
+              </h2>
+            </motion.div>
+
+            {/* Cascade -> Converge -> Riffle -> Deal Stage */}
+            <div className="relative w-full h-[320px] sm:h-[360px] flex items-center justify-center">
+              {introStage === 'deity_cascade' && (
+                <div className="w-full flex flex-col gap-2.5 overflow-hidden">
+                  {[0, 1, 2].map((row) => {
+                    const rowCards = SHOWCASE_DEITIES.slice(row * 8, row * 8 + 8);
+                    const dir = row % 2 === 0 ? -1 : 1;
+                    return (
+                      <motion.div
+                        key={row}
+                        initial={{ x: dir * -90, opacity: 0 }}
+                        animate={{ x: dir * 60, opacity: 1 }}
+                        transition={{ duration: 3.1, ease: 'linear' }}
+                        className="will-change-transform flex items-center justify-center gap-2 sm:gap-3"
+                      >
+                        {rowCards.map((card, idx) => (
+                          <div
+                            key={`${card.id}-${idx}`}
+                            className="w-16 sm:w-20 aspect-[2/3] rounded-lg overflow-hidden border border-white/15 shrink-0 bg-[#141918]"
+                          >
+                            <img
+                              src={card.imageUrl}
+                              alt={card.name}
+                              decoding="async"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        ))}
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {introStage === 'deity_converge' && (
+                <div className="relative w-full h-full flex items-center justify-center">
+                  {SHOWCASE_DEITIES.slice(0, 16).map((card, idx) => {
+                    const angle = (idx / 16) * Math.PI * 2;
+                    const startX = Math.cos(angle) * 260;
+                    const startY = Math.sin(angle) * 140;
+                    return (
+                      <motion.div
+                        key={`conv-${card.id}`}
+                        initial={{ x: startX, y: startY, scale: 0.9, opacity: 0.95 }}
+                        animate={{
+                          x: 0,
+                          y: 0,
+                          scale: 0.78,
+                          rotate: ((idx % 5) - 2) * 3,
+                          opacity: 1,
+                        }}
+                        transition={{ duration: 0.45, delay: idx * 0.012, ease: KNOCKOUT_EASE }}
+                        className="will-change-transform absolute w-24 sm:w-28"
+                      >
+                        <CardBack />
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {introStage === 'deity_riffle' && (
+                <div className="relative flex items-center justify-center w-64 h-48">
+                  <motion.div
+                    key={`left-half-${riffleBurst}`}
+                    initial={{ x: -68, rotate: -10 }}
+                    animate={{ x: [-68, -14, -68], rotate: [-10, -2, -10] }}
+                    transition={{ duration: 0.24, ease: 'easeInOut' }}
+                    className="will-change-transform absolute w-24 sm:w-28"
+                  >
+                    <CardBack variant="mint" />
+                  </motion.div>
+                  <motion.div
+                    key={`right-half-${riffleBurst}`}
+                    initial={{ x: 68, rotate: 10 }}
+                    animate={{ x: [68, 14, 68], rotate: [10, 2, 10] }}
+                    transition={{ duration: 0.24, ease: 'easeInOut' }}
+                    className="will-change-transform absolute w-24 sm:w-28"
+                  >
+                    <CardBack variant="amber" />
+                  </motion.div>
+                  {[0, 1, 2, 3].map((f) => (
+                    <motion.div
+                      key={`flutter-${riffleBurst}-${f}`}
+                      initial={{ y: -20, x: f % 2 === 0 ? -32 : 32, opacity: 0.9, scale: 0.9 }}
+                      animate={{ y: 0, x: 0, opacity: 0.2, scale: 1 }}
+                      transition={{ duration: 0.2, delay: f * 0.04 }}
+                      className="will-change-transform absolute w-24 sm:w-28"
+                    >
+                      <CardBack />
+                    </motion.div>
+                  ))}
+                </div>
+              )}
+
+              {introStage === 'deity_deal' && (
+                <div className="relative flex items-center justify-center w-full h-full">
+                  {[0, 1, 2, 3].map((i) => {
+                    const spread = (i - 1.5) * 84;
+                    return (
+                      <motion.div
+                        key={`deal-you-${i}`}
+                        initial={{ x: 0, y: 0, scale: 0.85, opacity: 1 }}
+                        animate={{ x: spread, y: 240, scale: 0.95, opacity: 0 }}
+                        transition={{ duration: 0.36, delay: i * 0.05, ease: KNOCKOUT_EASE }}
+                        className="will-change-transform absolute w-20 sm:w-24"
+                      >
+                        <CardBack variant="mint" />
+                      </motion.div>
+                    );
+                  })}
+                  {[0, 1, 2, 3].map((i) => {
+                    const spread = (i - 1.5) * 84;
+                    return (
+                      <motion.div
+                        key={`deal-opp-${i}`}
+                        initial={{ x: 0, y: 0, scale: 0.85, opacity: 1 }}
+                        animate={{ x: spread, y: -240, scale: 0.95, opacity: 0 }}
+                        transition={{ duration: 0.36, delay: i * 0.05, ease: KNOCKOUT_EASE }}
+                        className="will-change-transform absolute w-20 sm:w-24"
+                      >
+                        <CardBack variant="amber" />
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* Act 2: 14 Ancient Relics Fan -> Spin Shuffle -> 7/7 Split */
+          <div className="relative w-full max-w-5xl flex flex-col items-center gap-6">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 m-auto w-[460px] h-[460px] rounded-full"
+              style={{
+                background: 'radial-gradient(circle, rgba(232,168,56,0.22) 0%, transparent 70%)',
+              }}
+            />
+
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="relative z-10 text-center"
+            >
+              <div className="text-xs font-black uppercase tracking-[0.28em] text-[#E8A838]">
+                Act II · Split 7 &amp; 7
+              </div>
+              <h2 className="font-grotesk text-3xl sm:text-5xl font-black tracking-tight text-[#F3F6F5] mt-1">
+                14 ANCIENT RELICS
+              </h2>
+            </motion.div>
+
+            <div className="relative z-10 w-full min-h-[260px] flex items-center justify-center">
+              {introStage === 'relic_fan' && (
+                <div className="grid grid-cols-7 gap-2 sm:gap-3 max-w-3xl w-full">
+                  {RELIC_CARDS.map((relic, idx) => (
+                    <motion.div
+                      key={relic.id}
+                      initial={{ scale: 0.65, y: 20, opacity: 0 }}
+                      animate={{ scale: 1, y: 0, opacity: 1 }}
+                      transition={{ duration: 0.35, delay: idx * 0.04, ease: KNOCKOUT_EASE }}
+                      className="will-change-transform rounded-xl border border-[#E8A838]/70 overflow-hidden bg-[#141918] shadow-lg"
+                    >
+                      <RelicArt relic={relic} />
+                    </motion.div>
+                  ))}
+                </div>
+              )}
+
+              {introStage === 'relic_spin' && (
+                <motion.div
+                  initial={{ scale: 1.25, rotate: 0 }}
+                  animate={{ scale: 0.92, rotate: 360 }}
+                  transition={{ duration: 0.45, ease: KNOCKOUT_EASE }}
+                  className="will-change-transform relative w-28 sm:w-32 rounded-2xl border-2 border-[#E8A838] overflow-hidden shadow-2xl"
+                >
+                  <RelicArt relic={RELIC_CARDS[0]} />
+                </motion.div>
+              )}
+
+              {introStage === 'relic_split' && (
+                <div className="relative flex items-center justify-center w-full h-56">
+                  {Array.from({ length: 7 }).map((_, i) => {
+                    const spread = (i - 3) * 52;
+                    return (
+                      <motion.div
+                        key={`relic-you-${i}`}
+                        initial={{ x: 0, y: 0, scale: 0.8, opacity: 1 }}
+                        animate={{ x: spread, y: 220, scale: 0.85, opacity: 0 }}
+                        transition={{ duration: 0.4, delay: i * 0.03, ease: KNOCKOUT_EASE }}
+                        className="will-change-transform absolute w-14 sm:w-16 rounded-xl border border-[#32E6C5] overflow-hidden"
+                      >
+                        <RelicArt relic={RELIC_CARDS[i]} />
+                      </motion.div>
+                    );
+                  })}
+                  {Array.from({ length: 7 }).map((_, i) => {
+                    const spread = (i - 3) * 52;
+                    return (
+                      <motion.div
+                        key={`relic-opp-${i}`}
+                        initial={{ x: 0, y: 0, scale: 0.8, opacity: 1 }}
+                        animate={{ x: spread, y: -220, scale: 0.85, opacity: 0 }}
+                        transition={{ duration: 0.4, delay: i * 0.03, ease: KNOCKOUT_EASE }}
+                        className="will-change-transform absolute w-14 sm:w-16 rounded-xl border border-[#E8A838] overflow-hidden"
+                      >
+                        <RelicArt relic={RELIC_CARDS[i + 7]} />
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="w-full font-inter select-none">
+      {/* EPIC 54-DEITY & 14-RELIC MATCH-START OPENING */}
+      {renderMatchIntro()}
+
       {/* FULL-SCREEN PULSING RED LOW-TIME VIGNETTE (<= 5s) */}
       {isCriticalTime && (
         <div

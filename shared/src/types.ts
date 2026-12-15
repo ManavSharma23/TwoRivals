@@ -151,6 +151,57 @@ export interface RelicCard {
   imageUrl: string;
 }
 
+export interface RoundResolution {
+  round: number;
+  trait: GodTrait;
+  originalTrait?: GodTrait;
+  cards: { A: GodCard; B: GodCard };
+  relics?: { A?: RelicId; B?: RelicId };
+  baseStats?: { A: number; B: number };
+  classBonus?: { A: number; B: number };
+  relicBonus?: { A: number; B: number };
+  relicBlocked?: { A?: boolean; B?: boolean };
+  finals: { A: number; B: number };
+  winner: PlayerRole | 'draw';
+  tieBreakNote?: string;
+  pointsAwarded: number;
+  potAfter?: number;
+  margin: number;
+  isDomination: boolean;
+}
+
+export interface GodsTrumpPublicState {
+  round: number;
+  suddenDeath: boolean;
+  trait: GodTrait;
+  pot: number;
+  scores: { A: number; B: number };
+  myHand: GodCard[];
+  myDeckCount: number;
+  myRelics: RelicId[];
+  oppHandCount: number;
+  oppDeckCount: number;
+  oppRelicCount: number;
+  myLocked: boolean;
+  oppLocked: boolean;
+  revealedOppCard: GodCard | null;
+  lastResolution: RoundResolution | null;
+  roundLog?: RoundResolution[];
+  winner: PlayerRole | 'draw' | null;
+  pendingTraitChooser: PlayerRole | null;
+  dominationMargin?: number;
+}
+
+export type GodsTrumpMove =
+  | {
+      cardId: string;
+      relicId?: RelicId;
+    }
+  | {
+      action: 'choose_trait';
+      trait: GodTrait;
+    };
+
 // Greed Dice round chaos rules
 export type GreedChaosRuleId =
   | 'ones_out'

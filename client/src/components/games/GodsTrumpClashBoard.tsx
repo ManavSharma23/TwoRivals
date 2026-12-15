@@ -5,10 +5,13 @@ import {
   GodCard as GodCardType,
   GodClass,
   GodTrait,
+  GodsTrumpMove,
+  GodsTrumpPublicState,
   PlayerRole,
   RELIC_CARDS,
   RelicCard,
   RelicId,
+  RoundResolution,
 } from '@tworivals/shared';
 import {
   Compass,
@@ -30,42 +33,8 @@ import { sound } from '../../lib/sound';
 import { soundEngine } from '../../lib/soundEngine';
 import { ArenaResultCard } from './GameShell';
 
-export interface RoundResolution {
-  round: number;
-  trait: GodTrait;
-  originalTrait?: GodTrait;
-  cards: { A: GodCardType; B: GodCardType };
-  relics?: { A?: RelicId; B?: RelicId };
-  baseStats?: { A: number; B: number };
-  classBonus?: { A: number; B: number };
-  relicBonus?: { A: number; B: number };
-  relicBlocked?: { A?: boolean; B?: boolean };
-  finals: { A: number; B: number };
-  winner: PlayerRole | 'draw';
-  tieBreakNote?: string;
-  pointsAwarded: number;
-  potAfter?: number;
-}
-
-export interface GodsPublicState {
-  round: number;
-  suddenDeath: boolean;
-  trait: GodTrait;
-  pot: number;
-  scores: { A: number; B: number };
-  myHand: GodCardType[];
-  myDeckCount: number;
-  myRelics: RelicId[];
-  oppHandCount: number;
-  oppDeckCount: number;
-  oppRelicCount: number;
-  myLocked: boolean;
-  oppLocked: boolean;
-  revealedOppCard: GodCardType | null;
-  lastResolution: RoundResolution | null;
-  roundLog?: RoundResolution[];
-  winner?: PlayerRole | 'draw' | null;
-}
+export type { GodsTrumpMove, RoundResolution };
+export type GodsPublicState = GodsTrumpPublicState;
 
 type ClashPhase = 'idle' | 'flip' | 'relic' | 'calc' | 'clash';
 type IntroStage =
@@ -348,7 +317,7 @@ export function GodsTrumpClashBoard({
   turnDeadlineMs?: number | null;
   onLeave?: () => void;
   onRevealComplete?: () => void;
-  onMove: (move: { cardId: string; relicId?: RelicId }) => void;
+  onMove: (move: GodsTrumpMove) => void;
 }) {
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const [selectedRelic, setSelectedRelic] = useState<RelicId | undefined>(undefined);
@@ -380,7 +349,6 @@ export function GodsTrumpClashBoard({
   const timerRoundRef = useRef<number | null>(null);
   const lastAlertSecRef = useRef<number | null>(null);
 
-  // Full-screen slow trait splash (~2.25s) firing after EVERY round
   const [activeSplash, setActiveSplash] = useState<{ round: number; trait: GodTrait } | null>(null);
   const announcedRoundRef = useRef<number>(0);
   const splashTimerRef = useRef<number | null>(null);
@@ -474,7 +442,7 @@ export function GodsTrumpClashBoard({
       introTimersRef.current.push(window.setTimeout(fn, ms));
     };
 
-    // Act 1: 54 Deities Cascade (0->3.2s) -> Converge (3.2->3.7s) -> Riffle (3.7->4.5s) -> Deal (4.5->4.9s)
+    // Act 1: 54 Deities Cascade (0->3.2s) -> Converge (3.2->3.7s) -> Riffle (3.7->4.5s) -> Alternating Deal 27+27 (~1.3s: 4.5->5.8s)
     pushTimer(() => {
       setIntroStage('deity_converge');
       soundEngine.whoosh();
@@ -499,7 +467,6 @@ export function GodsTrumpClashBoard({
       sound.flip();
     }, 4500);
 
-    // Act 2: 14 Relics Fan (4.9->7.3s) -> Spin Shuffle (7.3->7.8s) -> 7/7 Split (7.8->8.3s)
     pushTimer(() => {
       setIntroStage('relic_fan');
       soundEngine.relicActivate();
@@ -619,8 +586,6 @@ export function GodsTrumpClashBoard({
     }
   }, [myScore, oppScore, state.scores, yourRole, oppRole]);
 
-  // Trigger Trait Splash after EVERY round once introDone && clashPhase === 'idle'
-  // (Deliberately excludes selectedCard, selectedRelic, and myLocked from deps)
   useEffect(() => {
     if (!introDone || state.winner || clashPhase !== 'idle') return;
     if (state.round <= announcedRoundRef.current) return;
@@ -629,7 +594,6 @@ export function GodsTrumpClashBoard({
     soundEngine.whoosh();
   }, [introDone, state.winner, clashPhase, state.round, state.trait]);
 
-  // Dedicated 2.25s dismiss timer stored in splashTimerRef (never killed by card/relic clicks)
   useEffect(() => {
     if (!activeSplash) return;
     if (splashTimerRef.current !== null) {
@@ -642,7 +606,6 @@ export function GodsTrumpClashBoard({
       },
       reducedMotion ? 550 : 2250
     );
-
     return () => {
       if (splashTimerRef.current !== null) {
         window.clearTimeout(splashTimerRef.current);
@@ -693,6 +656,7 @@ export function GodsTrumpClashBoard({
             setClashPhase('idle');
             setActiveResolution(null);
             setClashFadingOut(false);
+
           }, 2050);
         }
         return;
@@ -754,7 +718,11 @@ export function GodsTrumpClashBoard({
 
         scheduleTimer(() => {
           setClashBeat('impact');
+          const knockoutMargin = Math.abs(r.finals.A - r.finals.B);
           soundEngine.cardClashImpact();
+          if (r.winner !== 'draw' && knockoutMargin >= 18) {
+            soundEngine.matchPointSwell();
+          }
           setTableShake(true);
           scheduleTimer(() => setTableShake(false), 260);
 
@@ -778,6 +746,7 @@ export function GodsTrumpClashBoard({
           setClashPhase('idle');
           setActiveResolution(null);
           setClashFadingOut(false);
+
         }
       }, clashStartMs + 1450);
     },
@@ -818,6 +787,7 @@ export function GodsTrumpClashBoard({
       setClashPhase('idle');
       setActiveResolution(null);
       setClashFadingOut(false);
+
     }, 900);
   };
 
@@ -860,7 +830,7 @@ export function GodsTrumpClashBoard({
     setSelectedRelic(undefined);
   };
 
-  // Perimeter timer derived state (paused during opening intro & trait splash)
+  // Perimeter timer derived state (paused during opening intro, trait splash, or opponent trait-pick)
   const timerPausedByOverlay = !introDone || activeSplash !== null;
   const timerProgress =
     state.myLocked || timerPausedByOverlay
@@ -930,41 +900,61 @@ export function GodsTrumpClashBoard({
   const yourCardIsTitan = res ? res.cards[yourRole][displayTrait] >= 95 : false;
   const oppCardIsTitan = res ? res.cards[oppRole][displayTrait] >= 95 : false;
   const showOutcomeImpact = Boolean(res && clashPhase === 'clash' && clashBeat === 'impact');
-  const margin = res ? Math.abs(res.finals.A - res.finals.B) : 0;
+  const margin = res ? (res.margin ?? Math.abs(res.finals.A - res.finals.B)) : 0;
   const isPhotoFinish = Boolean(
     showOutcomeImpact && res && res.winner !== 'draw' && margin >= 1 && margin <= 3
   );
+  const isDemolitionImpact = Boolean(
+    showOutcomeImpact && res && res.winner !== 'draw' && margin >= 18
+  );
 
-  // Full-screen card motion: Phase 4 Winner surge / Loser smooth fade-out / Tie bounce
+  // Full-screen card motion: Angled stance + Phase 4 Winner surge / Loser smooth fade-out / Tie bounce
   const getStageCardMotion = (role: PlayerRole) => {
     const isLeft = role === yourRole;
-    if (!res || clashPhase !== 'clash' || reducedMotion) {
-      return { x: 0, y: 0, scale: 1, opacity: 1 };
+    const baseStance = reducedMotion ? 0 : isLeft ? 6 : -6;
+    if (!res || reducedMotion) {
+      return { x: 0, y: 0, scale: 1, opacity: 1, rotateY: 0 };
+    }
+    if (clashPhase === 'flip') {
+      return { x: 0, y: 0, scale: 1, opacity: 1, rotateY: baseStance };
+    }
+    if (clashPhase !== 'clash') {
+      return { x: 0, y: 0, scale: 1, opacity: 1, rotateY: baseStance };
     }
     if (res.winner === 'draw') {
       if (clashBeat === 'windup') {
-        return { x: isLeft ? -14 : 14, y: 0, scale: 1, opacity: 1 };
+        return { x: isLeft ? -14 : 14, y: 0, scale: 1, opacity: 1, rotateY: baseStance };
       }
-      return { x: [isLeft ? 48 : -48, 0], y: 0, scale: [1.05, 1], opacity: 1 };
+      return { x: [isLeft ? 48 : -48, 0], y: 0, scale: [1.05, 1], opacity: 1, rotateY: baseStance };
     }
     const isWinner = res.winner === role;
     if (clashBeat === 'windup') {
-      return { x: isWinner ? (isLeft ? -14 : 14) : 0, y: 0, scale: 1, opacity: 1 };
+      return { x: isWinner ? (isLeft ? -14 : 14) : 0, y: 0, scale: 1, opacity: 1, rotateY: baseStance };
     }
     if (isWinner) {
-      return { x: isLeft ? 28 : -28, y: -6, scale: 1.08, opacity: 1 };
+      return { x: isLeft ? 28 : -28, y: -6, scale: margin >= 18 ? 1.12 : 1.08, opacity: 1, rotateY: 0 };
     }
     // Losing card recoils, shrinks gently, and smoothly fades out over 0.55s ease-out
-    return { x: isLeft ? -28 : 28, y: 16, scale: 0.84, opacity: 0 };
+    return { x: isLeft ? -28 : 28, y: 16, scale: 0.84, opacity: 0, rotateY: baseStance };
   };
 
-  // Tug-of-war bar ratio
+  // Live step-by-step Tug-of-War bar ratio: surges as Base -> +8 Class -> +Relic land
   const tugPercent = useMemo(() => {
-    if (!res || (clashPhase !== 'clash' && (clashPhase !== 'calc' || calcStep < 3))) return 50;
-    if (res.finals[yourRole] === res.finals[oppRole]) return 50;
-    const diff = res.finals[yourRole] - res.finals[oppRole];
-    return Math.max(12, Math.min(88, 50 + diff * 1.4));
-  }, [res, clashPhase, calcStep, yourRole, oppRole]);
+    if (!res || (clashPhase !== 'calc' && clashPhase !== 'clash')) return 50;
+    let yourRunning = yourBase;
+    let oppRunning = oppBase;
+    if (clashPhase === 'clash' || calcStep >= 1) {
+      yourRunning += yourClassBonus;
+      oppRunning += oppClassBonus;
+    }
+    if (clashPhase === 'clash' || calcStep >= 2) {
+      yourRunning = res.finals[yourRole];
+      oppRunning = res.finals[oppRole];
+    }
+    if (yourRunning === oppRunning) return 50;
+    const diff = yourRunning - oppRunning;
+    return Math.max(10, Math.min(90, 50 + diff * 1.4));
+  }, [res, clashPhase, calcStep, yourBase, oppBase, yourClassBonus, oppClassBonus, yourRole, oppRole]);
 
   const showFullScreenClash = Boolean(res && clashPhase !== 'idle' && !isResult);
 
@@ -1525,15 +1515,15 @@ export function GodsTrumpClashBoard({
         />
       )}
 
-      {/* SLOW EVERY-ROUND TRAIT SPLASH (~2.25s: 0.45s fade in -> 1.35s hold -> 0.45s fade out) */}
+      {/* SLOW EVERY-ROUND TRAIT SPLASH (2200ms: 0.4s fade in -> 1.35s hold -> 0.45s fade out) */}
       {activeSplash && (
         <div
           key={`splash-${activeSplash.round}-${activeSplash.trait}`}
           className={`${
             reducedMotion ? '' : 'animate-round-splash'
-          } pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-[6px]`}
+          } pointer-events-none fixed inset-0 z-[60] flex flex-col items-center justify-center p-4 bg-[#060A09]/78 backdrop-blur-md`}
           style={{
-            backgroundImage: `radial-gradient(circle at 50% 50%, ${splashTheme.aura} 0%, rgba(0, 0, 0, 0.76) 65%)`,
+            backgroundImage: `radial-gradient(circle at 50% 50%, ${splashTheme.aura} 0%, rgba(6, 10, 9, 0.78) 65%)`,
           }}
         >
           <div
@@ -1598,8 +1588,8 @@ export function GodsTrumpClashBoard({
           </div>
 
           {/* Enlarged Side-by-Side Showdown Arena */}
-          <div className="relative w-full max-w-5xl grid grid-cols-[1fr_auto_1fr] items-center gap-4 sm:gap-10">
-            {/* LEFT: YOUR ENLARGED CARD */}
+          <div className="relative w-full max-w-6xl grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-8">
+            {/* LEFT: YOUR ENLARGED CARD + PLAYED RELIC BESIDE IT */}
             <div className="flex flex-col items-center gap-3">
               <div className="min-h-[26px] flex items-center justify-center">
                 {(clashPhase === 'calc' || clashPhase === 'clash') &&
@@ -1625,46 +1615,94 @@ export function GodsTrumpClashBoard({
                   )}
               </div>
 
-              <div className="relative w-40 sm:w-52 aspect-[2/3] perspective-800">
-                <motion.div
-                  key={`stage-you-${res.round}`}
-                  initial={reducedMotion ? false : { rotateY: 180 }}
-                  animate={{
-                    rotateY: 0,
-                    ...getStageCardMotion(yourRole),
-                  }}
-                  transition={
-                    clashPhase === 'flip'
-                      ? { duration: 0.45, ease: KNOCKOUT_EASE }
-                      : clashPhase === 'clash'
-                        ? { duration: 0.55, ease: 'easeOut' }
-                        : SPRING_HAND
-                  }
-                  className={`will-change-transform relative w-full h-full rounded-2xl preserve-3d ${
-                    clashPhase === 'clash' && clashBeat === 'impact' && res.winner === yourRole
-                      ? 'ring-4 ring-[#32E6C5]'
-                      : yourCardIsTitan
-                        ? 'ring-2 ring-[#E8A838]'
-                        : ''
-                  }`}
-                >
-                  <div
-                    className={`relative w-full h-full backface-hidden rounded-2xl overflow-hidden transition-[filter] duration-500 ${
-                      clashPhase === 'clash' &&
-                      clashBeat === 'impact' &&
-                      res.winner === oppRole
-                        ? 'grayscale'
-                        : ''
-                    }`}
-                  >
-                    <GodArt card={res.cards[yourRole]} activeTrait={displayTrait} />
-                  </div>
+              <div className="flex items-center justify-center gap-2 sm:gap-4">
+                <div className="relative w-36 sm:w-52 aspect-[2/3] perspective-800">
+                  {/* Pulsing Mint Aura + Rising Sparks behind Your Card */}
                   {!reducedMotion && (
-                    <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl">
-                      <CardBack variant="mint" />
+                    <motion.div
+                      aria-hidden="true"
+                      animate={{ scale: [1, 1.09, 1], opacity: [0.45, 0.78, 0.45] }}
+                      transition={{ duration: 2.8, ease: 'easeInOut', repeat: Infinity }}
+                      className="will-change-transform pointer-events-none absolute -inset-5 rounded-3xl"
+                      style={{
+                        background:
+                          'radial-gradient(circle, rgba(50, 230, 197, 0.35) 0%, transparent 72%)',
+                      }}
+                    />
+                  )}
+                  {!reducedMotion && clashPhase !== 'clash' && (
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+                      {[0, 1, 2].map((sp) => (
+                        <motion.span
+                          key={`spark-you-${sp}`}
+                          animate={{ y: [0, -38], opacity: [0, 0.9, 0], scale: [0.6, 1.15, 0.4] }}
+                          transition={{
+                            duration: 1.9 + sp * 0.4,
+                            delay: sp * 0.5,
+                            repeat: Infinity,
+                            ease: 'easeOut',
+                          }}
+                          style={{ left: `${22 + sp * 28}%`, bottom: `${12 + sp * 18}%` }}
+                          className="will-change-transform absolute w-1.5 h-1.5 rounded-full bg-[#32E6C5]"
+                        />
+                      ))}
                     </div>
                   )}
-                </motion.div>
+
+                  {/* Continuous Living Floating/Breathing Stance Wrapper */}
+                  <motion.div
+                    animate={
+                      !reducedMotion && clashPhase !== 'clash'
+                        ? { y: [-4, 4, -4], rotate: [-0.8, 0.8, -0.8] }
+                        : { y: 0, rotate: 0 }
+                    }
+                    transition={
+                      !reducedMotion && clashPhase !== 'clash'
+                        ? { duration: 3.2, ease: 'easeInOut', repeat: Infinity }
+                        : { duration: 0.2 }
+                    }
+                    className="will-change-transform relative w-full h-full preserve-3d"
+                  >
+                    <motion.div
+                      key={`stage-you-${res.round}`}
+                      initial={reducedMotion ? false : { rotateY: 180 }}
+                      animate={getStageCardMotion(yourRole)}
+                      transition={
+                        clashPhase === 'flip'
+                          ? { duration: 0.45, ease: KNOCKOUT_EASE }
+                          : clashPhase === 'clash'
+                            ? { duration: 0.55, ease: 'easeOut' }
+                            : SPRING_HAND
+                      }
+                      className={`will-change-transform relative w-full h-full rounded-2xl preserve-3d ${
+                        clashPhase === 'clash' && clashBeat === 'impact' && res.winner === yourRole
+                          ? isDemolitionImpact
+                            ? 'ring-4 ring-[#E8A838]'
+                            : 'ring-4 ring-[#32E6C5]'
+                          : yourCardIsTitan
+                            ? 'ring-2 ring-[#E8A838]'
+                            : ''
+                      }`}
+                    >
+                      <div
+                        className={`relative w-full h-full backface-hidden rounded-2xl overflow-hidden transition-[filter] duration-500 ${
+                          clashPhase === 'clash' &&
+                          clashBeat === 'impact' &&
+                          res.winner === oppRole
+                            ? 'grayscale'
+                            : ''
+                        }`}
+                      >
+                        <GodArt card={res.cards[yourRole]} activeTrait={displayTrait} />
+                      </div>
+                      {!reducedMotion && (
+                        <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl">
+                          <CardBack variant="mint" />
+                        </div>
+                      )}
+                    </motion.div>
+                  </motion.div>
+                </div>
               </div>
 
               {/* Base stat during flip, or live step-by-step equation during calc/clash */}
@@ -1684,51 +1722,87 @@ export function GodsTrumpClashBoard({
               )}
             </div>
 
-            {/* CENTER: VS + KO SHOCKWAVE + TUG-OF-WAR BAR */}
-            <div className="flex flex-col items-center gap-3 relative min-w-[90px] sm:min-w-[140px]">
+            {/* CENTER: ENLARGED VS + 3 KNOCKOUT IMPACT TIERS + REACTIVE TUG-OF-WAR BAR */}
+            <div className="flex flex-col items-center gap-3 relative min-w-[140px] sm:min-w-[230px]">
               {!reducedMotion && clashPhase === 'clash' && clashBeat === 'impact' && (
-                <motion.div
-                  key={`stage-shock-${res.round}`}
-                  initial={{ scale: 0.4, opacity: 0.95 }}
-                  animate={{ scale: 3.1, opacity: 0 }}
-                  transition={{ duration: 0.5, ease: 'easeOut' }}
-                  className="will-change-transform pointer-events-none absolute inset-0 m-auto w-20 h-20 rounded-full border-4 border-[#E8A838]"
-                />
+                <>
+                  <motion.div
+                    key={`stage-shock-${res.round}`}
+                    initial={{ scale: 0.4, opacity: 0.95 }}
+                    animate={{ scale: isDemolitionImpact ? 4.1 : 3.1, opacity: 0 }}
+                    transition={{ duration: isDemolitionImpact ? 0.65 : 0.5, ease: 'easeOut' }}
+                    className={`will-change-transform pointer-events-none absolute inset-0 m-auto w-20 h-20 rounded-full border-4 ${
+                      isDemolitionImpact ? 'border-[#F26457]' : 'border-[#E8A838]'
+                    }`}
+                  />
+                  {isDemolitionImpact && (
+                    <motion.div
+                      key={`stage-gold-shock-${res.round}`}
+                      initial={{ scale: 0.3, opacity: 0.9 }}
+                      animate={{ scale: 4.8, opacity: 0 }}
+                      transition={{ duration: 0.72, delay: 0.08, ease: 'easeOut' }}
+                      className="will-change-transform pointer-events-none absolute inset-0 m-auto w-20 h-20 rounded-full border-4 border-[#E8A838]"
+                    />
+                  )}
+                </>
               )}
 
+              {/* 3 Knockout Impact Tiers: PHOTO FINISH (1-3) | KNOCKOUT (4-17) | DEMOLITION (>=18) */}
               {showOutcomeImpact && res.winner !== 'draw' && (
                 <motion.div
-                  initial={reducedMotion ? false : { scale: 1.7, rotate: -14, opacity: 0 }}
-                  animate={{ scale: 1, rotate: -6, opacity: 1 }}
+                  initial={reducedMotion ? false : { scale: 1.75, rotate: -14, opacity: 0 }}
+                  animate={{ scale: 1, rotate: isPhotoFinish ? 0 : -4, opacity: 1 }}
                   transition={SPRING_POP}
-                  className="will-change-transform z-30 px-4 py-1 rounded-xl bg-gradient-to-r from-[#F26457] to-[#E8A838] text-[#0D1110] font-grotesk font-black text-lg tracking-wider border-2 border-white/70"
+                  className={`will-change-transform z-30 px-4 py-1.5 rounded-xl font-grotesk font-black tracking-wider border-2 border-white/75 shadow-2xl whitespace-nowrap ${
+                    isDemolitionImpact
+                      ? 'bg-gradient-to-r from-[#F26457] via-[#E8A838] to-[#FDE047] text-[#0D1110] text-lg sm:text-xl'
+                      : isPhotoFinish
+                        ? 'bg-[#0D1110] border-[#32E6C5] text-[#32E6C5] text-sm sm:text-base'
+                        : 'bg-gradient-to-r from-[#F26457] to-[#E8A838] text-[#0D1110] text-base sm:text-lg'
+                  }`}
                 >
-                  KO!
+                  {isDemolitionImpact
+                    ? `🔥 DEMOLITION! (+${margin})`
+                    : isPhotoFinish
+                      ? '⚡ PHOTO FINISH!'
+                      : '💥 KNOCKOUT!'}
                 </motion.div>
               )}
 
-              {isPhotoFinish && (
-                <div className="px-2.5 py-0.5 rounded-full bg-[#0D1110] border border-[#32E6C5] text-[10px] font-black uppercase text-[#32E6C5]">
-                  PHOTO FINISH!
-                </div>
-              )}
-
-              <div className="w-14 h-14 rounded-full bg-[#141918] border-2 border-[#E8A838] flex items-center justify-center font-grotesk font-black text-lg text-[#E8A838]">
+              <motion.div
+                animate={
+                  !reducedMotion
+                    ? { scale: [1, 1.07, 1] }
+                    : undefined
+                }
+                transition={{ duration: 2.2, ease: 'easeInOut', repeat: Infinity }}
+                className="will-change-transform w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#141918] border-2 border-[#E8A838] flex items-center justify-center font-grotesk font-black text-xl sm:text-2xl text-[#E8A838] shadow-[0_0_32px_rgba(232,168,56,0.35)]"
+              >
                 VS
-              </div>
+              </motion.div>
 
-              {/* Sleek Horizontal VS Power Tug-of-War Bar (GPU scaleX) */}
+              {/* Reactive Horizontal VS Power Tug-of-War Bar with crackling split spark */}
               {(clashPhase === 'calc' || clashPhase === 'clash') && (
-                <div className="w-28 sm:w-40 flex flex-col gap-1">
-                  <div className="h-2.5 w-full rounded-full bg-[#141918] border border-white/15 overflow-hidden flex">
+                <div className="w-44 sm:w-56 flex flex-col gap-1.5">
+                  <div className="relative h-2.5 w-full rounded-full bg-[#E8A838] border border-white/20 overflow-visible">
+                    <div className="absolute inset-0 rounded-full overflow-hidden">
+                      <motion.div
+                        animate={{ scaleX: tugPercent / 100 }}
+                        transition={{ duration: 0.38, ease: KNOCKOUT_EASE }}
+                        style={{ transformOrigin: 'left' }}
+                        className="will-change-transform h-full w-full bg-[#32E6C5]"
+                      />
+                    </div>
+                    {/* Crackling Split Spark at tugPercent (strictly GPU transform X) */}
                     <motion.div
-                      animate={{ scaleX: tugPercent / 100 }}
-                      transition={{ duration: 0.4, ease: KNOCKOUT_EASE }}
-                      style={{ transformOrigin: 'left' }}
-                      className="will-change-transform h-full w-full bg-[#32E6C5]"
-                    />
+                      animate={{ x: `${tugPercent}%` }}
+                      transition={{ duration: 0.38, ease: KNOCKOUT_EASE }}
+                      className="will-change-transform pointer-events-none absolute inset-y-0 left-0 w-full flex items-center"
+                    >
+                      <div className="-translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#E8A838] shadow-[0_0_12px_#FFFFFF]" />
+                    </motion.div>
                   </div>
-                  <div className="flex justify-between text-[9px] font-black uppercase text-[#8C9895]">
+                  <div className="flex justify-between text-[10px] font-black uppercase text-[#8C9895]">
                     <span className="text-[#32E6C5]">YOU</span>
                     <span className="text-[#E8A838]">{opponentName}</span>
                   </div>
@@ -1736,7 +1810,7 @@ export function GodsTrumpClashBoard({
               )}
             </div>
 
-            {/* RIGHT: OPPONENT ENLARGED CARD */}
+            {/* RIGHT: OPPONENT ENLARGED CARD + PLAYED RELIC BESIDE IT */}
             <div className="flex flex-col items-center gap-3">
               <div className="min-h-[26px] flex items-center justify-center">
                 {(clashPhase === 'calc' || clashPhase === 'clash') &&
@@ -1762,46 +1836,92 @@ export function GodsTrumpClashBoard({
                   )}
               </div>
 
-              <div className="relative w-40 sm:w-52 aspect-[2/3] perspective-800">
-                <motion.div
-                  key={`stage-opp-${res.round}`}
-                  initial={reducedMotion ? false : { rotateY: 180 }}
-                  animate={{
-                    rotateY: 0,
-                    ...getStageCardMotion(oppRole),
-                  }}
-                  transition={
-                    clashPhase === 'flip'
-                      ? { duration: 0.45, ease: KNOCKOUT_EASE }
-                      : clashPhase === 'clash'
-                        ? { duration: 0.55, ease: 'easeOut' }
-                        : SPRING_HAND
-                  }
-                  className={`will-change-transform relative w-full h-full rounded-2xl preserve-3d ${
-                    clashPhase === 'clash' && clashBeat === 'impact' && res.winner === oppRole
-                      ? 'ring-4 ring-[#E8A838]'
-                      : oppCardIsTitan
-                        ? 'ring-2 ring-[#E8A838]'
-                        : ''
-                  }`}
-                >
-                  <div
-                    className={`relative w-full h-full backface-hidden rounded-2xl overflow-hidden transition-[filter] duration-500 ${
-                      clashPhase === 'clash' &&
-                      clashBeat === 'impact' &&
-                      res.winner === yourRole
-                        ? 'grayscale'
-                        : ''
-                    }`}
-                  >
-                    <GodArt card={res.cards[oppRole]} activeTrait={displayTrait} />
-                  </div>
+              <div className="flex items-center justify-center gap-2 sm:gap-4">
+                <div className="relative w-36 sm:w-52 aspect-[2/3] perspective-800">
+                  {/* Pulsing Amber Aura + Rising Sparks behind Opponent Card */}
                   {!reducedMotion && (
-                    <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl">
-                      <CardBack variant="amber" />
+                    <motion.div
+                      aria-hidden="true"
+                      animate={{ scale: [1, 1.09, 1], opacity: [0.45, 0.78, 0.45] }}
+                      transition={{ duration: 2.8, delay: 0.4, ease: 'easeInOut', repeat: Infinity }}
+                      className="will-change-transform pointer-events-none absolute -inset-5 rounded-3xl"
+                      style={{
+                        background:
+                          'radial-gradient(circle, rgba(232, 168, 56, 0.35) 0%, transparent 72%)',
+                      }}
+                    />
+                  )}
+                  {!reducedMotion && clashPhase !== 'clash' && (
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+                      {[0, 1, 2].map((sp) => (
+                        <motion.span
+                          key={`spark-opp-${sp}`}
+                          animate={{ y: [0, -38], opacity: [0, 0.9, 0], scale: [0.6, 1.15, 0.4] }}
+                          transition={{
+                            duration: 2.0 + sp * 0.35,
+                            delay: sp * 0.55,
+                            repeat: Infinity,
+                            ease: 'easeOut',
+                          }}
+                          style={{ left: `${20 + sp * 28}%`, bottom: `${14 + sp * 16}%` }}
+                          className="will-change-transform absolute w-1.5 h-1.5 rounded-full bg-[#E8A838]"
+                        />
+                      ))}
                     </div>
                   )}
-                </motion.div>
+
+                  {/* Continuous Living Floating/Breathing Stance Wrapper */}
+                  <motion.div
+                    animate={
+                      !reducedMotion && clashPhase !== 'clash'
+                        ? { y: [4, -4, 4], rotate: [0.8, -0.8, 0.8] }
+                        : { y: 0, rotate: 0 }
+                    }
+                    transition={
+                      !reducedMotion && clashPhase !== 'clash'
+                        ? { duration: 3.2, ease: 'easeInOut', repeat: Infinity }
+                        : { duration: 0.2 }
+                    }
+                    className="will-change-transform relative w-full h-full preserve-3d"
+                  >
+                    <motion.div
+                      key={`stage-opp-${res.round}`}
+                      initial={reducedMotion ? false : { rotateY: 180 }}
+                      animate={getStageCardMotion(oppRole)}
+                      transition={
+                        clashPhase === 'flip'
+                          ? { duration: 0.45, ease: KNOCKOUT_EASE }
+                          : clashPhase === 'clash'
+                            ? { duration: 0.55, ease: 'easeOut' }
+                            : SPRING_HAND
+                      }
+                      className={`will-change-transform relative w-full h-full rounded-2xl preserve-3d ${
+                        clashPhase === 'clash' && clashBeat === 'impact' && res.winner === oppRole
+                          ? 'ring-4 ring-[#E8A838]'
+                          : oppCardIsTitan
+                            ? 'ring-2 ring-[#E8A838]'
+                            : ''
+                      }`}
+                    >
+                      <div
+                        className={`relative w-full h-full backface-hidden rounded-2xl overflow-hidden transition-[filter] duration-500 ${
+                          clashPhase === 'clash' &&
+                          clashBeat === 'impact' &&
+                          res.winner === yourRole
+                            ? 'grayscale'
+                            : ''
+                        }`}
+                      >
+                        <GodArt card={res.cards[oppRole]} activeTrait={displayTrait} />
+                      </div>
+                      {!reducedMotion && (
+                        <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl">
+                          <CardBack variant="amber" />
+                        </div>
+                      )}
+                    </motion.div>
+                  </motion.div>
+                </div>
               </div>
 
               {clashPhase === 'flip' ? (
@@ -1824,33 +1944,48 @@ export function GodsTrumpClashBoard({
             <AnimatePresence>{renderPhase2RelicFX()}</AnimatePresence>
           </div>
 
-          {/* Phase 4 Outcome Victory Banner */}
-          <div className="mt-6 min-h-[44px] flex items-center justify-center">
+          {/* Phase 4 Outcome Victory Banner + "+18 Demolition" Callout */}
+          <div className="mt-6 min-h-[68px] flex flex-col items-center justify-center gap-2">
             {showOutcomeImpact && (
-              <motion.div
-                initial={reducedMotion ? false : { y: 12, scale: 0.9, opacity: 0 }}
-                animate={{ y: 0, scale: 1, opacity: 1 }}
-                transition={SPRING_POP}
-                className={`will-change-transform inline-flex items-center gap-2 px-6 py-2 rounded-full border-2 text-sm sm:text-base font-black tracking-wide shadow-2xl ${
-                  res.winner === yourRole
-                    ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
-                    : res.winner === 'draw'
-                      ? 'bg-[#241C0E] border-[#E8A838] text-[#E8A838]'
-                      : 'bg-[#251312] border-[#F26457] text-[#F26457]'
-                }`}
-              >
-                {res.winner === 'draw' ? (
-                  <span>EVEN CLASH · +1 TO POT</span>
-                ) : (
-                  <>
-                    <Trophy className="w-4 h-4 shrink-0" />
-                    <span>
-                      {res.cards[res.winner].name.toUpperCase()} WINS +{res.pointsAwarded} PT
-                      {res.pointsAwarded > 1 ? 'S' : ''}
-                    </span>
-                  </>
+              <>
+                <motion.div
+                  initial={reducedMotion ? false : { y: 12, scale: 0.9, opacity: 0 }}
+                  animate={{ y: 0, scale: 1, opacity: 1 }}
+                  transition={SPRING_POP}
+                  className={`will-change-transform inline-flex items-center gap-2 px-6 py-2 rounded-full border-2 text-sm sm:text-base font-black tracking-wide shadow-2xl ${
+                    res.winner === yourRole
+                      ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
+                      : res.winner === 'draw'
+                        ? 'bg-[#241C0E] border-[#E8A838] text-[#E8A838]'
+                        : 'bg-[#251312] border-[#F26457] text-[#F26457]'
+                  }`}
+                >
+                  {res.winner === 'draw' ? (
+                    <span>EVEN CLASH · +1 TO POT</span>
+                  ) : (
+                    <>
+                      <Trophy className="w-4 h-4 shrink-0" />
+                      <span>
+                        {res.cards[res.winner].name.toUpperCase()} WINS +{res.pointsAwarded} PT
+                        {res.pointsAwarded > 1 ? 'S' : ''}
+                      </span>
+                    </>
+                  )}
+                </motion.div>
+
+                {isDemolitionImpact && !state.winner && (
+                  <motion.div
+                    initial={reducedMotion ? false : { y: 8, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={SPRING_POP}
+                    className="will-change-transform px-4 py-1 rounded-full bg-[#241C0E]/95 border border-[#E8A838]/75 text-xs sm:text-sm font-extrabold text-[#F3F6F5] shadow-lg"
+                  >
+                    {res.winner === yourRole
+                      ? "Crushing victory! Pick the next round's clash trait."
+                      : `Crushing blow! ${opponentName} gets to pick the next trait.`}
+                  </motion.div>
                 )}
-              </motion.div>
+              </>
             )}
           </div>
         </div>
@@ -2081,7 +2216,7 @@ export function GodsTrumpClashBoard({
                 <div className="hidden lg:block">{renderHeroRelicCard()}</div>
               </aside>
 
-              {/* CENTER BATTLEFIELD: STAGING PEDESTALS & PERIMETER TIMER */}
+              {/* CENTER BATTLEFIELD */}
               <div className="flex flex-col items-center justify-center gap-3 py-1">
                 <div className="relative w-full grid grid-cols-[1fr_auto_1fr] items-center gap-4 sm:gap-8">
                   {/* YOUR ALTAR PEDESTAL WITH SVG PERIMETER TIMER */}

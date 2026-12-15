@@ -6,6 +6,7 @@ import {
   hasClassAdvantage,
   resolveGodsRound,
 } from '../src/games/godsTrumpClash.js';
+import { pickBotMove } from '../src/matchmaking/bot.js';
 
 function makeTestState(overrides: Partial<GodsTrumpState> = {}): GodsTrumpState {
   const base = godsTrumpClashEngine.init();
@@ -197,5 +198,89 @@ describe('Gods Trump Clash', () => {
     });
     const rSudden = resolveGodsRound(sSudden, { cardId: zeus.id }, { cardId: hecate.id });
     expect(rSudden.winner).toBe('A');
+  });
+
+  it('triggers +18 Demolition trait-pick, blocks card play until chosen, and lets bot pick highest stat', () => {
+    const zeus = GOD_CARDS.find((g) => g.id === 'zeus')!; // cosmic, atk 92
+    const hecate = GOD_CARDS.find((g) => g.id === 'hecate')!; // mystic, atk 80
+    // Zeus gets 92 + 8 (class) + 12 (zeus_bolt) = 112 vs Hecate 80 -> margin 32 (>= 18)
+    let state = makeTestState({
+      round: 1,
+      trait: 'atk',
+      hands: { A: [zeus], B: [hecate] },
+      relics: { A: ['zeus_bolt'], B: [] },
+    });
+
+    const lockA = godsTrumpClashEngine.validateAndApplyMove(
+      state,
+      'A',
+      { cardId: zeus.id, relicId: 'zeus_bolt' },
+      1000
+    );
+    expect(lockA.valid).toBe(true);
+    state = lockA.state;
+
+    const lockB = godsTrumpClashEngine.validateAndApplyMove(
+      state,
+      'B',
+      { cardId: hecate.id },
+      1000
+    );
+    expect(lockB.valid).toBe(true);
+    state = lockB.state;
+
+    expect(state.lastResolution?.margin).toBe(32);
+    expect(state.lastResolution?.isDomination).toBe(true);
+    expect(state.pendingTraitChooser).toBe('A');
+    expect(state.dominationMargin).toBe(32);
+    expect(lockB.nextTurn).toBe('A');
+    expect(godsTrumpClashEngine.getCurrentTurn(state)).toBe('A');
+
+    // Card plays blocked until trait is chosen
+    const blockedCard = godsTrumpClashEngine.validateAndApplyMove(
+      state,
+      'B',
+      { cardId: state.hands.B[0].id },
+      1000
+    );
+    expect(blockedCard.valid).toBe(false);
+    expect(blockedCard.error).toBe('TRAIT_CHOICE_PENDING');
+
+    // Wrong player cannot choose trait
+    const wrongChooser = godsTrumpClashEngine.validateAndApplyMove(
+      state,
+      'B',
+      { action: 'choose_trait', trait: 'def' },
+      1000
+    );
+    expect(wrongChooser.valid).toBe(false);
+    expect(wrongChooser.error).toBe('NOT_TRAIT_CHOOSER');
+
+    // Winner chooses 'int'
+    const chosen = godsTrumpClashEngine.validateAndApplyMove(
+      state,
+      'A',
+      { action: 'choose_trait', trait: 'int' },
+      1000
+    );
+    expect(chosen.valid).toBe(true);
+    expect(chosen.nextTurn).toBe('both');
+    expect(chosen.state.trait).toBe('int');
+    expect(chosen.state.pendingTraitChooser).toBeNull();
+    expect(godsTrumpClashEngine.getCurrentTurn(chosen.state)).toBe('both');
+
+    // Bot picks the trait with highest single-card stat in hand
+    const athena = GOD_CARDS.find((g) => g.id === 'athena')!;
+    const botState = makeTestState({
+      pendingTraitChooser: 'B',
+      hands: { A: [zeus], B: [athena] },
+    });
+    const bestBotTrait = (['atk', 'def', 'int', 'pwr'] as const).sort(
+      (t1, t2) => athena[t2] - athena[t1]
+    )[0];
+    expect(pickBotMove('gods_trump_clash', botState)).toEqual({
+      action: 'choose_trait',
+      trait: bestBotTrait,
+    });
   });
 });

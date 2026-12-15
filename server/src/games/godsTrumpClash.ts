@@ -7,10 +7,15 @@ import {
   GodCard,
   GodClass,
   GodTrait,
+  GodsTrumpMove,
+  GodsTrumpPublicState,
   MoveResult,
   PlayerRole,
   RelicId,
+  RoundResolution,
 } from '@tworivals/shared';
+
+export type { GodsTrumpMove, GodsTrumpPublicState, RoundResolution };
 
 const TRAITS: GodTrait[] = ['atk', 'def', 'int', 'pwr'];
 
@@ -48,23 +53,6 @@ export interface LockedPlay {
   relicId?: RelicId;
 }
 
-export interface RoundResolution {
-  round: number;
-  trait: GodTrait;
-  originalTrait: GodTrait;
-  cards: { A: GodCard; B: GodCard };
-  relics: { A?: RelicId; B?: RelicId };
-  baseStats?: { A: number; B: number };
-  classBonus?: { A: number; B: number };
-  relicBonus?: { A: number; B: number };
-  relicBlocked?: { A?: boolean; B?: boolean };
-  finals: { A: number; B: number };
-  winner: PlayerRole | 'draw';
-  tieBreakNote?: string;
-  pointsAwarded: number;
-  potAfter: number;
-}
-
 export interface GodsTrumpState {
   round: number;
   suddenDeath: boolean;
@@ -79,37 +67,21 @@ export interface GodsTrumpState {
   lastResolution: RoundResolution | null;
   roundLog?: RoundResolution[];
   winner: PlayerRole | 'draw' | null;
+  pendingTraitChooser: PlayerRole | null;
+  dominationMargin?: number;
 }
 
-export interface GodsTrumpMove {
-  cardId: string;
-  relicId?: RelicId;
-}
-
-const GodsTrumpMoveSchema = z.object({
+const GodsTrumpCardMoveSchema = z.object({
   cardId: z.string().min(1),
   relicId: z.string().optional(),
 });
 
-export interface GodsTrumpPublicState {
-  round: number;
-  suddenDeath: boolean;
-  trait: GodTrait;
-  pot: number;
-  scores: { A: number; B: number };
-  myHand: GodCard[];
-  myDeckCount: number;
-  myRelics: RelicId[];
-  oppHandCount: number;
-  oppDeckCount: number;
-  oppRelicCount: number;
-  myLocked: boolean;
-  oppLocked: boolean;
-  revealedOppCard: GodCard | null;
-  lastResolution: RoundResolution | null;
-  roundLog?: RoundResolution[];
-  winner: PlayerRole | 'draw' | null;
-}
+const GodsTrumpChooseTraitSchema = z.object({
+  action: z.literal('choose_trait'),
+  trait: z.enum(['atk', 'def', 'int', 'pwr']),
+});
+
+const GodsTrumpMoveSchema = z.union([GodsTrumpCardMoveSchema, GodsTrumpChooseTraitSchema]);
 
 export function resolveGodsRound(
   state: GodsTrumpState,
@@ -258,6 +230,9 @@ export function resolveGodsRound(
     }
   }
 
+  const margin = Math.abs(finalA - finalB);
+  const isDomination = roundWinner !== 'draw' && margin >= 18;
+
   return {
     resolution: {
       round: state.round,
@@ -274,6 +249,8 @@ export function resolveGodsRound(
       tieBreakNote,
       pointsAwarded,
       potAfter: pot,
+      margin,
+      isDomination,
     },
     scores,
     pot,
@@ -308,6 +285,7 @@ export const godsTrumpClashEngine: GameEngine<
       revealedOppCard: {},
       lastResolution: null,
       winner: null,
+      pendingTraitChooser: null,
     };
   },
 
@@ -323,11 +301,33 @@ export const godsTrumpClashEngine: GameEngine<
     if (!parsed.success) {
       return { state, valid: false, error: 'INVALID_MOVE' };
     }
+
+    if ('action' in parsed.data && parsed.data.action === 'choose_trait') {
+      if (state.pendingTraitChooser !== player) {
+        return { state, valid: false, error: 'NOT_TRAIT_CHOOSER' };
+      }
+      const nextState: GodsTrumpState = {
+        ...state,
+        trait: parsed.data.trait,
+        pendingTraitChooser: null,
+        dominationMargin: undefined,
+      };
+      return {
+        state: nextState,
+        valid: true,
+        nextTurn: 'both',
+      };
+    }
+
+    if (state.pendingTraitChooser !== null) {
+      return { state, valid: false, error: 'TRAIT_CHOICE_PENDING' };
+    }
+
     if (state.locked[player]) {
       return { state, valid: false, error: 'ALREADY_LOCKED' };
     }
 
-    const { cardId, relicId } = parsed.data;
+    const { cardId, relicId } = parsed.data as { cardId: string; relicId?: string };
     const hasCard = state.hands[player].some((c) => c.id === cardId);
     if (!hasCard) {
       return { state, valid: false, error: 'CARD_NOT_IN_HAND' };
@@ -384,6 +384,12 @@ export const godsTrumpClashEngine: GameEngine<
       nextHandB.push(sdPool[1]);
     }
 
+    const margin = res.resolution.margin;
+    const pendingTraitChooser: PlayerRole | null =
+      !res.winner && res.resolution.winner !== 'draw' && margin >= 18
+        ? res.resolution.winner
+        : null;
+
     const nextState: GodsTrumpState = {
       round: state.round + 1,
       suddenDeath: enterSuddenDeath,
@@ -398,13 +404,15 @@ export const godsTrumpClashEngine: GameEngine<
       lastResolution: res.resolution,
       roundLog: [...(state.roundLog ?? []), res.resolution],
       winner: res.winner,
+      pendingTraitChooser,
+      dominationMargin: pendingTraitChooser ? margin : undefined,
     };
 
     return {
       state: nextState,
       valid: true,
       winner: res.winner,
-      nextTurn: res.winner ? null : 'both',
+      nextTurn: res.winner ? null : pendingTraitChooser ?? 'both',
       summary: res.resolution,
     };
   },
@@ -429,11 +437,14 @@ export const godsTrumpClashEngine: GameEngine<
       lastResolution: state.lastResolution,
       roundLog: state.roundLog ?? (state.lastResolution ? [state.lastResolution] : []),
       winner: state.winner,
+      pendingTraitChooser: state.pendingTraitChooser,
+      dominationMargin: state.dominationMargin,
     };
   },
 
   getCurrentTurn(state: GodsTrumpState): PlayerRole | 'both' | null {
     if (state.winner) return null;
+    if (state.pendingTraitChooser) return state.pendingTraitChooser;
     if (!state.locked.A && !state.locked.B) return 'both';
     if (!state.locked.A) return 'A';
     if (!state.locked.B) return 'B';

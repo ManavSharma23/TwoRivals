@@ -152,17 +152,50 @@ describe('Gods Trump Clash', () => {
     expect(r8.resolution.trait).not.toBe('atk');
   });
 
-  it('ends cleanly at First to 4 Wins in a 7-Round match', () => {
+  it('continues past 4 wins and ends only on uncatchable majority or end of deck / sudden death', () => {
     const zeus = GOD_CARDS.find((g) => g.id === 'zeus')!;
     const hecate = GOD_CARDS.find((g) => g.id === 'hecate')!;
-    const s = makeTestState({
+
+    // Round 4 at 3-0 -> winning reaches 4-0, still catchable over 23 remaining rounds
+    const sEarly = makeTestState({
       round: 4,
       trait: 'atk',
       scores: { A: 3, B: 0 },
       hands: { A: [zeus], B: [hecate] },
     });
-    const r = resolveGodsRound(s, { cardId: zeus.id }, { cardId: hecate.id });
-    expect(r.scores.A).toBe(4);
-    expect(r.winner).toBe('A');
+    const rEarly = resolveGodsRound(sEarly, { cardId: zeus.id }, { cardId: hecate.id });
+    expect(rEarly.scores.A).toBe(4);
+    expect(rEarly.winner).toBeNull();
+
+    // Round 14 at 13-0 (remaining 13, pot 0) -> winning reaches 14 > 0 + 13 -> uncatchable majority
+    const sClinch = makeTestState({
+      round: 14,
+      trait: 'atk',
+      scores: { A: 13, B: 0 },
+      hands: { A: [zeus], B: [hecate] },
+    });
+    const rClinch = resolveGodsRound(sClinch, { cardId: zeus.id }, { cardId: hecate.id });
+    expect(rClinch.scores.A).toBe(14);
+    expect(rClinch.winner).toBe('A');
+
+    // End of deck (Round 27) tied -> stays null and enters Sudden Death, where next win ends it
+    const sFinalTie = makeTestState({
+      round: 27,
+      trait: 'atk',
+      scores: { A: 13, B: 13 },
+      hands: { A: [zeus], B: [hecate] },
+    });
+    const rTie = resolveGodsRound(sFinalTie, { cardId: zeus.id }, { cardId: hecate.id, relicId: 'isis_ankh' });
+    expect(rTie.winner).toBeNull();
+
+    const sSudden = makeTestState({
+      round: 28,
+      suddenDeath: true,
+      trait: 'atk',
+      scores: { A: 13, B: 13 },
+      hands: { A: [zeus], B: [hecate] },
+    });
+    const rSudden = resolveGodsRound(sSudden, { cardId: zeus.id }, { cardId: hecate.id });
+    expect(rSudden.winner).toBe('A');
   });
 });

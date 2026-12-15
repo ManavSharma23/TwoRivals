@@ -11,8 +11,10 @@ import {
   applyDraftAction,
   autoVeto,
   createDraftState,
+  drawGamePool,
   finalizeFormatVote,
   submitFormatVote,
+  VETO_STEP_MS,
 } from './draft.js';
 import { GAME_REGISTRY } from '../games/registry.js';
 import { pickBotDraftGame, pickBotMove } from './bot.js';
@@ -117,6 +119,7 @@ export class MatchOrchestrator {
       turnActor: rt.draft.turnActor,
       deadlineMs: rt.draft.deadlineMs,
       paused: Boolean(rt.draft.paused),
+      rerolled: Boolean(rt.draft.rerolled),
       selectedGames: rt.draft.selectedGames,
       votes: rt.draft.votes,
     };
@@ -145,6 +148,7 @@ export class MatchOrchestrator {
     }
 
     if (rt.draft.phase === 'veto') {
+      if (rt.draft.paused) return;
       if (room.state.isBot && rt.draft.turnActor === 'B') {
         rt.draftTimer = setTimeout(() => {
           const pick = pickBotDraftGame(rt.draft);
@@ -177,11 +181,32 @@ export class MatchOrchestrator {
 
   handleDraftControl(
     room: ManagedRoom,
-    _role: PlayerRole,
-    action: 'toggle_pause' | 'auto_finish' | 'start_series'
+    role: PlayerRole,
+    action: 'toggle_pause' | 'auto_finish' | 'start_series' | 'reroll_pool'
   ): void {
     const rt = this.runtimes.get(room.state.roomId);
     if (!rt) return;
+
+    if (action === 'reroll_pool') {
+      if (
+        !room.state.isBot ||
+        rt.draft.phase !== 'veto' ||
+        rt.draft.currentStepIndex !== 0 ||
+        rt.draft.rerolled ||
+        role !== 'A'
+      ) {
+        return;
+      }
+      rt.draft = {
+        ...rt.draft,
+        pool: drawGamePool(),
+        rerolled: true,
+        deadlineMs: Date.now() + VETO_STEP_MS,
+      };
+      this.broadcastDraft(room, rt);
+      this.scheduleDraftStep(room, rt);
+      return;
+    }
 
     if (action === 'toggle_pause') {
       if (rt.draft.phase === 'complete') return;
@@ -189,7 +214,7 @@ export class MatchOrchestrator {
       rt.draft = {
         ...rt.draft,
         paused: nextPaused,
-        deadlineMs: nextPaused ? rt.draft.deadlineMs : Date.now() + 15_000,
+        deadlineMs: nextPaused ? rt.draft.deadlineMs : Date.now() + VETO_STEP_MS,
       };
       this.broadcastDraft(room, rt);
       this.scheduleDraftStep(room, rt);
@@ -240,6 +265,8 @@ export class MatchOrchestrator {
         currentStepIndex: rt.draft.currentStepIndex,
         turnActor: rt.draft.turnActor,
         deadlineMs: rt.draft.deadlineMs,
+        paused: Boolean(rt.draft.paused),
+        rerolled: Boolean(rt.draft.rerolled),
         selectedGames: rt.draft.selectedGames,
         votes: rt.draft.votes,
       });

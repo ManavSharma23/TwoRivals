@@ -352,6 +352,44 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('room:chat', (raw) => {
+    if (!moveLimiter.consume(socket.id)) return;
+    const parsed = ClientEventSchemas['room:chat'].safeParse(raw);
+    if (!parsed.success) return;
+    const room = rooms.getRoom(parsed.data.roomId);
+    if (!room) return;
+    const role = rooms.getPlayerRole(room, playerId);
+    if (!role) return;
+    const oppRole = role === 'A' ? 'B' : 'A';
+    const opp = room.state.players[oppRole];
+    if (!room.state.isBot && opp.playerId) {
+      emitToPlayer(opp.playerId, 'room:chat', {
+        from: role,
+        senderName: room.state.players[role].name,
+        text: parsed.data.text,
+        ts: Date.now(),
+      });
+    }
+  });
+
+  socket.on('room:emote', (raw) => {
+    if (!moveLimiter.consume(socket.id)) return;
+    const parsed = ClientEventSchemas['room:emote'].safeParse(raw);
+    if (!parsed.success) return;
+    const room = rooms.getRoom(parsed.data.roomId);
+    if (!room) return;
+    const role = rooms.getPlayerRole(room, playerId);
+    if (!role) return;
+    const oppRole = role === 'A' ? 'B' : 'A';
+    const opp = room.state.players[oppRole];
+    if (!room.state.isBot && opp.playerId) {
+      emitToPlayer(opp.playerId, 'room:emote', {
+        from: role,
+        emote: parsed.data.emote,
+      });
+    }
+  });
+
   socket.on('rematch_vote', (raw) => {
     const parsed = ClientEventSchemas.rematch_vote.safeParse(raw);
     if (!parsed.success) return;

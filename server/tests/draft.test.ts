@@ -182,4 +182,35 @@ describe('Valorant Draft Engine', () => {
 
     orch.cleanup(room.state.roomId);
   });
+
+  it('MatchOrchestrator allows 1x reroll_pool before Ban 1 and blocks a second reroll', () => {
+    const events: { playerId: string; event: string; payload: any }[] = [];
+    const orch = new MatchOrchestrator((playerId, event, payload) => {
+      events.push({ playerId, event, payload });
+    });
+    const rm = new RoomManager();
+    const room = rm.createRandomRoom(
+      { playerId: 'pA2', name: 'Guest_A2' },
+      { playerId: 'bot-2', name: 'AtlasBot' },
+      true,
+      undefined,
+      'bo3'
+    );
+
+    orch.startDraft(room);
+    const initialDraft = events.filter((e) => e.event === 'draft_update').pop()!.payload;
+    expect(initialDraft.rerolled).toBe(false);
+
+    orch.handleDraftControl(room, 'A', 'reroll_pool');
+    const afterFirstReroll = events.filter((e) => e.event === 'draft_update').pop()!.payload;
+    expect(afterFirstReroll.rerolled).toBe(true);
+    expect(afterFirstReroll.pool).toHaveLength(7);
+
+    // Second reroll attempt should be ignored
+    const countBefore = events.length;
+    orch.handleDraftControl(room, 'A', 'reroll_pool');
+    expect(events.length).toBe(countBefore);
+
+    orch.cleanup(room.state.roomId);
+  });
 });

@@ -387,7 +387,7 @@ export const godsTrumpClashEngine: GameEngine<
     const nextState: GodsTrumpState = {
       round: state.round + 1,
       suddenDeath: enterSuddenDeath,
-      trait: randomTrait(),
+      trait: randomTrait(state.trait),
       pot: res.pot,
       scores: res.scores,
       hands: { A: nextHandA, B: nextHandB },

@@ -27,6 +27,27 @@ export function pickBotMove(gameId: GameId, state: any): unknown {
       const s = state as GodsTrumpState;
       const hand = s.hands.B;
       if (hand.length === 0) return null;
+
+      // "+18 Demolition" trait pick: choose the trait with AtlasBot's highest single-card stat
+      if (s.pendingTraitChooser === 'B') {
+        const traits = ['atk', 'def', 'int', 'pwr'] as const;
+        let bestTrait: (typeof traits)[number] = 'atk';
+        let bestPeak = -1;
+        let bestSum = -1;
+        for (const trait of traits) {
+          const peak = Math.max(...hand.map((c) => c[trait]));
+          const sum = hand.reduce((acc, c) => acc + c[trait], 0);
+          if (peak > bestPeak || (peak === bestPeak && sum > bestSum)) {
+            bestPeak = peak;
+            bestSum = sum;
+            bestTrait = trait;
+          }
+        }
+        return { action: 'choose_trait', trait: bestTrait };
+      }
+
+      if (s.pendingTraitChooser !== null) return null;
+
       const sorted = [...hand].sort((a, b) => b[s.trait] - a[s.trait]);
       const best = sorted[0];
       const weakest = sorted[sorted.length - 1];

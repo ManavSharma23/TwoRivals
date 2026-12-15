@@ -37,6 +37,7 @@ export type { GodsTrumpMove, RoundResolution };
 export type GodsPublicState = GodsTrumpPublicState;
 
 type ClashPhase = 'idle' | 'flip' | 'relic' | 'calc' | 'clash';
+type OppPickStage = 'idle' | 'scanning' | 'locked';
 type IntroStage =
   | 'deity_cascade'
   | 'deity_converge'
@@ -401,6 +402,16 @@ export function GodsTrumpClashBoard({
   const announcedRoundRef = useRef<number>(0);
   const splashTimerRef = useRef<number | null>(null);
 
+  // "+18 Demolition" Trait-Pick UX state
+  const [hoveredChoiceTrait, setHoveredChoiceTrait] = useState<GodTrait | null>(null);
+  const [lockedChoiceTrait, setLockedChoiceTrait] = useState<GodTrait | null>(null);
+  const [oppPickStage, setOppPickStage] = useState<OppPickStage>('idle');
+  const [oppScanIdx, setOppScanIdx] = useState<number>(0);
+  const [oppChosenTrait, setOppChosenTrait] = useState<GodTrait | null>(null);
+  const demolitionOppHandledRoundRef = useRef<number>(0);
+  const oppPickStartMsRef = useRef<number>(0);
+  const oppLockTimerRef = useRef<number | null>(null);
+
   // Full-screen 4-phase Clash Showdown state machine
   const [clashPhase, setClashPhase] = useState<ClashPhase>('idle');
   const [calcStep, setCalcStep] = useState<0 | 1 | 2 | 3>(0);
@@ -609,6 +620,8 @@ export function GodsTrumpClashBoard({
       setSelectedCard(null);
       setSelectedRelic(undefined);
       setHoveredRelicId(null);
+      setHoveredChoiceTrait(null);
+      setLockedChoiceTrait(null);
       return;
     }
     if (selectedCard && !state.myHand.some((c) => c.id === selectedCard)) {
@@ -634,13 +647,88 @@ export function GodsTrumpClashBoard({
     }
   }, [myScore, oppScore, state.scores, yourRole, oppRole]);
 
+  // Demolition Opp-Choosing Scanner ("Thinking" animation -> 0.9s Lock Reveal -> Trait Splash)
   useEffect(() => {
     if (!introDone || state.winner || clashPhase !== 'idle') return;
+    const isOppDomRound =
+      state.pendingTraitChooser === oppRole ||
+      Boolean(
+        state.lastResolution?.isDomination &&
+          state.lastResolution?.winner === oppRole &&
+          demolitionOppHandledRoundRef.current < state.round
+      );
+
+    if (oppPickStage === 'idle' && isOppDomRound && demolitionOppHandledRoundRef.current < state.round) {
+      demolitionOppHandledRoundRef.current = state.round;
+      oppPickStartMsRef.current = Date.now();
+      setOppChosenTrait(null);
+      setOppScanIdx(0);
+      setOppPickStage('scanning');
+      soundEngine.rouletteTick();
+    }
+  }, [introDone, state.winner, clashPhase, state.pendingTraitChooser, state.lastResolution, state.round, oppRole, oppPickStage]);
+
+  useEffect(() => {
+    if (oppPickStage !== 'scanning') return;
+    if (reducedMotion) {
+      if (state.pendingTraitChooser === null) {
+        setOppChosenTrait(state.trait);
+        setOppPickStage('locked');
+        soundEngine.formatLock();
+      }
+      return;
+    }
+
+    const hopId = window.setInterval(() => {
+      setOppScanIdx((idx) => (idx + 1) % ALL_TRAITS.length);
+      soundEngine.rouletteTick();
+    }, 170);
+
+    let finishId: number | null = null;
+    if (state.pendingTraitChooser === null) {
+      const elapsed = Date.now() - oppPickStartMsRef.current;
+      const waitMs = Math.max(0, 1050 - elapsed);
+      finishId = window.setTimeout(() => {
+        setOppChosenTrait(state.trait);
+        setOppScanIdx(ALL_TRAITS.indexOf(state.trait));
+        setOppPickStage('locked');
+        soundEngine.formatLock();
+      }, waitMs);
+    }
+
+    return () => {
+      window.clearInterval(hopId);
+      if (finishId !== null) window.clearTimeout(finishId);
+    };
+  }, [oppPickStage, state.pendingTraitChooser, state.trait, reducedMotion]);
+
+  useEffect(() => {
+    if (oppPickStage !== 'locked') return;
+    if (oppLockTimerRef.current !== null) window.clearTimeout(oppLockTimerRef.current);
+    oppLockTimerRef.current = window.setTimeout(
+      () => {
+        setOppPickStage('idle');
+        setOppChosenTrait(null);
+        oppLockTimerRef.current = null;
+      },
+      reducedMotion ? 300 : 900
+    );
+    return () => {
+      if (oppLockTimerRef.current !== null) {
+        window.clearTimeout(oppLockTimerRef.current);
+        oppLockTimerRef.current = null;
+      }
+    };
+  }, [oppPickStage, reducedMotion]);
+
+  useEffect(() => {
+    if (!introDone || state.winner || clashPhase !== 'idle') return;
+    if (state.pendingTraitChooser !== null || oppPickStage !== 'idle') return;
     if (state.round <= announcedRoundRef.current) return;
     announcedRoundRef.current = state.round;
     setActiveSplash({ round: state.round, trait: state.trait });
     soundEngine.whoosh();
-  }, [introDone, state.winner, clashPhase, state.round, state.trait]);
+  }, [introDone, state.winner, clashPhase, state.pendingTraitChooser, oppPickStage, state.round, state.trait]);
 
   useEffect(() => {
     if (!activeSplash) return;
@@ -855,13 +943,27 @@ export function GodsTrumpClashBoard({
   }, [hoveredRelicId, selectedRelic]);
 
   const handleSelectHandCard = (cardId: string) => {
-    if (state.myLocked || state.winner) return;
+    if (
+      state.myLocked ||
+      state.winner ||
+      state.pendingTraitChooser !== null ||
+      oppPickStage !== 'idle'
+    ) {
+      return;
+    }
     soundEngine.cardRustle();
     setSelectedCard((prev) => (prev === cardId ? null : cardId));
   };
 
   const handleToggleRelic = (rid: RelicId) => {
-    if (state.myLocked || state.winner) return;
+    if (
+      state.myLocked ||
+      state.winner ||
+      state.pendingTraitChooser !== null ||
+      oppPickStage !== 'idle'
+    ) {
+      return;
+    }
     setSelectedRelic((prev) => {
       const next = prev === rid ? undefined : rid;
       if (next) soundEngine.relicAttachChime();
@@ -871,15 +973,42 @@ export function GodsTrumpClashBoard({
   };
 
   const handleClashSubmit = () => {
-    if (!selectedCard || state.myLocked || state.winner) return;
+    if (
+      !selectedCard ||
+      state.myLocked ||
+      state.winner ||
+      state.pendingTraitChooser !== null ||
+      oppPickStage !== 'idle'
+    ) {
+      return;
+    }
     soundEngine.formatLock();
     onMove({ cardId: selectedCard, relicId: selectedRelic });
     setSelectedCard(null);
     setSelectedRelic(undefined);
   };
 
+  const handleChooseNextTrait = (trait: GodTrait) => {
+    if (state.pendingTraitChooser !== yourRole || lockedChoiceTrait || state.winner) return;
+    soundEngine.formatLock();
+    setLockedChoiceTrait(trait);
+    setHoveredChoiceTrait(null);
+    onMove({ action: 'choose_trait', trait });
+  };
+
+  const isTraitChoosingYou =
+    introDone &&
+    !state.winner &&
+    clashPhase === 'idle' &&
+    state.pendingTraitChooser === yourRole;
+  const isTraitChoosingOpp =
+    introDone &&
+    !state.winner &&
+    clashPhase === 'idle' &&
+    oppPickStage !== 'idle';
+
   // Perimeter timer derived state (paused during opening intro, trait splash, or opponent trait-pick)
-  const timerPausedByOverlay = !introDone || activeSplash !== null;
+  const timerPausedByOverlay = !introDone || activeSplash !== null || isTraitChoosingOpp;
   const timerProgress =
     state.myLocked || timerPausedByOverlay
       ? 1
@@ -888,6 +1017,7 @@ export function GodsTrumpClashBoard({
   const isCriticalTime = Boolean(
     introDone &&
       activeSplash === null &&
+      !isTraitChoosingOpp &&
       turnDeadlineMs &&
       !state.myLocked &&
       !state.winner &&
@@ -943,6 +1073,26 @@ export function GodsTrumpClashBoard({
     () => (res ? getClassStatusForRole(res, oppRole) : null),
     [res, oppRole]
   );
+
+  const handDisplayTrait: GodTrait =
+    isTraitChoosingYou && hoveredChoiceTrait ? hoveredChoiceTrait : state.trait;
+  const handDisplayTheme = TRAIT_THEME[handDisplayTrait];
+
+  const bestCardByTrait = useMemo(() => {
+    const result = {} as Record<GodTrait, { peak: number; cardName: string; cardId: string }>;
+    for (const t of ALL_TRAITS) {
+      let best: GodCardType | null = null;
+      for (const c of state.myHand) {
+        if (!best || c[t] > best[t]) best = c;
+      }
+      result[t] = {
+        peak: best ? best[t] : 0,
+        cardName: best ? best.name : '—',
+        cardId: best ? best.id : '',
+      };
+    }
+    return result;
+  }, [state.myHand]);
 
   const isJackpotPot = state.pot >= 2;
   const yourCardIsTitan = res ? res.cards[yourRole][displayTrait] >= 95 : false;
@@ -2361,7 +2511,147 @@ export function GodsTrumpClashBoard({
                 <div className="hidden lg:block">{renderHeroRelicCard()}</div>
               </aside>
 
-              {/* CENTER BATTLEFIELD */}
+              {/* CENTER BATTLEFIELD: "+18 DEMOLITION" TRAIT PICK OR STAGING PEDESTALS & PERIMETER TIMER */}
+              {isTraitChoosingYou || isTraitChoosingOpp ? (
+                <motion.div
+                  key="demolition-trait-chooser"
+                  initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={SPRING_HAND}
+                  className="will-change-transform flex flex-col items-center justify-center gap-4 py-3 px-2 rounded-2xl bg-[#101615]/90 border-2 border-[#E8A838]/60 shadow-[0_0_40px_rgba(232,168,56,0.18)]"
+                >
+                  <div className="flex flex-col items-center text-center gap-1">
+                    <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#F26457] via-[#E8A838] to-[#FDE047] text-[#0D1110] text-xs font-black tracking-wider uppercase shadow">
+                      <span>🔥 DEMOLITION BONUS</span>
+                      <span>
+                        (+{state.dominationMargin ?? state.lastResolution?.margin ?? 18} MARGIN)
+                      </span>
+                    </div>
+
+                    {isTraitChoosingYou ? (
+                      <div className="mt-1 flex items-center gap-2 text-sm sm:text-base font-black text-[#F3F6F5]">
+                        <span>Pick the next round&apos;s clash trait</span>
+                        {turnDeadlineMs && (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-xs font-mono-tech tabular-nums ${
+                              remainingSec <= 5
+                                ? 'bg-[#F26457] text-[#0D1110] animate-pulse'
+                                : 'bg-[#141918] border border-[#32E6C5]/60 text-[#32E6C5]'
+                            }`}
+                          >
+                            {Math.max(1, remainingSec)}s
+                          </span>
+                        )}
+                      </div>
+                    ) : oppPickStage === 'locked' && oppChosenTrait ? (
+                      <motion.div
+                        initial={reducedMotion ? false : { scale: 0.85, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={SPRING_POP}
+                        className="mt-1 text-sm sm:text-base font-black text-[#E8A838]"
+                      >
+                        {opponentName} selected {TRAIT_THEME[oppChosenTrait].title}!
+                      </motion.div>
+                    ) : (
+                      <div className="mt-1 inline-flex items-center gap-1.5 text-sm sm:text-base font-black text-[#E8A838]">
+                        <span>{opponentName} is choosing the next trait</span>
+                        <span className="inline-flex gap-0.5">
+                          <span className="animate-pulse">.</span>
+                          <span className="animate-pulse [animation-delay:200ms]">.</span>
+                          <span className="animate-pulse [animation-delay:400ms]">.</span>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 4 Glowing Trait Choice Cards */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 w-full max-w-2xl px-1">
+                    {ALL_TRAITS.map((t, idx) => {
+                      const meta = TRAIT_THEME[t];
+                      const best = bestCardByTrait[t];
+                      const isLockedYou = lockedChoiceTrait === t;
+                      const isScanningThis =
+                        isTraitChoosingOpp && oppPickStage === 'scanning' && oppScanIdx === idx;
+                      const isLockedOpp =
+                        isTraitChoosingOpp && oppPickStage === 'locked' && oppChosenTrait === t;
+                      const isActiveFrame = isLockedYou || isScanningThis || isLockedOpp;
+
+                      return (
+                        <motion.button
+                          key={`choice-${t}`}
+                          type="button"
+                          disabled={!isTraitChoosingYou || Boolean(lockedChoiceTrait)}
+                          whileHover={
+                            isTraitChoosingYou && !lockedChoiceTrait && !reducedMotion
+                              ? { y: -4, scale: 1.03 }
+                              : undefined
+                          }
+                          whileTap={
+                            isTraitChoosingYou && !lockedChoiceTrait && !reducedMotion
+                              ? { scale: 0.96 }
+                              : undefined
+                          }
+                          transition={SPRING_HAND}
+                          onMouseEnter={() => {
+                            if (isTraitChoosingYou) setHoveredChoiceTrait(t);
+                          }}
+                          onMouseLeave={() => {
+                            if (isTraitChoosingYou) {
+                              setHoveredChoiceTrait((cur) => (cur === t ? null : cur));
+                            }
+                          }}
+                          onFocus={() => {
+                            if (isTraitChoosingYou) setHoveredChoiceTrait(t);
+                          }}
+                          onBlur={() => {
+                            if (isTraitChoosingYou) {
+                              setHoveredChoiceTrait((cur) => (cur === t ? null : cur));
+                            }
+                          }}
+                          onClick={() => handleChooseNextTrait(t)}
+                          className={`will-change-transform relative rounded-2xl p-3 flex flex-col items-center text-center gap-1.5 border-2 transition-colors ${
+                            isTraitChoosingYou ? 'cursor-pointer' : 'cursor-default'
+                          } ${
+                            isActiveFrame
+                              ? `${meta.badgeBg} border-[#E8A838] ring-2 ring-[#E8A838] shadow-xl`
+                              : isTraitChoosingYou
+                                ? `${meta.badgeBg} ${meta.badgeBorder} hover:border-white/80`
+                                : 'bg-[#0D1110]/85 border-white/10 opacity-75'
+                          }`}
+                        >
+                          <div className="text-2xl sm:text-3xl leading-none">{meta.icon}</div>
+                          <div
+                            className={`font-grotesk text-xs sm:text-sm font-black tracking-wider ${meta.textClass}`}
+                          >
+                            {meta.title}
+                          </div>
+                          {isTraitChoosingYou && (
+                            <div className="mt-0.5 px-2 py-0.5 rounded-full bg-[#0D1110]/90 border border-white/15 text-[10px] font-black text-[#F3F6F5] tabular-nums">
+                              Your Best: <span style={{ color: meta.color }}>{best.peak}</span>
+                            </div>
+                          )}
+                          {isTraitChoosingYou && (
+                            <div className="text-[9px] font-bold text-[#8C9895] truncate max-w-full">
+                              {best.cardName}
+                            </div>
+                          )}
+                          {(isLockedYou || isLockedOpp) && (
+                            <span className="mt-0.5 px-2 py-0.5 rounded-full bg-[#E8A838] text-[#0D1110] text-[9px] font-black uppercase">
+                              LOCKED!
+                            </span>
+                          )}
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+
+                  {isTraitChoosingYou && (
+                    <div className="text-[11px] font-semibold text-[#8C9895]">
+                      Hover any trait above to highlight that stat on your 4 hand cards below.
+                    </div>
+                  )}
+                </motion.div>
+              ) : (
               <div className="flex flex-col items-center justify-center gap-3 py-1">
                 <div className="relative w-full grid grid-cols-[1fr_auto_1fr] items-center gap-4 sm:gap-8">
                   {/* YOUR ALTAR PEDESTAL WITH SVG PERIMETER TIMER */}
@@ -2549,6 +2839,7 @@ export function GodsTrumpClashBoard({
                       : `SELECT A DEITY (${traitTheme.label})`}
                 </motion.button>
               </div>
+              )}
 
               {/* RIGHT WING: BOT / OPPONENT HUD */}
               <aside className="rounded-2xl bg-[#141918]/85 border border-[#E8A838]/40 p-4 flex flex-row lg:flex-col items-center lg:items-end justify-between gap-3 text-right">
@@ -2640,13 +2931,18 @@ export function GodsTrumpClashBoard({
 
             {/* FULL-WIDTH BOTTOM TRAY: Left 55% (4 Deity Cards) | Right 45% (Mobile Hero Relic + 7 Relics in 1 Row) */}
             <div className="pt-3 border-t border-white/10 grid grid-cols-1 xl:grid-cols-[55%_1fr] gap-5 items-end overflow-visible">
-              {/* LEFT 55%: 4 Deity Cards */}
+              {/* LEFT 55%: 4 Deity Cards (updates live badge & highlight while hovering Demolition Trait choices) */}
               <div className="grid grid-cols-4 gap-2.5 sm:gap-4 pt-4 overflow-visible">
                 {state.myHand.map((card) => {
                   const isSelected = selectedCard === card.id;
-                  const heroStat = card[state.trait];
+                  const heroStat = card[handDisplayTrait];
                   const isTitan = heroStat >= 95;
-                  const inactiveStats = ALL_TRAITS.filter((t) => t !== state.trait)
+                  const isPreviewPeak = Boolean(
+                    isTraitChoosingYou &&
+                      hoveredChoiceTrait &&
+                      bestCardByTrait[hoveredChoiceTrait].cardId === card.id
+                  );
+                  const inactiveStats = ALL_TRAITS.filter((t) => t !== handDisplayTrait)
                     .map((t) => `${TRAIT_THEME[t].label} ${card[t]}`)
                     .join(' · ');
 
@@ -2656,21 +2952,36 @@ export function GodsTrumpClashBoard({
                         initial={reducedMotion ? false : { opacity: 0, y: 14 }}
                         animate={{
                           opacity: isSelected ? 0.25 : 1,
-                          y: isSelected ? -6 : 0,
+                          y: isSelected || isPreviewPeak ? -6 : 0,
                         }}
                         whileHover={
-                          !state.myLocked && !state.winner && !isSelected && !reducedMotion
+                          !state.myLocked &&
+                          !state.winner &&
+                          !isSelected &&
+                          state.pendingTraitChooser === null &&
+                          oppPickStage === 'idle' &&
+                          !reducedMotion
                             ? { y: -10, scale: 1.03, zIndex: 20 }
                             : undefined
                         }
                         whileTap={
-                          !state.myLocked && !state.winner && !reducedMotion
+                          !state.myLocked &&
+                          !state.winner &&
+                          state.pendingTraitChooser === null &&
+                          oppPickStage === 'idle' &&
+                          !reducedMotion
                             ? { scale: 0.97 }
                             : undefined
                         }
                         transition={SPRING_HAND}
                         onHoverStart={() => {
-                          if (!state.myLocked && !state.winner && !isSelected) {
+                          if (
+                            !state.myLocked &&
+                            !state.winner &&
+                            !isSelected &&
+                            state.pendingTraitChooser === null &&
+                            oppPickStage === 'idle'
+                          ) {
                             soundEngine.cardRustle();
                           }
                         }}
@@ -2679,12 +2990,14 @@ export function GodsTrumpClashBoard({
                         className={`will-change-transform relative w-full rounded-xl cursor-pointer overflow-hidden ${
                           isSelected
                             ? 'ring-2 ring-[#32E6C5]'
-                            : isTitan
-                              ? 'ring-2 ring-[#E8A838]'
-                              : ''
+                            : isPreviewPeak
+                              ? 'ring-4 ring-[#E8A838]'
+                              : isTitan
+                                ? 'ring-2 ring-[#E8A838]'
+                                : ''
                         }`}
                       >
-                        <GodArt card={card} activeTrait={state.trait} />
+                        <GodArt card={card} activeTrait={handDisplayTrait} />
 
                         {isTitan && !reducedMotion && (
                           <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -2700,9 +3013,9 @@ export function GodsTrumpClashBoard({
 
                         {!isSelected && (
                           <div
-                            className={`pointer-events-none absolute top-2 right-2 px-2 py-0.5 rounded-lg border ${traitTheme.badgeBg} ${traitTheme.badgeBorder} ${traitTheme.textClass} text-xs sm:text-sm font-black tabular-nums leading-none shadow-lg`}
+                            className={`pointer-events-none absolute top-2 right-2 px-2 py-0.5 rounded-lg border ${handDisplayTheme.badgeBg} ${handDisplayTheme.badgeBorder} ${handDisplayTheme.textClass} text-xs sm:text-sm font-black tabular-nums leading-none shadow-lg`}
                           >
-                            {traitTheme.icon} {heroStat}
+                            {handDisplayTheme.icon} {heroStat}
                           </div>
                         )}
                       </motion.div>

@@ -595,7 +595,9 @@ export class MatchOrchestrator {
       if (rt.botTimer) clearTimeout(rt.botTimer);
 
       let delayMs = 450;
-      if (rt.activeGameId === 'dots_and_boxes') {
+      if (rt.activeGameId === 'gods_trump_clash' && rt.gameState?.pendingTraitChooser === 'B') {
+        delayMs = 1800;
+      } else if (rt.activeGameId === 'dots_and_boxes') {
         delayMs = 650;
       } else if (rt.activeGameId === 'wordle_race') {
         const diff = rt.gameState?.difficulty ?? 'medium';

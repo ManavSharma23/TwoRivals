@@ -390,7 +390,12 @@ export function GodsTrumpClashBoard({
       : 'deity_cascade'
   );
   const [riffleBurst, setRiffleBurst] = useState<number>(0);
+  const [dealYouCount, setDealYouCount] = useState<number>(0);
+  const [dealOppCount, setDealOppCount] = useState<number>(0);
+  const [dealRelicYou, setDealRelicYou] = useState<number>(0);
+  const [dealRelicOpp, setDealRelicOpp] = useState<number>(0);
   const introTimersRef = useRef<number[]>([]);
+  const introIntervalsRef = useRef<number[]>([]);
 
   // Perimeter timer state
   const [remainingMs, setRemainingMs] = useState<number>(25000);
@@ -481,6 +486,8 @@ export function GodsTrumpClashBoard({
   const clearIntroTimers = useCallback(() => {
     for (const id of introTimersRef.current) window.clearTimeout(id);
     introTimersRef.current = [];
+    for (const id of introIntervalsRef.current) window.clearInterval(id);
+    introIntervalsRef.current = [];
   }, []);
 
   const showRoundSplash = useCallback(
@@ -553,27 +560,62 @@ export function GodsTrumpClashBoard({
 
     pushTimer(() => {
       setIntroStage('deity_deal');
-      sound.flip();
+      setDealYouCount(0);
+      setDealOppCount(0);
+      let step = 0;
+      const dealInterval = window.setInterval(() => {
+        step += 1;
+        if (step % 2 === 1) {
+          setDealYouCount((c) => Math.min(27, c + 1));
+          sound.flip();
+        } else {
+          setDealOppCount((c) => Math.min(27, c + 1));
+        }
+        if (step >= 54) {
+          setDealYouCount(27);
+          setDealOppCount(27);
+          window.clearInterval(dealInterval);
+        }
+      }, 22);
+      introIntervalsRef.current.push(dealInterval);
     }, 4500);
 
+    // Act 2: 14 Relics Fan (5.8->7.9s) -> Spin Shuffle (7.9->8.4s) -> 7/7 Alternating Deal (~1.0s: 8.4->9.4s)
     pushTimer(() => {
       setIntroStage('relic_fan');
       soundEngine.relicActivate();
-    }, 4900);
+    }, 5800);
 
     pushTimer(() => {
       setIntroStage('relic_spin');
       soundEngine.rouletteTick();
-    }, 7300);
+    }, 7900);
 
     pushTimer(() => {
       setIntroStage('relic_split');
-      sound.flip();
-    }, 7800);
+      setDealRelicYou(0);
+      setDealRelicOpp(0);
+      let rStep = 0;
+      const relicInterval = window.setInterval(() => {
+        rStep += 1;
+        if (rStep % 2 === 1) {
+          setDealRelicYou((c) => Math.min(7, c + 1));
+          soundEngine.rouletteTick();
+        } else {
+          setDealRelicOpp((c) => Math.min(7, c + 1));
+        }
+        if (rStep >= 14) {
+          setDealRelicYou(7);
+          setDealRelicOpp(7);
+          window.clearInterval(relicInterval);
+        }
+      }, 65);
+      introIntervalsRef.current.push(relicInterval);
+    }, 8400);
 
     pushTimer(() => {
       finishIntro();
-    }, 8300);
+    }, 9400);
 
     return () => {
       clearIntroTimers();
@@ -1739,35 +1781,97 @@ export function GodsTrumpClashBoard({
               )}
 
               {introStage === 'deity_deal' && (
-                <div className="relative flex items-center justify-center w-full h-full">
-                  {[0, 1, 2, 3].map((i) => {
-                    const spread = (i - 1.5) * 84;
-                    return (
+                <div className="relative flex flex-col items-center justify-between w-full h-full py-2">
+                  {/* Live Opponent Deck Counter (0 -> 27) */}
+                  <div className="px-4 py-1.5 rounded-full bg-[#241C0E]/95 border border-[#E8A838] text-xs sm:text-sm font-black tracking-wider text-[#E8A838] tabular-nums shadow-lg">
+                    {opponentName.toUpperCase()}: {dealOppCount} / 27
+                  </div>
+
+                  {/* Center Stack + Alternating Rapid Deal Streams + Final 4 Hand Flip */}
+                  <div className="relative flex items-center justify-center w-full flex-1">
+                    {/* Shrinking Center Deck Stack */}
+                    <div className="relative w-16 sm:w-20 opacity-75">
+                      <CardBack />
+                    </div>
+
+                    {/* Rapid Alternating Stream: 7 Mint Down + 7 Amber Up */}
+                    {Array.from({ length: 7 }).map((_, i) => (
                       <motion.div
-                        key={`deal-you-${i}`}
-                        initial={{ x: 0, y: 0, scale: 0.85, opacity: 1 }}
-                        animate={{ x: spread, y: 240, scale: 0.95, opacity: 0 }}
-                        transition={{ duration: 0.36, delay: i * 0.05, ease: KNOCKOUT_EASE }}
-                        className="will-change-transform absolute w-20 sm:w-24"
+                        key={`stream-you-${i}`}
+                        initial={{ x: 0, y: 0, scale: 0.72, opacity: 0.95 }}
+                        animate={{
+                          x: (i - 3) * 18,
+                          y: 165,
+                          scale: 0.85,
+                          opacity: 0,
+                          rotate: (i - 3) * 4,
+                        }}
+                        transition={{ duration: 0.34, delay: i * 0.06, ease: KNOCKOUT_EASE }}
+                        className="will-change-transform absolute w-14 sm:w-16"
                       >
                         <CardBack variant="mint" />
                       </motion.div>
-                    );
-                  })}
-                  {[0, 1, 2, 3].map((i) => {
-                    const spread = (i - 1.5) * 84;
-                    return (
+                    ))}
+                    {Array.from({ length: 7 }).map((_, i) => (
                       <motion.div
-                        key={`deal-opp-${i}`}
-                        initial={{ x: 0, y: 0, scale: 0.85, opacity: 1 }}
-                        animate={{ x: spread, y: -240, scale: 0.95, opacity: 0 }}
-                        transition={{ duration: 0.36, delay: i * 0.05, ease: KNOCKOUT_EASE }}
-                        className="will-change-transform absolute w-20 sm:w-24"
+                        key={`stream-opp-${i}`}
+                        initial={{ x: 0, y: 0, scale: 0.72, opacity: 0.95 }}
+                        animate={{
+                          x: (i - 3) * 18,
+                          y: -165,
+                          scale: 0.85,
+                          opacity: 0,
+                          rotate: (i - 3) * -4,
+                        }}
+                        transition={{
+                          duration: 0.34,
+                          delay: i * 0.06 + 0.03,
+                          ease: KNOCKOUT_EASE,
+                        }}
+                        className="will-change-transform absolute w-14 sm:w-16"
                       >
                         <CardBack variant="amber" />
                       </motion.div>
-                    );
-                  })}
+                    ))}
+
+                    {/* Final 4 Cards Fanning Out and Flipping Face-Up into Your Hand */}
+                    <div className="absolute bottom-2 flex items-center justify-center gap-2 sm:gap-3 perspective-800">
+                      {(state.myHand.length > 0 ? state.myHand.slice(0, 4) : SHOWCASE_DEITIES.slice(0, 4)).map(
+                        (card, idx) => (
+                          <motion.div
+                            key={`hand-fan-${card.id}`}
+                            initial={{ y: -90, x: (1.5 - idx) * 28, rotateY: 180, scale: 0.65, opacity: 0 }}
+                            animate={{
+                              y: 0,
+                              x: 0,
+                              rotateY: 0,
+                              scale: 1,
+                              rotate: (idx - 1.5) * 3,
+                              opacity: 1,
+                            }}
+                            transition={{
+                              duration: 0.48,
+                              delay: 0.55 + idx * 0.08,
+                              ease: KNOCKOUT_EASE,
+                            }}
+                            className="will-change-transform relative w-16 sm:w-20 aspect-[2/3] preserve-3d rounded-lg shadow-xl"
+                          >
+                            <div className="relative w-full h-full backface-hidden rounded-lg overflow-hidden border border-[#32E6C5]/75">
+                              <GodArt card={card} activeTrait={state.trait} />
+                            </div>
+                            <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-lg">
+                              <CardBack variant="mint" />
+                            </div>
+                          </motion.div>
+                        )
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Live Your Deck Counter (0 -> 27) */}
+                  <div className="px-4 py-1.5 rounded-full bg-[#102320]/95 border border-[#32E6C5] text-xs sm:text-sm font-black tracking-wider text-[#32E6C5] tabular-nums shadow-lg">
+                    YOU: {dealYouCount} / 27
+                  </div>
                 </div>
               )}
             </div>
@@ -1825,35 +1929,55 @@ export function GodsTrumpClashBoard({
               )}
 
               {introStage === 'relic_split' && (
-                <div className="relative flex items-center justify-center w-full h-56">
-                  {Array.from({ length: 7 }).map((_, i) => {
-                    const spread = (i - 3) * 52;
-                    return (
-                      <motion.div
-                        key={`relic-you-${i}`}
-                        initial={{ x: 0, y: 0, scale: 0.8, opacity: 1 }}
-                        animate={{ x: spread, y: 220, scale: 0.85, opacity: 0 }}
-                        transition={{ duration: 0.4, delay: i * 0.03, ease: KNOCKOUT_EASE }}
-                        className="will-change-transform absolute w-14 sm:w-16 rounded-xl border border-[#32E6C5] overflow-hidden"
-                      >
-                        <RelicArt relic={RELIC_CARDS[i]} />
-                      </motion.div>
-                    );
-                  })}
-                  {Array.from({ length: 7 }).map((_, i) => {
-                    const spread = (i - 3) * 52;
-                    return (
-                      <motion.div
-                        key={`relic-opp-${i}`}
-                        initial={{ x: 0, y: 0, scale: 0.8, opacity: 1 }}
-                        animate={{ x: spread, y: -220, scale: 0.85, opacity: 0 }}
-                        transition={{ duration: 0.4, delay: i * 0.03, ease: KNOCKOUT_EASE }}
-                        className="will-change-transform absolute w-14 sm:w-16 rounded-xl border border-[#E8A838] overflow-hidden"
-                      >
-                        <RelicArt relic={RELIC_CARDS[i + 7]} />
-                      </motion.div>
-                    );
-                  })}
+                <div className="relative flex flex-col items-center justify-between w-full h-[290px] py-2">
+                  {/* Live Opponent Relics Counter (0 -> 7) */}
+                  <div className="px-4 py-1.5 rounded-full bg-[#241C0E]/95 border border-[#E8A838] text-xs sm:text-sm font-black tracking-wider text-[#E8A838] tabular-nums shadow-lg">
+                    {opponentName.toUpperCase()} RELICS: {dealRelicOpp} / 7
+                  </div>
+
+                  <div className="relative flex items-center justify-center w-full flex-1">
+                    <div className="relative w-16 sm:w-20 rounded-xl border-2 border-[#E8A838]/75 overflow-hidden opacity-75">
+                      <RelicArt relic={RELIC_CARDS[0]} />
+                    </div>
+
+                    {Array.from({ length: 7 }).map((_, i) => {
+                      const spread = (i - 3) * 52;
+                      return (
+                        <motion.div
+                          key={`relic-you-${i}`}
+                          initial={{ x: 0, y: 0, scale: 0.8, opacity: 1 }}
+                          animate={{ x: spread, y: 155, scale: 0.88, opacity: 0 }}
+                          transition={{ duration: 0.42, delay: i * 0.065, ease: KNOCKOUT_EASE }}
+                          className="will-change-transform absolute w-14 sm:w-16 rounded-xl border-2 border-[#32E6C5] overflow-hidden shadow-lg"
+                        >
+                          <RelicArt relic={RELIC_CARDS[i]} />
+                        </motion.div>
+                      );
+                    })}
+                    {Array.from({ length: 7 }).map((_, i) => {
+                      const spread = (i - 3) * 52;
+                      return (
+                        <motion.div
+                          key={`relic-opp-${i}`}
+                          initial={{ x: 0, y: 0, scale: 0.8, opacity: 1 }}
+                          animate={{ x: spread, y: -155, scale: 0.88, opacity: 0 }}
+                          transition={{
+                            duration: 0.42,
+                            delay: i * 0.065 + 0.03,
+                            ease: KNOCKOUT_EASE,
+                          }}
+                          className="will-change-transform absolute w-14 sm:w-16 rounded-xl border-2 border-[#E8A838] overflow-hidden shadow-lg"
+                        >
+                          <RelicArt relic={RELIC_CARDS[i + 7]} />
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Live Your Relics Counter (0 -> 7) */}
+                  <div className="px-4 py-1.5 rounded-full bg-[#102320]/95 border border-[#32E6C5] text-xs sm:text-sm font-black tracking-wider text-[#32E6C5] tabular-nums shadow-lg">
+                    YOUR RELICS: {dealRelicYou} / 7
+                  </div>
                 </div>
               )}
             </div>

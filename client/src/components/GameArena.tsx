@@ -1,7 +1,11 @@
 import { GAME_METADATA, GameId, PlayerRole, ReactionId, SeriesProgress, SeriesScores } from '@tworivals/shared';
 import { Volume2, VolumeX, LogOut, HelpCircle, Clock, WifiOff, Eye, FlaskConical } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { sound } from '../lib/sound';
+import { soundEngine } from '../lib/soundEngine';
+import { getBotChatReply, pickBotBanter } from '../lib/botBanter';
+import { ChatMessage, RivalChatDock } from './RivalChatDock';
 import { GameUiProvider, SeriesTrackerStrip } from './games/GameShell';
 import { GodsTrumpClashBoard } from './games/GodsTrumpClashBoard';
 import { TicTacToeBoard } from './games/TicTacToeBoard';
@@ -19,6 +23,8 @@ const REACTIONS: { id: ReactionId; label: string }[] = [
   { id: 'nice', label: 'Nice!' },
   { id: 'close', label: 'Close!' },
   { id: 'wow', label: 'Wow!' },
+  { id: 'nice', label: '🔥' },
+  { id: 'wow', label: '👀' },
 ];
 
 const GAME_TUTORIAL_STEPS: Record<GameId, [string, string, string]> = {
@@ -69,8 +75,8 @@ const GAME_TUTORIAL_STEPS: Record<GameId, [string, string, string]> = {
   ],
   gods_trump_clash: [
     'Pick a Deity and optional 1× Relic matching the active trait.',
-    'Class advantage adds +10 (Cosmic→Elemental→Warrior→Mystic).',
-    'Win points + tied pots; first uncatchable lead wins!',
+    '6-Class Wheel adds +8 (Cosmic→Mystic→Villain→Warrior→Beast→Elemental).',
+    'Win points + tied pots; first to 4 or uncatchable lead wins!',
   ],
 };
 
@@ -116,11 +122,15 @@ export function GameArena({
   seriesWinner,
   lastGameWinner,
   lastReaction,
+  incomingChat,
+  incomingEmote,
   turnDeadlineMs,
   opponentStatus,
   isBot = false,
   onMove,
   onReaction,
+  onSendChat,
+  onSendEmote,
   onRevealComplete,
   onSeriesRematch,
   onNextSeriesGame,
@@ -136,11 +146,15 @@ export function GameArena({
   seriesWinner?: PlayerRole | null;
   lastGameWinner?: PlayerRole | 'draw' | null;
   lastReaction: string | null;
+  incomingChat?: { senderName: string; text: string; ts: number } | null;
+  incomingEmote?: { emote: string; ts: number } | null;
   turnDeadlineMs?: number | null;
   opponentStatus?: { status: 'active' | 'reconnecting' | 'left'; graceSec?: number };
   isBot?: boolean;
   onMove: (move: unknown) => void;
   onReaction: (r: ReactionId) => void;
+  onSendChat?: (text: string) => void;
+  onSendEmote?: (emote: string) => void;
   onRevealComplete?: () => void;
   onSeriesRematch?: () => void;
   onNextSeriesGame?: () => void;
@@ -169,6 +183,205 @@ export function GameArena({
   const [turnSecLeft, setTurnSecLeft] = useState<number | null>(null);
   const lastTickSecRef = useRef<number | null>(null);
   const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
+
+  // Live Chat, Floating Emote/Banter Speech Pills & Odometer Score tracking
+  const [chatMuted, setChatMuted] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tworivals:chat_muted') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [floatingYouBubble, setFloatingYouBubble] = useState<{ key: number; text: string } | null>(null);
+  const [floatingRivalBubble, setFloatingRivalBubble] = useState<{ key: number; text: string } | null>(null);
+  const prevGameIdRef = useRef<GameId | null>(null);
+  const prevWinnerLoggedRef = useRef<string | null>(null);
+  const prevScoresRef = useRef<SeriesScores>(seriesScores);
+  const prevCheckRef = useRef<boolean>(false);
+  const prevSunkCountRef = useRef<number>(0);
+
+  const pushMessage = useCallback((msg: Omit<ChatMessage, 'id' | 'ts'>) => {
+    setMessages((prev) => [
+      ...prev.slice(-49),
+      { ...msg, id: `${Date.now()}-${Math.random()}`, ts: Date.now() },
+    ]);
+  }, []);
+
+  const showRivalSpeech = useCallback(
+    (text: string, alsoLogToChat = true) => {
+      if (chatMuted) return;
+      const key = Date.now() + Math.random();
+      setFloatingRivalBubble({ key, text });
+      window.setTimeout(() => {
+        setFloatingRivalBubble((cur) => (cur?.key === key ? null : cur));
+      }, 3200);
+      if (alsoLogToChat) {
+        pushMessage({ sender: 'rival', senderName: opponentName, text });
+      }
+    },
+    [chatMuted, opponentName, pushMessage]
+  );
+
+  // Odometer score flip sound + Match Point bass pulse
+  useEffect(() => {
+    const yourDiff = seriesScores[yourRole] !== prevScoresRef.current[yourRole];
+    const oppDiff = seriesScores[oppRole] !== prevScoresRef.current[oppRole];
+    if (yourDiff || oppDiff) {
+      soundEngine.odometerDing();
+      prevScoresRef.current = { ...seriesScores };
+    }
+  }, [seriesScores, yourRole, oppRole]);
+
+  // Log Game start & Match Point trigger
+  useEffect(() => {
+    if (prevGameIdRef.current !== gameId) {
+      prevGameIdRef.current = gameId;
+      prevWinnerLoggedRef.current = null;
+      prevCheckRef.current = false;
+      prevSunkCountRef.current = 0;
+      const gameTitle = GAME_METADATA[gameId]?.name ?? gameId;
+      pushMessage({
+        sender: 'system',
+        senderName: 'System',
+        text: seriesProgress?.isDraftSeries
+          ? `Game ${seriesProgress.currentGameIndex + 1} · ${gameTitle} started`
+          : `${gameTitle} started`,
+      });
+      if (
+        isBot &&
+        seriesProgress?.isDraftSeries &&
+        (seriesScores[yourRole] === seriesProgress.neededWins - 1 ||
+          seriesScores[oppRole] === seriesProgress.neededWins - 1)
+      ) {
+        const line = pickBotBanter('game_match_point', { gameName: gameTitle });
+        if (line) {
+          soundEngine.matchPointSwell();
+          showRivalSpeech(line);
+        }
+      }
+    }
+  }, [gameId, seriesProgress, isBot, seriesScores, yourRole, oppRole, pushMessage, showRivalSpeech]);
+
+  // Context-aware in-game AtlasBot banter triggers (check, Battleship sunk, match end, stolen pick)
+  useEffect(() => {
+    if (!isBot || !publicState) return;
+    const gameName = GAME_METADATA[gameId]?.name ?? gameId;
+
+    if (gameId === 'chess' && Boolean(publicState.inCheck) && !prevCheckRef.current) {
+      prevCheckRef.current = true;
+      const line = pickBotBanter('game_big_swing', { gameName });
+      if (line) {
+        soundEngine.banterPing();
+        showRivalSpeech(line);
+      }
+    } else if (gameId === 'chess' && !publicState.inCheck) {
+      prevCheckRef.current = false;
+    }
+
+    if (gameId === 'mini_battleship' && Array.isArray(publicState.oppShipsSunk)) {
+      const sunkCount = publicState.oppShipsSunk.length;
+      if (sunkCount > prevSunkCountRef.current) {
+        prevSunkCountRef.current = sunkCount;
+        const line = pickBotBanter('game_close_call', { gameName });
+        if (line) {
+          soundEngine.banterPing();
+          showRivalSpeech(line);
+        }
+      }
+    }
+
+    if (publicState.winner && prevWinnerLoggedRef.current !== String(publicState.winner)) {
+      prevWinnerLoggedRef.current = String(publicState.winner);
+      const outcomeText =
+        publicState.winner === yourRole
+          ? `You won ${gameName}`
+          : publicState.winner === oppRole
+            ? `${opponentName} won ${gameName}`
+            : `${gameName} ended in a Draw`;
+      pushMessage({ sender: 'system', senderName: 'System', text: outcomeText });
+
+      const pickedBy = seriesProgress?.pickedBy[seriesProgress.currentGameIndex];
+      const stolePick =
+        publicState.winner === yourRole &&
+        pickedBy !== undefined &&
+        pickedBy !== 'decider' &&
+        pickedBy !== yourRole;
+      const trigger = stolePick
+        ? 'game_stolen_pick'
+        : publicState.winner === yourRole
+          ? 'game_win'
+          : 'game_loss';
+      const line = pickBotBanter(trigger, { gameName }, true);
+      if (line) {
+        window.setTimeout(() => {
+          soundEngine.banterPing();
+          showRivalSpeech(line);
+        }, 700);
+      }
+    }
+  }, [
+    isBot,
+    publicState,
+    gameId,
+    yourRole,
+    oppRole,
+    opponentName,
+    seriesProgress,
+    pushMessage,
+    showRivalSpeech,
+  ]);
+
+  // Human 1v1 incoming chat & emote listeners
+  useEffect(() => {
+    if (!incomingChat) return;
+    if (!chatMuted) {
+      soundEngine.chatPop();
+      showRivalSpeech(incomingChat.text, false);
+    }
+    pushMessage({
+      sender: 'rival',
+      senderName: incomingChat.senderName || opponentName,
+      text: incomingChat.text,
+    });
+  }, [incomingChat, chatMuted, opponentName, pushMessage, showRivalSpeech]);
+
+  useEffect(() => {
+    if (!incomingEmote) return;
+    if (!chatMuted) {
+      soundEngine.emoteSparkle();
+      showRivalSpeech(incomingEmote.emote, false);
+    }
+  }, [incomingEmote, chatMuted, showRivalSpeech]);
+
+  const toggleChatMute = () => {
+    setChatMuted((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('tworivals:chat_muted', next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
+
+  const handleSendChat = (text: string) => {
+    pushMessage({ sender: 'you', senderName: 'You', text });
+    soundEngine.chatPop();
+    onSendChat?.(text);
+
+    if (isBot && !chatMuted) {
+      const reply = getBotChatReply(text);
+      if (reply) {
+        const delay = 600 + Math.floor(Math.random() * 500);
+        window.setTimeout(() => {
+          soundEngine.chatPop();
+          showRivalSpeech(reply);
+        }, delay);
+      }
+    }
+  };
 
   useEffect(() => {
     try {
@@ -260,12 +473,29 @@ export function GameArena({
 
   const handleReactionClick = (id: ReactionId, label: string) => {
     if (reactionCooldown) return;
-    sound.tick();
+    soundEngine.emoteSparkle();
     onReaction(id);
+    onSendEmote?.(label);
     setSentReaction(label);
+    const key = Date.now() + Math.random();
+    setFloatingYouBubble({ key, text: label });
     setReactionCooldown(true);
+    window.setTimeout(() => {
+      setFloatingYouBubble((cur) => (cur?.key === key ? null : cur));
+    }, 2800);
     setTimeout(() => setSentReaction(null), 1800);
-    setTimeout(() => setReactionCooldown(false), 2000);
+    setTimeout(() => setReactionCooldown(false), 1800);
+
+    if (isBot && !chatMuted) {
+      const reply = getBotChatReply(label);
+      if (reply && Math.random() < 0.65) {
+        const delay = 650 + Math.floor(Math.random() * 450);
+        window.setTimeout(() => {
+          soundEngine.banterPing();
+          showRivalSpeech(reply);
+        }, delay);
+      }
+    }
   };
 
   const isChess = gameId === 'chess';
@@ -292,6 +522,17 @@ export function GameArena({
     }
   };
 
+  const needed = seriesProgress?.neededWins ?? 99;
+  const yourMatchPoint =
+    Boolean(seriesProgress?.isDraftSeries) &&
+    seriesScores[yourRole] === needed - 1 &&
+    seriesScores[oppRole] < needed;
+  const oppMatchPoint =
+    Boolean(seriesProgress?.isDraftSeries) &&
+    seriesScores[oppRole] === needed - 1 &&
+    seriesScores[yourRole] < needed;
+  const urgentDangerVignette = oppMatchPoint || (showGlobalTurnClock && clockWarning);
+
   return (
     <GameUiProvider
       sentReaction={sentReaction}
@@ -304,26 +545,104 @@ export function GameArena({
       yourRole={yourRole}
       onNextSeriesGame={onNextSeriesGame}
     >
-      <div className="max-w-5xl w-full text-[#F3F6F5] font-inter">
-        {/* Unified Top Header Bar (identical across every game) */}
-        <header className="flex items-center justify-between gap-3 pb-3 mb-1">
+      {/* Dynamic Ambient Vignette on Match Point or Low Clock */}
+      <AnimatePresence>
+        {(yourMatchPoint || urgentDangerVignette) && (
+          <motion.div
+            key={urgentDangerVignette ? 'danger-vignette' : 'mint-vignette'}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0.06, 0.16, 0.06] }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-0"
+            style={{
+              boxShadow: urgentDangerVignette
+                ? 'inset 0 0 110px rgba(242, 100, 87, 0.55)'
+                : 'inset 0 0 110px rgba(50, 230, 197, 0.45)',
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      <div className="relative z-10 max-w-5xl w-full text-[#F3F6F5] font-inter">
+        {/* Unified Top Header Bar (with Odometer Score Flip & Floating Speech Pills) */}
+        <header className="relative flex items-center justify-between gap-3 pb-3 mb-1">
           <div className="flex items-center gap-2 flex-wrap">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141918] border border-[#252D2B] text-xs font-bold text-[#F3F6F5]">
               <span className="w-2 h-2 rounded-full bg-[#E8A838] shrink-0" aria-hidden="true" />
               <span>{modeLabel}</span>
             </div>
 
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141918] border border-[#252D2B] text-xs font-semibold tabular-nums">
+            <div className="relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141918] border border-[#252D2B] text-xs font-semibold tabular-nums">
               {seriesProgress?.isDraftSeries && (
                 <span className="text-[#8C9895] mr-0.5">
                   {seriesProgress.format.toUpperCase()} Series · Game {seriesProgress.currentGameIndex + 1}/{seriesProgress.selectedGames.length} ·
                 </span>
               )}
-              <span className="text-[#32E6C5]">You {seriesScores[yourRole]}</span>
-              <span className="text-[#8C9895]">–</span>
-              <span className="text-[#E8A838]">
-                {seriesScores[oppRole]} {opponentName}
+              <span className="inline-flex items-center gap-1 text-[#32E6C5] overflow-hidden">
+                <span>You</span>
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span
+                    key={`you-${seriesScores[yourRole]}`}
+                    initial={{ y: 12, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={{ y: -12, opacity: 0 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+                    className="inline-block font-extrabold"
+                  >
+                    {seriesScores[yourRole]}
+                  </motion.span>
+                </AnimatePresence>
               </span>
+              <span className="text-[#8C9895]">–</span>
+              <span className="inline-flex items-center gap-1 text-[#E8A838] overflow-hidden">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span
+                    key={`opp-${seriesScores[oppRole]}`}
+                    initial={{ y: 12, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={{ y: -12, opacity: 0 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+                    className="inline-block font-extrabold"
+                  >
+                    {seriesScores[oppRole]}
+                  </motion.span>
+                </AnimatePresence>
+                <span>{opponentName}</span>
+              </span>
+
+              {/* Floating Glass Speech Pills (Your Emote & Rival Banter/Emote) */}
+              <AnimatePresence>
+                {floatingYouBubble && (
+                  <motion.div
+                    key={floatingYouBubble.key}
+                    initial={{ opacity: 0, y: 6, scale: 0.72 }}
+                    animate={{ opacity: 1, y: -32, scale: 1 }}
+                    exit={{ opacity: 0, y: -44, scale: 0.9 }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                    className="pointer-events-none absolute left-2 top-0 z-30 px-2.5 py-1 rounded-full bg-[#102320]/95 backdrop-blur-md border border-[#32E6C5]/75 text-[11px] font-bold text-[#32E6C5] shadow-lg whitespace-nowrap"
+                  >
+                    {floatingYouBubble.text}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <AnimatePresence>
+                {floatingRivalBubble && (
+                  <motion.div
+                    key={floatingRivalBubble.key}
+                    initial={{ opacity: 0, y: 6, scale: 0.72 }}
+                    animate={{ opacity: 1, y: -34, scale: 1 }}
+                    exit={{ opacity: 0, y: -46, scale: 0.9 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+                    className="pointer-events-none absolute right-0 top-0 z-30 max-w-[230px] truncate px-3 py-1 rounded-full bg-[#241D11]/95 backdrop-blur-md border border-[#E8A838]/75 text-[11px] font-semibold text-[#F3F6F5] shadow-lg"
+                  >
+                    <span className="text-[#E8A838] font-bold mr-1">{opponentName}:</span>
+                    {floatingRivalBubble.text}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {showGlobalTurnClock && (
@@ -625,24 +944,21 @@ export function GameArena({
           )}
         </div>
 
-        {/* Shared Quick Reactions Bar Across ALL Games */}
+        {/* Shared Quick Reactions & Rival Chat Dock */}
         {!(isWordle && publicState?.winner) && (
-          <div
-            aria-label="Quick chat reactions"
-            className="flex flex-wrap items-center justify-center gap-2.5 px-5 pb-4 pt-4"
-          >
-            {REACTIONS.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                disabled={reactionCooldown}
-                onClick={() => handleReactionClick(r.id, r.label)}
-                className="h-10 px-4 rounded-full bg-[#141918] hover:bg-[#1C2321] disabled:opacity-45 border border-[#252D2B] hover:border-[#32E6C5]/50 text-xs font-semibold text-[#F3F6F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#32E6C5] transition-colors duration-150 active:scale-95 cursor-pointer"
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
+          <RivalChatDock
+            messages={messages}
+            opponentName={opponentName}
+            chatMuted={chatMuted}
+            onToggleChatMute={toggleChatMute}
+            onSendChat={handleSendChat}
+            onSendEmote={(label) => {
+              const found = REACTIONS.find((r) => r.label === label);
+              handleReactionClick(found?.id ?? 'gg', label);
+            }}
+            quickEmotes={REACTIONS.map((r, idx) => ({ id: `${r.id}-${idx}`, label: r.label }))}
+            emoteCooldown={reactionCooldown}
+          />
         )}
       </div>
     </GameUiProvider>

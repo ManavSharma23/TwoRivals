@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   DraftState,
   GameId,
@@ -10,11 +11,13 @@ import {
 } from '@tworivals/shared';
 import { socket, saveToken } from './lib/socket';
 import { sound } from './lib/sound';
+import { soundEngine } from './lib/soundEngine';
 import { LobbyPage } from './components/LobbyPage';
 import { QueueOverlay } from './components/QueueOverlay';
-import { DraftBoard } from './components/DraftBoard';
+import { DraftChoreography } from './components/DraftChoreography';
 import { GameArena } from './components/GameArena';
 import { SeriesModal } from './components/SeriesModal';
+import { SeriesTransitionOverlay } from './components/SeriesTransitionOverlay';
 
 interface MatchInfo {
   roomId: string;
@@ -64,6 +67,20 @@ export default function App() {
   }>({ status: 'active' });
   const [rematchVotes, setRematchVotes] = useState<PlayerRole[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [botDraftFlow, setBotDraftFlow] = useState(false);
+  const [incomingChat, setIncomingChat] = useState<{
+    senderName: string;
+    text: string;
+    ts: number;
+  } | null>(null);
+  const [incomingEmote, setIncomingEmote] = useState<{
+    emote: string;
+    ts: number;
+  } | null>(null);
+  const [seriesTransition, setSeriesTransition] = useState<{
+    mode: 'lets_go' | 'intermission';
+    progress: SeriesProgress;
+  } | null>(null);
 
   useEffect(() => {
     if (opponentStatus.status !== 'reconnecting') return;
@@ -112,6 +129,8 @@ export default function App() {
     });
 
     socket.on('draft_update', (data: DraftState) => {
+      setActiveGame(null);
+      setSeriesTransition(null);
       setDraft(data);
     });
 
@@ -131,9 +150,20 @@ export default function App() {
         pendingSeriesWinnerRef.current = null;
         setSeriesWinner(null);
         setDraft(null);
+        setBotDraftFlow(false);
         setRematchVotes([]);
         setOpponentStatus({ status: 'active' });
         setTurnDeadlineMs(data.deadlineMs ?? null);
+        if (data.seriesProgress?.isDraftSeries) {
+          setSeriesTransition({
+            mode: data.seriesProgress.currentGameIndex === 0 && data.seriesProgress.history.length === 0
+              ? 'lets_go'
+              : 'intermission',
+            progress: data.seriesProgress,
+          });
+        } else {
+          setSeriesTransition(null);
+        }
         setActiveGame({
           gameId: data.gameId,
           publicState: data.publicState,
@@ -187,6 +217,14 @@ export default function App() {
       setTimeout(() => setLastReaction(null), 2500);
     });
 
+    socket.on('room:chat', (data: { senderName: string; text: string; ts: number }) => {
+      setIncomingChat({ senderName: data.senderName, text: data.text, ts: data.ts ?? Date.now() });
+    });
+
+    socket.on('room:emote', (data: { emote: string }) => {
+      setIncomingEmote({ emote: data.emote, ts: Date.now() });
+    });
+
     socket.on('rematch_status', (data: { votedBy?: PlayerRole[] }) => {
       setRematchVotes(data.votedBy ?? []);
     });
@@ -212,161 +250,267 @@ export default function App() {
     };
   }, []);
 
-  if (match) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-[#0D1110] text-[#F3F6F5] font-inter">
-        {activeGame ? (
-          <GameArena
-            gameId={activeGame.gameId}
-            publicState={activeGame.publicState}
-            yourRole={match.yourRole}
-            opponentName={match.opponentName}
-            seriesScores={activeGame.seriesScores}
-            seriesProgress={activeGame.seriesProgress}
-            seriesWinner={seriesWinner}
-            lastGameWinner={activeGame.lastWinner}
-            lastReaction={lastReaction}
-            turnDeadlineMs={turnDeadlineMs}
-            opponentStatus={opponentStatus}
-            isBot={match.isBot}
-            onMove={(move) => socket.emit('make_move', { roomId: match.roomId, move })}
-            onReaction={(reactionId: ReactionId) =>
-              socket.emit('send_reaction', { roomId: match.roomId, reactionId })
-            }
-            onRevealComplete={flushPendingSeriesWinner}
-            onSeriesRematch={() => socket.emit('rematch_vote', { roomId: match.roomId })}
-            onNextSeriesGame={() => socket.emit('next_series_game', { roomId: match.roomId })}
-            onSimOutcome={(outcome) =>
-              socket.emit('series_sim_outcome', { roomId: match.roomId, outcome })
-            }
+  const viewKey =
+    botDraftFlow && (!match || !activeGame)
+      ? 'bot-draft'
+      : match
+        ? activeGame
+          ? `match-game-${activeGame.gameId}`
+          : draft
+            ? 'match-draft'
+            : 'match-prep'
+        : 'lobby';
+
+  return (
+    <AnimatePresence mode="wait">
+      {botDraftFlow && (!match || !activeGame) ? (
+        <motion.div
+          key={viewKey}
+          initial={{ opacity: 0, y: 12, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -10, scale: 0.985 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <DraftChoreography
+            initialMode="bot_format_select"
+            draft={draft}
+            yourRole={match?.yourRole ?? 'A'}
+            opponentName={match?.opponentName ?? 'AtlasBot'}
+            isBot={true}
+            onSelectBotFormat={(fmt) => {
+              setErrorMsg(null);
+              socket.emit('join_queue', { preferBot: true, format: fmt });
+            }}
+            onVoteFormat={(format) => {
+              if (match) socket.emit('vote_format', { roomId: match.roomId, format });
+            }}
+            onDraftAction={(gameId) => {
+              if (match) socket.emit('draft_action', { roomId: match.roomId, gameId });
+            }}
+            onDraftControl={(action) => {
+              if (match) socket.emit('draft_control', { roomId: match.roomId, action });
+            }}
             onLeave={() => {
-              if (seriesFallbackTimerRef.current !== null) {
-                window.clearTimeout(seriesFallbackTimerRef.current);
-                seriesFallbackTimerRef.current = null;
-              }
-              pendingSeriesWinnerRef.current = null;
-              socket.emit('leave_room', { roomId: match.roomId });
+              if (match) socket.emit('leave_room', { roomId: match.roomId });
+              setBotDraftFlow(false);
               setMatch(null);
               setActiveGame(null);
               setDraft(null);
+              setSeriesTransition(null);
               setOpponentStatus({ status: 'active' });
             }}
           />
-        ) : draft ? (
-          <DraftBoard
-            draft={draft}
-            yourRole={match.yourRole}
-            opponentName={match.opponentName}
-            onVoteFormat={(format) =>
-              socket.emit('vote_format', { roomId: match.roomId, format })
-            }
-            onDraftAction={(gameId) =>
-              socket.emit('draft_action', { roomId: match.roomId, gameId })
-            }
-            onDraftControl={(action) =>
-              socket.emit('draft_control', { roomId: match.roomId, action })
-            }
-          />
-        ) : (
-          <div className="text-navy-300">Preparing match...</div>
-        )}
+        </motion.div>
+      ) : match ? (
+        <motion.div
+          key={viewKey}
+          initial={{ opacity: 0, y: 12, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -10, scale: 0.985 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-[#0D1110] text-[#F3F6F5] font-inter"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(243, 246, 245, 0.04) 1px, transparent 1px)',
+            backgroundSize: '24px 24px',
+          }}
+        >
+          {activeGame ? (
+            <GameArena
+              gameId={activeGame.gameId}
+              publicState={activeGame.publicState}
+              yourRole={match.yourRole}
+              opponentName={match.opponentName}
+              seriesScores={activeGame.seriesScores}
+              seriesProgress={activeGame.seriesProgress}
+              seriesWinner={seriesWinner}
+              lastGameWinner={activeGame.lastWinner}
+              lastReaction={lastReaction}
+              incomingChat={incomingChat}
+              incomingEmote={incomingEmote}
+              turnDeadlineMs={turnDeadlineMs}
+              opponentStatus={opponentStatus}
+              isBot={match.isBot}
+              onMove={(move) => socket.emit('make_move', { roomId: match.roomId, move })}
+              onReaction={(reactionId: ReactionId) =>
+                socket.emit('send_reaction', { roomId: match.roomId, reactionId })
+              }
+              onSendChat={(text) =>
+                socket.emit('room:chat', { roomId: match.roomId, text })
+              }
+              onSendEmote={(emote) =>
+                socket.emit('room:emote', { roomId: match.roomId, emote })
+              }
+              onRevealComplete={flushPendingSeriesWinner}
+              onSeriesRematch={() => socket.emit('rematch_vote', { roomId: match.roomId })}
+              onNextSeriesGame={() => {
+                soundEngine.whoosh();
+                socket.emit('next_series_game', { roomId: match.roomId });
+              }}
+              onSimOutcome={(outcome) =>
+                socket.emit('series_sim_outcome', { roomId: match.roomId, outcome })
+              }
+              onLeave={() => {
+                if (seriesFallbackTimerRef.current !== null) {
+                  window.clearTimeout(seriesFallbackTimerRef.current);
+                  seriesFallbackTimerRef.current = null;
+                }
+                pendingSeriesWinnerRef.current = null;
+                socket.emit('leave_room', { roomId: match.roomId });
+                setMatch(null);
+                setActiveGame(null);
+                setDraft(null);
+                setBotDraftFlow(false);
+                setSeriesTransition(null);
+                setOpponentStatus({ status: 'active' });
+              }}
+            />
+          ) : draft ? (
+            <DraftChoreography
+              initialMode="online_veto"
+              draft={draft}
+              yourRole={match.yourRole}
+              opponentName={match.opponentName}
+              isBot={match.isBot}
+              onSelectBotFormat={() => {}}
+              onVoteFormat={(format) =>
+                socket.emit('vote_format', { roomId: match.roomId, format })
+              }
+              onDraftAction={(gameId) =>
+                socket.emit('draft_action', { roomId: match.roomId, gameId })
+              }
+              onDraftControl={(action) =>
+                socket.emit('draft_control', { roomId: match.roomId, action })
+              }
+              onLeave={() => {
+                socket.emit('leave_room', { roomId: match.roomId });
+                setMatch(null);
+                setActiveGame(null);
+                setDraft(null);
+                setBotDraftFlow(false);
+                setSeriesTransition(null);
+                setOpponentStatus({ status: 'active' });
+              }}
+            />
+          ) : (
+            <div className="text-sm font-semibold text-[#8C9895]">Preparing match…</div>
+          )}
 
-        {opponentStatus.status === 'left' && (
-          <div className="animate-modal-fade-in fixed inset-0 bg-[#0D1110]/85 backdrop-blur-sm flex items-center justify-center p-6 z-50 font-inter">
-            <div className="animate-modal-card-in max-w-sm w-full bg-[#141918] border border-[#246E61] rounded-[20px] p-6 text-center space-y-4">
-              <h2 className="font-grotesk text-2xl font-extrabold text-[#32E6C5]">
-                Opponent left, you win!
-              </h2>
-              <p className="text-xs text-[#8C9895]">
-                {match.opponentName} forfeited the match by leaving the room.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setMatch(null);
-                  setActiveGame(null);
-                  setDraft(null);
-                  setSeriesWinner(null);
-                  setOpponentStatus({ status: 'active' });
-                }}
-                className="w-full h-11 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] text-sm font-bold transition-colors cursor-pointer"
-              >
-                Back to lobby
-              </button>
+          {opponentStatus.status === 'left' && (
+            <div className="animate-modal-fade-in fixed inset-0 bg-[#0D1110]/85 backdrop-blur-sm flex items-center justify-center p-6 z-50 font-inter">
+              <div className="animate-modal-card-in max-w-sm w-full bg-[#141918] border border-[#246E61] rounded-[20px] p-6 text-center space-y-4">
+                <h2 className="font-grotesk text-2xl font-extrabold text-[#32E6C5]">
+                  Opponent left, you win!
+                </h2>
+                <p className="text-xs text-[#8C9895]">
+                  {match.opponentName} forfeited the match by leaving the room.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMatch(null);
+                    setActiveGame(null);
+                    setDraft(null);
+                    setSeriesWinner(null);
+                    setOpponentStatus({ status: 'active' });
+                  }}
+                  className="w-full h-11 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] text-sm font-bold transition-colors cursor-pointer"
+                >
+                  Back to lobby
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {seriesWinner && activeGame && (
-          <SeriesModal
-            seriesWinner={seriesWinner}
-            yourRole={match.yourRole}
-            opponentName={match.opponentName}
-            seriesScores={activeGame.seriesScores}
-            seriesProgress={activeGame.seriesProgress}
-            revealedWord={
-              activeGame.gameId === 'wordle_race'
-                ? activeGame.publicState?.targetWord
-                : undefined
-            }
-            isBot={match.isBot}
-            rematchVotes={rematchVotes}
-            onRematch={() => {
-              sound.click();
-              if (match.isBot) setSeriesWinner(null);
-              socket.emit('rematch_vote', { roomId: match.roomId });
+          {seriesTransition && (
+            <SeriesTransitionOverlay
+              mode={seriesTransition.mode}
+              progress={seriesTransition.progress}
+              yourRole={match.yourRole}
+              opponentName={match.opponentName}
+              onComplete={() => setSeriesTransition(null)}
+            />
+          )}
+
+          {seriesWinner && activeGame && (
+            <SeriesModal
+              seriesWinner={seriesWinner}
+              yourRole={match.yourRole}
+              opponentName={match.opponentName}
+              seriesScores={activeGame.seriesScores}
+              seriesProgress={activeGame.seriesProgress}
+              revealedWord={
+                activeGame.gameId === 'wordle_race'
+                  ? activeGame.publicState?.targetWord
+                  : undefined
+              }
+              isBot={match.isBot}
+              rematchVotes={rematchVotes}
+              onRematch={() => {
+                sound.click();
+                if (match.isBot) setSeriesWinner(null);
+                socket.emit('rematch_vote', { roomId: match.roomId });
+              }}
+              onNextStranger={() => {
+                socket.emit('leave_room', { roomId: match.roomId });
+                setMatch(null);
+                setActiveGame(null);
+                setSeriesWinner(null);
+                setOpponentStatus({ status: 'active' });
+              }}
+            />
+          )}
+        </motion.div>
+      ) : (
+        <motion.div
+          key={viewKey}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <LobbyPage
+            guestName={guestName}
+            onlineCount={onlineCount}
+            createdRoomCode={createdRoomCode}
+            errorMsg={errorMsg}
+            onStartBotDraft={() => {
+              soundEngine.whoosh();
+              setErrorMsg(null);
+              setBotDraftFlow(true);
             }}
-            onNextStranger={() => {
-              socket.emit('leave_room', { roomId: match.roomId });
-              setMatch(null);
-              setActiveGame(null);
-              setSeriesWinner(null);
-              setOpponentStatus({ status: 'active' });
+            onJoinQueue={(preferBot, gameId, format) => {
+              setErrorMsg(null);
+              setQueuedGameId(gameId ?? null);
+              socket.emit('join_queue', { preferBot, gameId, format });
+            }}
+            onCreateRoom={(format: MatchFormat) => {
+              setErrorMsg(null);
+              socket.emit('create_room', { format });
+            }}
+            onJoinRoom={(roomCode: string) => {
+              setErrorMsg(null);
+              socket.emit('join_room', { roomCode });
             }}
           />
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <>
-      <LobbyPage
-        guestName={guestName}
-        onlineCount={onlineCount}
-        createdRoomCode={createdRoomCode}
-        errorMsg={errorMsg}
-        onJoinQueue={(preferBot, gameId, format) => {
-          setErrorMsg(null);
-          setQueuedGameId(gameId ?? null);
-          socket.emit('join_queue', { preferBot, gameId, format });
-        }}
-        onCreateRoom={(format: MatchFormat) => {
-          setErrorMsg(null);
-          socket.emit('create_room', { format });
-        }}
-        onJoinRoom={(roomCode: string) => {
-          setErrorMsg(null);
-          socket.emit('join_room', { roomCode });
-        }}
-      />
-      {queueWaiting && (
-        <QueueOverlay
-          elapsedSec={queueElapsed}
-          waitingCount={queueCount}
-          gameId={queuedGameId}
-          onCancel={() => {
-            setQueuedGameId(null);
-            socket.emit('cancel_queue', {});
-          }}
-          onPlayBotNow={() => {
-            const targetGame = queuedGameId ?? undefined;
-            setQueuedGameId(null);
-            socket.emit('cancel_queue', {});
-            socket.emit('join_queue', { preferBot: true, gameId: targetGame });
-          }}
-        />
+          {queueWaiting && (
+            <QueueOverlay
+              elapsedSec={queueElapsed}
+              waitingCount={queueCount}
+              gameId={queuedGameId}
+              onCancel={() => {
+                setQueuedGameId(null);
+                socket.emit('cancel_queue', {});
+              }}
+              onPlayBotNow={() => {
+                const targetGame = queuedGameId ?? undefined;
+                setQueuedGameId(null);
+                socket.emit('cancel_queue', {});
+                socket.emit('join_queue', { preferBot: true, gameId: targetGame });
+              }}
+            />
+          )}
+        </motion.div>
       )}
-    </>
+    </AnimatePresence>
   );
 }

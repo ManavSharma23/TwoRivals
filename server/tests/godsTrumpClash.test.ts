@@ -16,19 +16,29 @@ function makeTestState(overrides: Partial<GodsTrumpState> = {}): GodsTrumpState 
 }
 
 describe('Gods Trump Clash', () => {
-  it('has 52 Gods (13 per class) and 14 Relics', () => {
-    expect(GOD_CARDS).toHaveLength(52);
+  it('has 54 Gods (9 per class across 6 classes) and 14 Relics (68 total cards)', () => {
+    expect(GOD_CARDS).toHaveLength(54);
     expect(RELIC_CARDS).toHaveLength(14);
-    for (const cls of ['cosmic', 'elemental', 'warrior', 'mystic'] as const) {
-      expect(GOD_CARDS.filter((g) => g.godClass === cls)).toHaveLength(13);
+    for (const cls of ['cosmic', 'mystic', 'villain', 'warrior', 'beast', 'elemental'] as const) {
+      expect(GOD_CARDS.filter((g) => g.godClass === cls)).toHaveLength(9);
     }
+    expect(GOD_CARDS.some((g) => g.name === 'Hecate')).toBe(true);
+    expect(GOD_CARDS.some((g) => g.name === 'Thoth')).toBe(true);
+    expect(GOD_CARDS.some((g) => g.name === 'Izanami')).toBe(true);
+    expect(GOD_CARDS.some((g) => g.name === 'Ymir')).toBe(true);
+    expect(GOD_CARDS.some((g) => g.name === 'Ares')).toBe(true);
+    expect(GOD_CARDS.some((g) => g.name === 'Karna')).toBe(true);
+    expect(RELIC_CARDS.some((r) => r.name === 'Storm Hammer of Asgard')).toBe(true);
+    expect(RELIC_CARDS.some((r) => r.name === "Trickster's Mask")).toBe(true);
   });
 
-  it('enforces MCOC Class Wheel (+8)', () => {
-    expect(hasClassAdvantage('cosmic', 'elemental')).toBe(true);
-    expect(hasClassAdvantage('elemental', 'warrior')).toBe(true);
-    expect(hasClassAdvantage('warrior', 'mystic')).toBe(true);
-    expect(hasClassAdvantage('mystic', 'cosmic')).toBe(true);
+  it('enforces 6-Class Wheel (+8): Cosmic -> Mystic -> Villain -> Warrior -> Beast -> Elemental -> Cosmic', () => {
+    expect(hasClassAdvantage('cosmic', 'mystic')).toBe(true);
+    expect(hasClassAdvantage('mystic', 'villain')).toBe(true);
+    expect(hasClassAdvantage('villain', 'warrior')).toBe(true);
+    expect(hasClassAdvantage('warrior', 'beast')).toBe(true);
+    expect(hasClassAdvantage('beast', 'elemental')).toBe(true);
+    expect(hasClassAdvantage('elemental', 'cosmic')).toBe(true);
     expect(hasClassAdvantage('cosmic', 'warrior')).toBe(false);
     expect(hasClassAdvantage('cosmic', 'cosmic')).toBe(false);
   });
@@ -50,36 +60,37 @@ describe('Gods Trump Clash', () => {
     expect(pubA.myHand.some((c) => c.id === cardB.id)).toBe(false);
   });
 
-  it('applies Aegis Shield, Amrit Kalash, Isis Ankh, Kusanagi Blade, Pandora Box, Anubis Scales, Gungnir Spear, Sudarshana Chakra, Ruyi Staff, Loki Trick', () => {
+  it('applies Relics cleanly against updated 6-class stats', () => {
     const zeus = GOD_CARDS.find((g) => g.id === 'zeus')!; // cosmic, atk 92
-    const thor = GOD_CARDS.find((g) => g.id === 'thor')!; // elemental, atk 95
-    const wukong = GOD_CARDS.find((g) => g.id === 'sun_wukong')!; // warrior, atk 96
+    const hecate = GOD_CARDS.find((g) => g.id === 'hecate')!; // mystic, atk 80
+    const wukong = GOD_CARDS.find((g) => g.id === 'sun_wukong')!; // warrior, atk 85
 
     // Aegis Shield cancels opponent's Zeus Bolt and adds +6
     const s1 = makeTestState({
       trait: 'atk',
-      hands: { A: [zeus], B: [thor] },
+      hands: { A: [zeus], B: [hecate] },
     });
     const r1 = resolveGodsRound(
       s1,
       { cardId: zeus.id, relicId: 'aegis_shield' },
-      { cardId: thor.id, relicId: 'zeus_bolt' }
+      { cardId: hecate.id, relicId: 'zeus_bolt' }
     );
-    // Zeus: 92 + 8 (cosmic>elemental) + 6 (aegis) = 106; Thor: 95 (bolt cancelled)
+    // Zeus: 92 + 8 (cosmic>mystic) + 6 (aegis) = 106; Hecate: 80 (bolt cancelled)
     expect(r1.resolution.finals.A).toBe(106);
-    expect(r1.resolution.finals.B).toBe(95);
+    expect(r1.resolution.finals.B).toBe(80);
+    expect(r1.resolution.relicBlocked?.B).toBe(true);
     expect(r1.resolution.winner).toBe('A');
 
     // Amrit Kalash doubles 1 + pot
     const s2 = makeTestState({
       trait: 'atk',
       pot: 2,
-      hands: { A: [zeus], B: [thor] },
+      hands: { A: [zeus], B: [hecate] },
     });
     const r2 = resolveGodsRound(
       s2,
       { cardId: zeus.id, relicId: 'amrit_kalash' },
-      { cardId: thor.id }
+      { cardId: hecate.id }
     );
     expect(r2.resolution.pointsAwarded).toBe(6); // (1 + 2) * 2
     expect(r2.scores.A).toBe(6);
@@ -89,7 +100,7 @@ describe('Gods Trump Clash', () => {
     const r3 = resolveGodsRound(
       s2,
       { cardId: zeus.id, relicId: 'zeus_bolt' },
-      { cardId: thor.id, relicId: 'isis_ankh' }
+      { cardId: hecate.id, relicId: 'isis_ankh' }
     );
     expect(r3.resolution.winner).toBe('draw');
     expect(r3.pot).toBe(3);
@@ -98,59 +109,60 @@ describe('Gods Trump Clash', () => {
     const r4 = resolveGodsRound(
       s1,
       { cardId: zeus.id, relicId: 'pandora_box' },
-      { cardId: thor.id }
+      { cardId: hecate.id }
     );
-    // Base swapped: Zeus gets 95 + 8 = 103, Thor gets 92
-    expect(r4.resolution.finals.A).toBe(103);
+    // Base swapped: Zeus gets 80 + 8 = 88, Hecate gets 92
+    expect(r4.resolution.finals.A).toBe(88);
     expect(r4.resolution.finals.B).toBe(92);
 
-    // Ruyi Staff gives +14 to Warrior
+    // Ruyi Jingu Bang gives +14 to Warrior
     const s3 = makeTestState({
       trait: 'atk',
-      hands: { A: [wukong], B: [thor] },
+      hands: { A: [wukong], B: [hecate] },
     });
     const r5 = resolveGodsRound(
       s3,
       { cardId: wukong.id, relicId: 'ruyi_staff' },
-      { cardId: thor.id }
+      { cardId: hecate.id }
     );
-    expect(r5.resolution.finals.A).toBe(96 + 14);
+    expect(r5.resolution.finals.A).toBe(85 + 14);
 
     // Anubis Scales cancels +8 class advantage, Sudarshana Chakra -12
     const r6 = resolveGodsRound(
       s1,
       { cardId: zeus.id },
-      { cardId: thor.id, relicId: 'anubis_scales' }
+      { cardId: hecate.id, relicId: 'anubis_scales' }
     );
     expect(r6.resolution.finals.A).toBe(92); // +8 cancelled
-    expect(r6.resolution.finals.B).toBe(95 + 6);
+    expect(r6.resolution.finals.B).toBe(80 + 6);
 
     const r7 = resolveGodsRound(
       s1,
       { cardId: zeus.id, relicId: 'sudarshana_chakra' },
-      { cardId: thor.id }
+      { cardId: hecate.id }
     );
-    expect(r7.resolution.finals.B).toBe(95 - 12);
+    expect(r7.resolution.finals.B).toBe(80 - 12);
 
-    // Loki's Trick flips trait to something different
+    // Trickster's Mask flips trait to something different
     const r8 = resolveGodsRound(
       s1,
       { cardId: zeus.id, relicId: 'loki_trick' },
-      { cardId: thor.id }
+      { cardId: hecate.id }
     );
     expect(r8.resolution.trait).not.toBe('atk');
   });
 
-  it('triggers Mercy Rule when lead exceeds remaining rounds + pot', () => {
+  it('ends cleanly at First to 4 Wins in a 7-Round match', () => {
     const zeus = GOD_CARDS.find((g) => g.id === 'zeus')!;
-    const thor = GOD_CARDS.find((g) => g.id === 'thor')!;
+    const hecate = GOD_CARDS.find((g) => g.id === 'hecate')!;
     const s = makeTestState({
-      round: 25,
+      round: 4,
       trait: 'atk',
-      scores: { A: 10, B: 0 },
-      hands: { A: [zeus], B: [thor] },
+      scores: { A: 3, B: 0 },
+      hands: { A: [zeus], B: [hecate] },
     });
-    const r = resolveGodsRound(s, { cardId: zeus.id }, { cardId: thor.id });
+    const r = resolveGodsRound(s, { cardId: zeus.id }, { cardId: hecate.id });
+    expect(r.scores.A).toBe(4);
     expect(r.winner).toBe('A');
   });
 });

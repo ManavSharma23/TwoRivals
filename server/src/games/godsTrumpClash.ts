@@ -14,11 +14,16 @@ import {
 
 const TRAITS: GodTrait[] = ['atk', 'def', 'int', 'pwr'];
 
+const MAX_ROUNDS = 7;
+const TARGET_WINS = 4;
+
 const CLASS_BEATS: Record<GodClass, GodClass> = {
-  cosmic: 'elemental',
-  elemental: 'warrior',
-  warrior: 'mystic',
-  mystic: 'cosmic',
+  cosmic: 'mystic',
+  mystic: 'villain',
+  villain: 'warrior',
+  warrior: 'beast',
+  beast: 'elemental',
+  elemental: 'cosmic',
 };
 
 export function hasClassAdvantage(attacker: GodClass, defender: GodClass): boolean {
@@ -52,6 +57,8 @@ export interface RoundResolution {
   relics: { A?: RelicId; B?: RelicId };
   baseStats?: { A: number; B: number };
   classBonus?: { A: number; B: number };
+  relicBonus?: { A: number; B: number };
+  relicBlocked?: { A?: boolean; B?: boolean };
   finals: { A: number; B: number };
   winner: PlayerRole | 'draw';
   tieBreakNote?: string;
@@ -124,9 +131,18 @@ export function resolveGodsRound(
   // (1) Aegis Shield cancels opponent's Special Relic
   const aegisA = relicA === 'aegis_shield';
   const aegisB = relicB === 'aegis_shield';
-  if (aegisA && !aegisB) relicB = undefined;
-  if (aegisB && !aegisA) relicA = undefined;
+  const relicBlocked: { A?: boolean; B?: boolean } = {};
+  if (aegisA && !aegisB && relicB) {
+    relicBlocked.B = true;
+    relicB = undefined;
+  }
+  if (aegisB && !aegisA && relicA) {
+    relicBlocked.A = true;
+    relicA = undefined;
+  }
   if (aegisA && aegisB) {
+    relicBlocked.A = true;
+    relicBlocked.B = true;
     relicA = undefined;
     relicB = undefined;
   }
@@ -175,11 +191,10 @@ export function resolveGodsRound(
     }
   };
 
-  let finalA = baseA + classA + statBonus(relicA, cardA);
-  let finalB = baseB + classB + statBonus(relicB, cardB);
-
-  if (relicA === 'sudarshana_chakra') finalB -= 12;
-  if (relicB === 'sudarshana_chakra') finalA -= 12;
+  const relicBonusA = statBonus(relicA, cardA) - (relicB === 'sudarshana_chakra' ? 12 : 0);
+  const relicBonusB = statBonus(relicB, cardB) - (relicA === 'sudarshana_chakra' ? 12 : 0);
+  const finalA = baseA + classA + relicBonusA;
+  const finalB = baseB + classB + relicBonusB;
 
   // (6) Compare final values
   let roundWinner: PlayerRole | 'draw' = 'draw';
@@ -228,17 +243,21 @@ export function resolveGodsRound(
     pot += 1;
   }
 
-  // Mercy Rule & End-of-game check
+  // 7 Rounds (First to 4 Wins), Mercy Rule & Sudden Death check
   let matchWinner: PlayerRole | 'draw' | null = null;
   if (state.suddenDeath) {
     if (roundWinner !== 'draw') matchWinner = roundWinner;
+  } else if (scores.A >= TARGET_WINS && scores.A > scores.B) {
+    matchWinner = 'A';
+  } else if (scores.B >= TARGET_WINS && scores.B > scores.A) {
+    matchWinner = 'B';
   } else {
-    const remainingRounds = 26 - state.round;
+    const remainingRounds = MAX_ROUNDS - state.round;
     if (scores.A > scores.B + remainingRounds + pot) {
       matchWinner = 'A';
     } else if (scores.B > scores.A + remainingRounds + pot) {
       matchWinner = 'B';
-    } else if (state.round >= 26) {
+    } else if (state.round >= MAX_ROUNDS) {
       if (scores.A > scores.B) matchWinner = 'A';
       else if (scores.B > scores.A) matchWinner = 'B';
     }
@@ -253,6 +272,8 @@ export function resolveGodsRound(
       relics: { A: playA.relicId, B: playB.relicId },
       baseStats: { A: baseA, B: baseB },
       classBonus: { A: classA, B: classB },
+      relicBonus: { A: relicBonusA, B: relicBonusB },
+      relicBlocked,
       finals: { A: finalA, B: finalB },
       winner: roundWinner,
       tieBreakNote,
@@ -274,8 +295,9 @@ export const godsTrumpClashEngine: GameEngine<
 
   init(): GodsTrumpState {
     const deck = shuffle(GOD_CARDS);
-    const cardsA = deck.slice(0, 26);
-    const cardsB = deck.slice(26, 52);
+    const half = Math.floor(deck.length / 2);
+    const cardsA = deck.slice(0, half);
+    const cardsB = deck.slice(half, half * 2);
     const relics = shuffle(RELIC_CARDS.map((r) => r.id));
 
     return {
@@ -359,7 +381,7 @@ export const godsTrumpClashEngine: GameEngine<
     }
 
     const enterSuddenDeath =
-      !res.winner && (state.suddenDeath || state.round >= 26);
+      !res.winner && (state.suddenDeath || state.round >= MAX_ROUNDS);
 
     if (enterSuddenDeath && nextHandA.length === 0) {
       const sdPool = shuffle(GOD_CARDS);

@@ -102,7 +102,11 @@ export function SeriesTrackerStrip({
         onClick={() => setDrawerOpen((v) => !v)}
         aria-expanded={drawerOpen}
         aria-label="Toggle full series breakdown"
-        className="w-full text-left rounded-[12px] bg-[#141918] hover:bg-[#171E1C] border border-[#252D2B] px-3.5 py-2 transition-colors duration-150 cursor-pointer"
+        className={`w-full text-left rounded-[12px] bg-[#141918] hover:bg-[#171E1C] border px-3.5 py-2 transition-all duration-150 cursor-pointer ${
+          isMatchPoint
+            ? 'border-[#E8A838]/80 shadow-[0_0_18px_-6px_rgba(232,168,56,0.45)]'
+            : 'border-[#252D2B]'
+        }`}
       >
         {/* Desktop 4-Segment Horizontal Strip */}
         <div className="hidden md:grid grid-cols-[auto_1fr_auto_1fr_auto] items-center gap-3">
@@ -424,9 +428,18 @@ export function ArenaResultCard({
     seriesProgress,
     seriesWinner,
     lastGameWinner,
+    yourRole,
     onNextSeriesGame,
   } = useContext(GameUiContext);
   const inDraftSeries = Boolean(seriesProgress?.isDraftSeries);
+  const currentPicker = seriesProgress?.pickedBy[seriesProgress.currentGameIndex];
+  const isStolenPickWin =
+    inDraftSeries &&
+    outcome === 'win' &&
+    Boolean(yourRole) &&
+    currentPicker !== undefined &&
+    currentPicker !== 'decider' &&
+    currentPicker !== yourRole;
   const showNextSeriesCta = inDraftSeries && !seriesWinner && Boolean(onNextSeriesGame);
   const nextSeriesGameId =
     seriesProgress && lastGameWinner === 'draw'
@@ -451,6 +464,11 @@ export function ArenaResultCard({
   return (
     <div className="animate-phase-fade flex flex-col gap-3.5">
       <div>
+        {isStolenPickWin && (
+          <div className="mb-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#241C0E] border border-[#E8A838]/70 text-[10px] font-extrabold uppercase tracking-wider text-[#E8A838]">
+            ⚡ Stolen Pick!
+          </div>
+        )}
         <h3 className={`font-grotesk text-2xl font-extrabold tracking-tight ${headlineColor}`}>
           {headline}
         </h3>

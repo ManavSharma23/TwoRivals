@@ -1,5 +1,7 @@
+import { useEffect, useMemo, useState } from 'react';
 import { GAME_METADATA, PlayerRole, SeriesProgress, SeriesScores } from '@tworivals/shared';
-import { Trophy, RotateCcw, Swords, Check, X } from 'lucide-react';
+import { Trophy, RotateCcw, Swords, Check, X, Share2 } from 'lucide-react';
+import { soundEngine } from '../lib/soundEngine';
 
 export function SeriesModal({
   seriesWinner,
@@ -29,12 +31,98 @@ export function SeriesModal({
   const iVoted = rematchVotes.includes(yourRole);
   const oppVoted = rematchVotes.includes(opp);
   const isDraftSeries = Boolean(seriesProgress?.isDraftSeries);
+  const [copiedCard, setCopiedCard] = useState(false);
+
+  useEffect(() => {
+    if (won) {
+      soundEngine.seriesVictory();
+    } else {
+      soundEngine.seriesDefeat();
+    }
+  }, [won]);
+
+  const badges = useMemo(() => {
+    if (!isDraftSeries || !seriesProgress) return [];
+    const list: { label: string; tone: 'mint' | 'amber' }[] = [];
+    const history = seriesProgress.history;
+    const myWins = seriesScores[yourRole] ?? 0;
+    const oppWins = seriesScores[opp] ?? 0;
+
+    if (won && oppWins === 0 && seriesProgress.neededWins >= 2) {
+      list.push({ label: 'Clean Sweep', tone: 'mint' });
+    }
+    const lastGame = history[history.length - 1];
+    if (
+      won &&
+      lastGame &&
+      lastGame.pickedBy === 'decider' &&
+      lastGame.winner === yourRole
+    ) {
+      list.push({ label: 'Clutch Decider', tone: 'mint' });
+    }
+    const stoleAny = history.some(
+      (h) =>
+        h.winner === yourRole &&
+        h.pickedBy !== 'decider' &&
+        h.pickedBy !== yourRole
+    );
+    if (stoleAny) {
+      list.push({ label: 'Pick Stealer', tone: 'amber' });
+    }
+    if (
+      won &&
+      seriesProgress.format === 'bo5' &&
+      history.length === 5 &&
+      history[0]?.winner === opp &&
+      history[1]?.winner === opp &&
+      myWins === 3
+    ) {
+      list.push({ label: 'Reverse Sweep', tone: 'mint' });
+    }
+    return list;
+  }, [isDraftSeries, seriesProgress, seriesScores, yourRole, opp, won]);
+
+  const seriesShareText = useMemo(() => {
+    const fmt = (seriesProgress?.format ?? 'bo3').toUpperCase();
+    const scoreLine = `TwoRivals ${fmt} · You ${seriesScores[yourRole]}–${seriesScores[opp]} ${opponentName}`;
+    if (!isDraftSeries || !seriesProgress || seriesProgress.history.length === 0) {
+      return scoreLine;
+    }
+    const items = seriesProgress.history.map((h) => {
+      const mark = h.winner === yourRole ? '✅' : h.winner === opp ? '❌' : '🤝';
+      return `${mark} ${GAME_METADATA[h.gameId]?.name ?? h.gameId}`;
+    });
+    return `${scoreLine} | ${items.join(' · ')}`;
+  }, [isDraftSeries, seriesProgress, seriesScores, yourRole, opp, opponentName]);
+
+  const handleCopySeriesCard = () => {
+    try {
+      navigator.clipboard?.writeText(seriesShareText);
+      setCopiedCard(true);
+      window.setTimeout(() => setCopiedCard(false), 1800);
+    } catch {
+      /* ignore clipboard error */
+    }
+  };
 
   return (
-    <div className="animate-modal-fade-in fixed inset-0 bg-[#0D1110]/85 backdrop-blur-sm flex items-center justify-center p-6 z-50 font-inter">
-      <div className="animate-modal-card-in max-w-md w-full bg-[#141918] border border-[#252D2B] rounded-[20px] p-6 text-center space-y-5">
+    <div className="animate-modal-fade-in fixed inset-0 bg-[#0D1110]/88 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 z-50 font-inter">
+      <div className="animate-modal-card-in relative max-w-md w-full bg-[#141918] border border-[#252D2B] rounded-[20px] p-6 text-center space-y-5 overflow-hidden">
+        {/* Subtle celebration sparkles on Victory */}
+        {won && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-24 overflow-hidden">
+            {[15, 32, 48, 66, 84].map((leftPct, i) => (
+              <span
+                key={i}
+                style={{ left: `${leftPct}%`, animationDelay: `${i * 120}ms` }}
+                className="animate-confetti-fall absolute top-2 w-1.5 h-1.5 rounded-full bg-[#32E6C5]/80"
+              />
+            ))}
+          </div>
+        )}
+
         <div
-          className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto border ${
+          className={`relative w-14 h-14 rounded-2xl flex items-center justify-center mx-auto border ${
             won
               ? 'bg-[#102320] border-[#246E61] text-[#32E6C5]'
               : 'bg-[#251312] border-[#F26457]/50 text-[#F26457]'
@@ -42,6 +130,7 @@ export function SeriesModal({
         >
           <Trophy className="w-7 h-7" />
         </div>
+
         <div>
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#8C9895]">
             {isDraftSeries ? `${seriesProgress!.format.toUpperCase()} Series Complete` : 'Match Complete'}
@@ -66,12 +155,48 @@ export function SeriesModal({
           )}
         </div>
 
-        {/* Full Game-by-Game Breakdown in Draft Series */}
+        {/* Earned Rivalry Badges */}
+        {badges.length > 0 && (
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {badges.map((b) => (
+              <span
+                key={b.label}
+                className={`px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-wider ${
+                  b.tone === 'mint'
+                    ? 'bg-[#102320] border-[#246E61] text-[#32E6C5]'
+                    : 'bg-[#241C0E] border-[#E8A838]/60 text-[#E8A838]'
+                }`}
+              >
+                ★ {b.label}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Horizontal Timeline + Game-by-Game Breakdown */}
         {isDraftSeries && seriesProgress!.history.length > 0 && (
-          <div className="rounded-[14px] bg-[#101413] border border-[#222A28] p-3 space-y-2 text-left">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#8C9895]">
-              Series Breakdown
+          <div className="rounded-[14px] bg-[#101413] border border-[#222A28] p-3.5 space-y-3 text-left">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#8C9895]">
+                Series Timeline
+              </span>
+              <div className="flex items-center gap-1">
+                {seriesProgress!.history.map((item, idx) => (
+                  <span
+                    key={idx}
+                    title={`${GAME_METADATA[item.gameId]?.name ?? item.gameId}`}
+                    className={`w-2.5 h-2.5 rounded-full ${
+                      item.winner === yourRole
+                        ? 'bg-[#32E6C5]'
+                        : item.winner === opp
+                          ? 'bg-[#F26457]'
+                          : 'bg-[#E8A838]'
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
+
             <div className="space-y-1.5">
               {seriesProgress!.history.map((item, idx) => {
                 const iWonGame = item.winner === yourRole;
@@ -120,28 +245,48 @@ export function SeriesModal({
           </p>
         )}
 
-        <div className="flex gap-2.5">
+        <div className="space-y-2.5">
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              disabled={!isBot && iVoted}
+              onClick={onRematch}
+              className="flex-1 h-11 px-3 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] disabled:opacity-60 text-[#0B1210] text-sm font-bold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer disabled:cursor-default"
+            >
+              <RotateCcw className="w-4 h-4" />
+              {isBot && isDraftSeries
+                ? 'New Draft'
+                : iVoted && !isBot
+                  ? 'Accepted'
+                  : oppVoted
+                    ? 'Accept Rematch'
+                    : 'Rematch'}
+            </button>
+            <button
+              type="button"
+              onClick={onNextStranger}
+              className="flex-1 h-11 px-3 rounded-[12px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-[#F3F6F5] text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            >
+              <Swords className="w-4 h-4" /> Back to Lobby
+            </button>
+          </div>
+
           <button
             type="button"
-            disabled={!isBot && iVoted}
-            onClick={onRematch}
-            className="flex-1 h-11 px-3 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] disabled:opacity-60 text-[#0B1210] text-sm font-bold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer disabled:cursor-default"
+            onClick={handleCopySeriesCard}
+            className="w-full h-9 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#222A28] text-[11px] font-semibold text-[#8C9895] hover:text-[#F3F6F5] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
-            <RotateCcw className="w-4 h-4" />
-            {isBot && isDraftSeries
-              ? 'New Draft vs AtlasBot'
-              : iVoted && !isBot
-                ? 'Accepted'
-                : oppVoted
-                  ? 'Accept Rematch'
-                  : 'Rematch'}
-          </button>
-          <button
-            type="button"
-            onClick={onNextStranger}
-            className="flex-1 h-11 px-3 rounded-[12px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-[#F3F6F5] text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
-          >
-            <Swords className="w-4 h-4" /> Back to Lobby
+            {copiedCard ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-[#32E6C5]" />
+                <span className="text-[#32E6C5]">Copied Series Card!</span>
+              </>
+            ) : (
+              <>
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Copy Series Card</span>
+              </>
+            )}
           </button>
         </div>
       </div>

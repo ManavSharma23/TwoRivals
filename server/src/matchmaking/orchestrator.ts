@@ -324,6 +324,9 @@ export class MatchOrchestrator {
     if (gameId === 'rps') return nowMs + 12_000;
     if (gameId === 'mini_battleship') return nowMs + (state?.phase === 'place' ? 16_000 : 18_000);
     if (gameId === 'connect_4') return nowMs + (state?.turnTimerSec === 10 ? 11_000 : 25_000);
+    if (gameId === 'gods_trump_clash') {
+      return nowMs + (state?.round === 1 && !state?.lastResolution ? 34_000 : 25_000);
+    }
     return nowMs + 25_000;
   }
 

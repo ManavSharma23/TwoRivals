@@ -57,7 +57,7 @@ export const LeaveRoomSchema = z.object({
 
 export const DraftControlSchema = z.object({
   roomId: z.string().uuid(),
-  action: z.enum(['toggle_pause', 'auto_finish', 'start_series']),
+  action: z.enum(['toggle_pause', 'auto_finish', 'start_series', 'reroll_pool']),
 });
 
 export const NextSeriesGameSchema = z.object({
@@ -67,6 +67,16 @@ export const NextSeriesGameSchema = z.object({
 export const SeriesSimOutcomeSchema = z.object({
   roomId: z.string().uuid(),
   outcome: z.enum(['win', 'loss', 'draw']),
+});
+
+export const RoomChatSchema = z.object({
+  roomId: z.string().uuid(),
+  text: z.string().trim().min(1).max(160),
+});
+
+export const RoomEmoteSchema = z.object({
+  roomId: z.string().uuid(),
+  emote: z.string().trim().min(1).max(16),
 });
 
 export const ClientEventSchemas = {
@@ -81,6 +91,8 @@ export const ClientEventSchemas = {
   series_sim_outcome: SeriesSimOutcomeSchema,
   make_move: MakeMoveSchema,
   send_reaction: SendReactionSchema,
+  'room:chat': RoomChatSchema,
+  'room:emote': RoomEmoteSchema,
   rematch_vote: RematchVoteSchema,
   leave_room: LeaveRoomSchema,
 } as const;

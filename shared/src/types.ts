@@ -14,7 +14,7 @@ export const ALL_GAME_IDS = [
 export type GameId = (typeof ALL_GAME_IDS)[number];
 
 export const GAME_METADATA: Record<GameId, { name: string; shortDesc: string }> = {
-  gods_trump_clash: { name: 'Gods Trump Clash', shortDesc: '52 Deities, 14 Relics & Class Wheel' },
+  gods_trump_clash: { name: 'Clash of Pantheons', shortDesc: 'Mythic Deities, 14 Relics & Class Wheel' },
   chess: { name: 'Chess (2+1)', shortDesc: '2-minute blitz with 1s increment' },
   tic_tac_toe: { name: 'Tic-Tac-Toe', shortDesc: '3x3 with instant draw replay' },
   connect_4: { name: 'Connect 4', shortDesc: '7x6 gravity disc drop' },
@@ -45,6 +45,7 @@ export interface DraftState {
   turnActor: PlayerRole | null;
   deadlineMs: number;
   paused?: boolean;
+  rerolled?: boolean;
   selectedGames: GameId[];
   votes: Partial<Record<PlayerRole, MatchFormat>>;
 }
@@ -109,7 +110,7 @@ export interface GameEngine<TState = unknown, TMove = unknown, TPublic = unknown
 }
 
 // Gods Trump Clash types
-export type GodClass = 'cosmic' | 'elemental' | 'warrior' | 'mystic';
+export type GodClass = 'cosmic' | 'mystic' | 'villain' | 'warrior' | 'beast' | 'elemental';
 export type GodTrait = 'atk' | 'def' | 'int' | 'pwr';
 
 export interface GodCard {

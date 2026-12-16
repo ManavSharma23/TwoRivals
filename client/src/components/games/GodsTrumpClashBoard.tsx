@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+  CLASS_BEATS,
+  CLASS_ORDER,
   GOD_CARDS,
   GodCard as GodCardType,
   GodClass,
@@ -14,6 +16,7 @@ import {
   RoundResolution,
 } from '@tworivals/shared';
 import {
+  Brain,
   Compass,
   Eye,
   FastForward,
@@ -27,7 +30,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { CardBack, CLASS_META, GodArt, RelicArt } from './CardArt';
+import { CardBack, CLASS_META, ClassSymbolSvg, GodArt, RelicArt } from './CardArt';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { sound } from '../../lib/sound';
 import { soundEngine } from '../../lib/soundEngine';
@@ -36,7 +39,13 @@ import { ArenaResultCard } from './GameShell';
 export type { GodsTrumpMove, RoundResolution };
 export type GodsPublicState = GodsTrumpPublicState;
 
-type ClashPhase = 'idle' | 'flip' | 'relic' | 'calc' | 'clash';
+type BoardStage = 'intro' | 'splash' | 'play' | 'clash' | 'domination_pick';
+type ShowdownStage = 'reveal' | 'class_adv' | 'relic_self' | 'relic_opp' | 'math' | 'result';
+interface ActiveShowdownSnapshot {
+  roundId: string;
+  res: RoundResolution;
+  isReplay: boolean;
+}
 type OppPickStage = 'idle' | 'scanning' | 'locked';
 type IntroStage =
   | 'deity_cascade'
@@ -58,6 +67,7 @@ const TRAIT_THEME: Record<
   GodTrait,
   {
     title: string;
+    fullName: string;
     label: string;
     icon: string;
     color: string;
@@ -70,64 +80,92 @@ const TRAIT_THEME: Record<
 > = {
   atk: {
     title: '⚔️ ATTACK CLASH',
+    fullName: 'ATTACK',
     label: 'ATK',
     icon: '⚔️',
     color: '#F26457',
     aura: 'rgba(242, 100, 87, 0.36)',
-    glow: 'rgba(242, 100, 87, 0.16)',
+    glow: 'rgba(242, 100, 87, 0.14)',
     badgeBg: 'bg-[#251312]',
     badgeBorder: 'border-[#F26457]',
     textClass: 'text-[#F26457]',
   },
   def: {
     title: '🛡️ DEFENSE CLASH',
+    fullName: 'DEFENSE',
     label: 'DEF',
     icon: '🛡️',
-    color: '#38BDF8',
-    aura: 'rgba(56, 189, 248, 0.36)',
-    glow: 'rgba(56, 189, 248, 0.16)',
-    badgeBg: 'bg-[#0F202B]',
-    badgeBorder: 'border-[#38BDF8]',
-    textClass: 'text-[#38BDF8]',
+    color: '#32E6C5',
+    aura: 'rgba(50, 230, 197, 0.36)',
+    glow: 'rgba(50, 230, 197, 0.14)',
+    badgeBg: 'bg-[#0E2420]',
+    badgeBorder: 'border-[#32E6C5]',
+    textClass: 'text-[#32E6C5]',
   },
   int: {
     title: '🧠 INTELLECT CLASH',
+    fullName: 'INTELLECT',
     label: 'INT',
     icon: '🧠',
     color: '#C084FC',
     aura: 'rgba(192, 132, 252, 0.36)',
-    glow: 'rgba(192, 132, 252, 0.16)',
+    glow: 'rgba(192, 132, 252, 0.14)',
     badgeBg: 'bg-[#1F142D]',
     badgeBorder: 'border-[#C084FC]',
     textClass: 'text-[#C084FC]',
   },
   pwr: {
     title: '⚡ POWER CLASH',
+    fullName: 'POWER',
     label: 'PWR',
     icon: '⚡',
-    color: '#32E6C5',
-    aura: 'rgba(50, 230, 197, 0.36)',
-    glow: 'rgba(50, 230, 197, 0.16)',
-    badgeBg: 'bg-[#102320]',
-    badgeBorder: 'border-[#32E6C5]',
-    textClass: 'text-[#32E6C5]',
+    color: '#F5A623',
+    aura: 'rgba(245, 166, 35, 0.36)',
+    glow: 'rgba(245, 166, 35, 0.14)',
+    badgeBg: 'bg-[#261B0A]',
+    badgeBorder: 'border-[#F5A623]',
+    textClass: 'text-[#F5A623]',
   },
 };
 
+function TraitSvgIcon({
+  trait,
+  className = 'w-5 h-5',
+  style,
+}: {
+  trait: GodTrait;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  switch (trait) {
+    case 'atk':
+      return <Swords className={className} style={style} aria-hidden="true" />;
+    case 'def':
+      return <Shield className={className} style={style} aria-hidden="true" />;
+    case 'int':
+      return <Brain className={className} style={style} aria-hidden="true" />;
+    case 'pwr':
+      return <Zap className={className} style={style} aria-hidden="true" />;
+  }
+}
+
 const ALL_TRAITS: GodTrait[] = ['atk', 'def', 'int', 'pwr'];
 
-const CLASS_WHEEL: { id: GodClass; name: string; color: string; beats: string }[] = [
-  { id: 'cosmic', name: 'Cosmic', color: CLASS_META.cosmic.accent, beats: 'Mystic' },
-  { id: 'mystic', name: 'Mystic', color: CLASS_META.mystic.accent, beats: 'Villain' },
-  { id: 'villain', name: 'Villain', color: CLASS_META.villain.accent, beats: 'Warrior' },
-  { id: 'warrior', name: 'Warrior', color: CLASS_META.warrior.accent, beats: 'Beast' },
-  { id: 'beast', name: 'Beast', color: CLASS_META.beast.accent, beats: 'Elemental' },
-  { id: 'elemental', name: 'Elemental', color: CLASS_META.elemental.accent, beats: 'Cosmic' },
-];
+// Dynamic class matchup rows derived directly from shared CLASS_BEATS so client & server stay 100% synced
+const CLASS_MATCHUPS: { id: GodClass; beats: GodClass; weakTo: GodClass }[] = CLASS_ORDER.map(
+  (id) => {
+    const beats = CLASS_BEATS[id];
+    const weakTo =
+      CLASS_ORDER.find((attacker) => CLASS_BEATS[attacker] === id) ?? 'elemental';
+    return { id, beats, weakTo };
+  }
+);
 
-const SPRING_HAND = { type: 'spring' as const, stiffness: 380, damping: 28 };
-const SPRING_POP = { type: 'spring' as const, stiffness: 440, damping: 24 };
-const KNOCKOUT_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const CARD_SPRING = { type: 'spring' as const, stiffness: 320, damping: 28, mass: 0.85 };
+const CINEMATIC_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const SPRING_HAND = CARD_SPRING;
+const SPRING_POP = CARD_SPRING;
+const KNOCKOUT_EASE = CINEMATIC_EASE;
 
 function getPrefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
@@ -319,6 +357,42 @@ function getShowdownRelicEffect(
   }
 }
 
+function getRelicPowerMessage(
+  relic: RelicCard,
+  ownerRole: PlayerRole,
+  res: RoundResolution,
+  yourRole: PlayerRole,
+  opponentName: string
+): string {
+  const oppToOwner: PlayerRole = ownerRole === 'A' ? 'B' : 'A';
+  const oppLabel = oppToOwner === yourRole ? 'your' : `${opponentName}'s`;
+  if (res.relicBlocked?.[ownerRole]) {
+    return `Cancelled by Aegis Shield (0 effect this round)`;
+  }
+  switch (relic.id) {
+    case 'aegis_shield':
+      return res.relics?.[oppToOwner] && res.relicBlocked?.[oppToOwner]
+        ? `Cancelled ${oppLabel} Relic & added +6 to ${res.trait.toUpperCase()}`
+        : `+6 to ${res.trait.toUpperCase()} (no enemy Relic to cancel)`;
+    case 'loki_trick':
+      return `Flipped called trait from ${(res.originalTrait ?? res.trait).toUpperCase()} → ${res.trait.toUpperCase()}`;
+    case 'pandora_box':
+      return `Swapped base ${res.trait.toUpperCase()} stats between both cards before bonuses`;
+    case 'ruyi_staff': {
+      const boost = res.cards[ownerRole].godClass === 'warrior' ? 14 : 10;
+      return boost === 14
+        ? `+14 Warrior bonus to ${res.trait.toUpperCase()} this round`
+        : `+10 to ${res.trait.toUpperCase()} this round (+14 if Warrior)`;
+    }
+    case 'sudarshana_chakra':
+      return ownerRole === yourRole
+        ? `Drained -12 from ${opponentName}'s ${res.trait.toUpperCase()} total`
+        : `Drained -12 from your ${res.trait.toUpperCase()} total`;
+    default:
+      return relic.description;
+  }
+}
+
 function getClassStatusForRole(
   res: RoundResolution,
   role: PlayerRole
@@ -351,6 +425,83 @@ function getClassStatusForRole(
   return { kind: 'none', myClass: myMeta.label, oppClass: oppMeta.label };
 }
 
+function AnimatedCountUpNumber({
+  from,
+  to,
+  reducedMotion,
+}: {
+  from: number;
+  to: number;
+  reducedMotion: boolean;
+}) {
+  const [val, setVal] = useState(from);
+
+  useEffect(() => {
+    if (reducedMotion || from === to) {
+      setVal(to);
+      return;
+    }
+    let raf = 0;
+    const duration = 420;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setVal(Math.round(from + (to - from) * eased));
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [from, to, reducedMotion]);
+
+  return <>{val}</>;
+}
+
+function CardCrackOverlay({ reducedMotion = false }: { reducedMotion?: boolean }) {
+  return (
+    <>
+      {!reducedMotion && (
+        <motion.div
+          aria-hidden="true"
+          initial={{ opacity: 0.75 }}
+          animate={{ opacity: 0 }}
+          transition={{ duration: 0.28, ease: 'easeOut' }}
+          className="pointer-events-none absolute inset-0 z-20 bg-white/70"
+        />
+      )}
+      <svg
+        viewBox="0 0 200 300"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 w-full h-full z-20"
+        fill="none"
+      >
+        <motion.path
+          d="M112 18 L92 78 L118 112 L84 166 L106 218 L74 282 M92 78 L46 108 M118 112 L168 134 M84 166 L36 196 M106 218 L156 244"
+          pathLength={1}
+          initial={reducedMotion ? false : { pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: 1, opacity: 1 }}
+          transition={{ duration: 0.38, ease: 'easeOut' }}
+          stroke="rgba(255,255,255,0.92)"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <motion.path
+          d="M112 18 L92 78 L118 112 L84 166 L106 218 L74 282"
+          pathLength={1}
+          initial={reducedMotion ? false : { pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: 1, opacity: 1 }}
+          transition={{ duration: 0.38, delay: 0.05, ease: 'easeOut' }}
+          stroke="rgba(242,100,87,0.85)"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </>
+  );
+}
+
 export function GodsTrumpClashBoard({
   state,
   yourRole,
@@ -372,18 +523,23 @@ export function GodsTrumpClashBoard({
   const [selectedRelic, setSelectedRelic] = useState<RelicId | undefined>(undefined);
   const [hoveredRelicId, setHoveredRelicId] = useState<RelicId | null>(null);
   const [showWheel, setShowWheel] = useState(false);
+  const [hoveredHelpClass, setHoveredHelpClass] = useState<GodClass | null>(null);
+  const [pinnedHelpClass, setPinnedHelpClass] = useState<GodClass | null>(null);
   const [showLog, setShowLog] = useState(false);
   const [inspectCard, setInspectCard] = useState<GodCardType | null>(null);
   const [reviewingBoard, setReviewingBoard] = useState(false);
   const [reducedMotion, setReducedMotion] = useState<boolean>(getPrefersReducedMotion);
 
-  // Epic 54-Deity & 14-Relic Match-Start Opening Intro
-  const hasPlayedIntroRef = useRef<boolean>(false);
-  const [introDone, setIntroDone] = useState<boolean>(
-    () => getPrefersReducedMotion() || !(state.round === 1 && !state.lastResolution)
-  );
-  const introDoneRef = useRef<boolean>(introDone);
-  introDoneRef.current = introDone;
+  // Single strict FSM controlling intro -> splash -> play -> clash -> domination_pick
+  const [stage, setStage] = useState<BoardStage>(() => {
+    if (getPrefersReducedMotion() || !(state.round === 1 && !state.lastResolution)) {
+      return state.pendingTraitChooser ? 'domination_pick' : 'splash';
+    }
+    return 'intro';
+  });
+  const stageRef = useRef<BoardStage>(stage);
+  stageRef.current = stage;
+
   const [introStage, setIntroStage] = useState<IntroStage>(() =>
     getPrefersReducedMotion() || !(state.round === 1 && !state.lastResolution)
       ? 'done'
@@ -403,14 +559,10 @@ export function GodsTrumpClashBoard({
   const timerRoundRef = useRef<number | null>(null);
   const lastAlertSecRef = useRef<number | null>(null);
 
-  // Full-screen slow trait splash (~2.2s) backed by lastShownSplashRoundRef
-  const [activeSplash, setActiveSplash] = useState<{ round: number; trait: GodTrait } | null>(null);
-  const lastShownSplashRoundRef = useRef<number>(0);
-  const splashTimerRef = useRef<number | null>(null);
-
   // "+18 Demolition" Trait-Pick UX state
   const [hoveredChoiceTrait, setHoveredChoiceTrait] = useState<GodTrait | null>(null);
   const [lockedChoiceTrait, setLockedChoiceTrait] = useState<GodTrait | null>(null);
+  const [demolitionNoticeActive, setDemolitionNoticeActive] = useState<boolean>(false);
   const [oppPickStage, setOppPickStage] = useState<OppPickStage>('idle');
   const oppPickStageRef = useRef<OppPickStage>(oppPickStage);
   oppPickStageRef.current = oppPickStage;
@@ -419,15 +571,23 @@ export function GodsTrumpClashBoard({
   const demolitionOppHandledRoundRef = useRef<number>(0);
   const oppPickStartMsRef = useRef<number>(0);
   const oppLockTimerRef = useRef<number | null>(null);
-  const prevPendingChooserRef = useRef<PlayerRole | null>(state.pendingTraitChooser);
+  const demolitionNoticeTimerRef = useRef<number | null>(null);
+  const humanLockTimerRef = useRef<number | null>(null);
 
-  // Full-screen 4-phase Clash Showdown state machine
-  const [clashPhase, setClashPhase] = useState<ClashPhase>('idle');
-  const [calcStep, setCalcStep] = useState<0 | 1 | 2 | 3>(0);
-  const [clashBeat, setClashBeat] = useState<'windup' | 'impact'>('windup');
-  const [activeResolution, setActiveResolution] = useState<RoundResolution | null>(null);
+  // Full-screen Strict Sequential 5-Stage Showdown state machine
+  const [activeShowdown, setActiveShowdown] = useState<ActiveShowdownSnapshot | null>(null);
+  const [showdownStage, setShowdownStage] = useState<ShowdownStage>('reveal');
+  const showdownSeqRef = useRef<number>(0);
   const [clashFadingOut, setClashFadingOut] = useState(false);
   const [tableShake, setTableShake] = useState(false);
+  const [flyScorePop, setFlyScorePop] = useState<{
+    role: PlayerRole;
+    points: number;
+    key: number;
+  } | null>(null);
+  const isReplayRef = useRef<boolean>(false);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef<boolean>(false);
 
   // Scoreboard delta pops
   const [scorePop, setScorePop] = useState<{ role: PlayerRole; delta: number; key: number } | null>(
@@ -437,9 +597,10 @@ export function GodsTrumpClashBoard({
   const timersRef = useRef<number[]>([]);
   const winnerRef = useRef(state.winner);
   winnerRef.current = state.winner;
-  const latestStateRef = useRef(state);
-  latestStateRef.current = state;
-  const prevResRoundRef = useRef<number | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const latestStateRef = stateRef;
+  const lastResolvedRoundRef = useRef<number>(state.lastResolution?.round ?? 0);
   const prevRoundRef = useRef<number>(state.round);
   const prevScoresRef = useRef<{ A: number; B: number }>(state.scores);
   const prevWinnerRef = useRef<PlayerRole | 'draw' | null | undefined>(state.winner);
@@ -490,47 +651,27 @@ export function GodsTrumpClashBoard({
     introIntervalsRef.current = [];
   }, []);
 
-  const showRoundSplash = useCallback(
-    (roundNum: number, trait: GodTrait) => {
-      if (roundNum <= lastShownSplashRoundRef.current || winnerRef.current) return;
-      lastShownSplashRoundRef.current = roundNum;
-      if (splashTimerRef.current !== null) {
-        window.clearTimeout(splashTimerRef.current);
-      }
-      setActiveSplash({ round: roundNum, trait });
-      soundEngine.whoosh();
-      splashTimerRef.current = window.setTimeout(
-        () => {
-          setActiveSplash(null);
-          splashTimerRef.current = null;
-        },
-        reducedMotion ? 550 : 2200
-      );
-    },
-    [reducedMotion]
-  );
-
-  // Moment A (Match Start): finishes opening shuffle/deal (or Skip Intro) -> fires Round Splash
+  // Exit intro (Act 1+2 finished or Skip Intro clicked) -> stage = 'splash'
   const finishIntro = useCallback(() => {
     clearIntroTimers();
-    hasPlayedIntroRef.current = true;
-    introDoneRef.current = true;
     setIntroStage('done');
-    setIntroDone(true);
-    if (!latestStateRef.current.pendingTraitChooser) {
-      showRoundSplash(latestStateRef.current.round, latestStateRef.current.trait);
+    if (latestStateRef.current.winner) {
+      setStage('play');
+    } else if (latestStateRef.current.pendingTraitChooser) {
+      setStage('domination_pick');
+    } else {
+      setStage('splash');
     }
-  }, [clearIntroTimers, showRoundSplash]);
+  }, [clearIntroTimers]);
 
-  // Run 54-Deity + 14-Relic Match-Start Opening once on fresh match (StrictMode-safe)
+  // Step 1: stage === 'intro' — 54-Deity & 14-Relic Shuffle/Deal
   useEffect(() => {
-    if (introDoneRef.current || hasPlayedIntroRef.current) return;
+    if (stage !== 'intro') return;
     if (reducedMotion || state.round !== 1 || state.lastResolution) {
       finishIntro();
       return;
     }
 
-    hasPlayedIntroRef.current = true;
     setIntroStage('deity_cascade');
     soundEngine.whoosh();
 
@@ -619,22 +760,31 @@ export function GodsTrumpClashBoard({
 
     return () => {
       clearIntroTimers();
-      if (!introDoneRef.current) {
-        hasPlayedIntroRef.current = false;
-      }
     };
-  }, [reducedMotion, state.round, state.lastResolution, clearIntroTimers, finishIntro]);
+  }, [stage, reducedMotion, state.round, state.lastResolution, clearIntroTimers, finishIntro]);
 
-  // Perimeter timer loop + <= 5s escalating beeps (pauses cleanly during intro & trait splash)
+  // Step 2: stage === 'splash' — depends ONLY on [stage] so nothing cancels the 2100ms timer
   useEffect(() => {
-    if (
-      !introDone ||
-      activeSplash !== null ||
-      !turnDeadlineMs ||
-      state.myLocked ||
-      state.winner ||
-      clashPhase !== 'idle'
-    ) {
+    if (stage !== 'splash') return;
+    if (latestStateRef.current.winner) {
+      setStage('play');
+      return;
+    }
+    soundEngine.whoosh();
+    const id = window.setTimeout(
+      () => {
+        setStage('play');
+      },
+      getPrefersReducedMotion() ? 550 : 2100
+    );
+    return () => window.clearTimeout(id);
+  }, [stage]);
+
+  // Perimeter timer loop + <= 5s escalating beeps (active only during 'play' or Human 'domination_pick')
+  useEffect(() => {
+    const activeForTimer =
+      stage === 'play' || (stage === 'domination_pick' && state.pendingTraitChooser === yourRole);
+    if (!activeForTimer || !turnDeadlineMs || state.myLocked || state.winner) {
       lastAlertSecRef.current = null;
       return;
     }
@@ -658,7 +808,7 @@ export function GodsTrumpClashBoard({
     tick();
     const id = window.setInterval(tick, 50);
     return () => window.clearInterval(id);
-  }, [introDone, activeSplash, turnDeadlineMs, state.round, state.myLocked, state.winner, clashPhase]);
+  }, [stage, state.pendingTraitChooser, yourRole, turnDeadlineMs, state.round, state.myLocked, state.winner]);
 
   const winInfo: WinInfo | null = useMemo(() => {
     if (!state.winner) return null;
@@ -672,12 +822,27 @@ export function GodsTrumpClashBoard({
     };
   }, [state.winner, yourRole, myScore, oppScore, state.lastResolution]);
 
-  const finalHasRelic = Boolean(
-    state.lastResolution?.relics?.A || state.lastResolution?.relics?.B
-  );
-  const revealDurationMs = reducedMotion ? 800 : finalHasRelic ? 4900 : 3500;
+  const finalShowdownTotalMs = useMemo(() => {
+    const r = state.lastResolution;
+    if (!r || reducedMotion) return 3200;
+    const hasClassAdv =
+      getClassStatusForRole(r, 'A').kind !== 'none' ||
+      getClassStatusForRole(r, 'B').kind !== 'none' ||
+      (r.classBonus?.A ?? 0) > 0 ||
+      (r.classBonus?.B ?? 0) > 0;
+    const selfHasRelic = Boolean(r.relics?.[yourRole]);
+    const oppHasRelic = Boolean(r.relics?.[oppRole]);
+    return (
+      2400 +
+      (hasClassAdv ? 2400 : 0) +
+      (selfHasRelic ? 2800 : 0) +
+      (oppHasRelic ? 2800 : 0) +
+      2400 +
+      3320
+    );
+  }, [state.lastResolution, reducedMotion, yourRole, oppRole]);
 
-  const { isResult, skip: skipResultReveal } = useRevealThenResult(winInfo, revealDurationMs, {
+  const { isResult, skip: skipResultReveal } = useRevealThenResult(winInfo, finalShowdownTotalMs, {
     onResult: onRevealComplete,
   });
 
@@ -709,36 +874,71 @@ export function GodsTrumpClashBoard({
 
     if (deltaYour > 0) {
       setScorePop({ role: yourRole, delta: deltaYour, key: Date.now() });
-      const t = window.setTimeout(() => setScorePop(null), 1600);
+      const t = window.setTimeout(() => setScorePop(null), 1250);
       return () => window.clearTimeout(t);
     }
     if (deltaOpp > 0) {
       setScorePop({ role: oppRole, delta: deltaOpp, key: Date.now() });
-      const t = window.setTimeout(() => setScorePop(null), 1600);
+      const t = window.setTimeout(() => setScorePop(null), 1250);
       return () => window.clearTimeout(t);
     }
   }, [myScore, oppScore, state.scores, yourRole, oppRole]);
 
-  // Demolition Opp-Choosing Scanner ("Thinking" animation -> 0.9s Lock Reveal -> Trait Splash)
+  // Step 5: stage === 'domination_pick'
+  // 2.2s Demolition Explanation Pause -> Opponent Scanner / Human Pick (0.8s confirm) -> stage = 'splash'
   useEffect(() => {
-    if (!introDone || state.winner || clashPhase !== 'idle') return;
-    const isOppDomRound =
-      state.pendingTraitChooser === oppRole ||
-      Boolean(
-        state.lastResolution?.isDomination &&
-          state.lastResolution?.winner === oppRole &&
-          demolitionOppHandledRoundRef.current < state.round
-      );
-
-    if (oppPickStage === 'idle' && isOppDomRound && demolitionOppHandledRoundRef.current < state.round) {
-      demolitionOppHandledRoundRef.current = state.round;
-      oppPickStartMsRef.current = Date.now();
-      setOppChosenTrait(null);
-      setOppScanIdx(0);
-      setOppPickStage('scanning');
-      soundEngine.rouletteTick();
+    if (stage !== 'domination_pick') {
+      setDemolitionNoticeActive(false);
+      if (demolitionNoticeTimerRef.current !== null) {
+        window.clearTimeout(demolitionNoticeTimerRef.current);
+        demolitionNoticeTimerRef.current = null;
+      }
+      return;
     }
-  }, [introDone, state.winner, clashPhase, state.pendingTraitChooser, state.lastResolution, state.round, oppRole, oppPickStage]);
+    if (latestStateRef.current.winner) {
+      setStage('play');
+      return;
+    }
+
+    setDemolitionNoticeActive(true);
+    if (demolitionNoticeTimerRef.current !== null) {
+      window.clearTimeout(demolitionNoticeTimerRef.current);
+    }
+    demolitionNoticeTimerRef.current = window.setTimeout(
+      () => {
+        demolitionNoticeTimerRef.current = null;
+        setDemolitionNoticeActive(false);
+
+        const cur = latestStateRef.current;
+        const isOppDomRound =
+          cur.pendingTraitChooser === oppRole ||
+          Boolean(
+            cur.lastResolution?.isDomination &&
+              cur.lastResolution?.winner === oppRole &&
+              demolitionOppHandledRoundRef.current < cur.round
+          );
+
+        if (isOppDomRound && demolitionOppHandledRoundRef.current < cur.round) {
+          demolitionOppHandledRoundRef.current = cur.round;
+          oppPickStartMsRef.current = Date.now();
+          setOppChosenTrait(null);
+          setOppScanIdx(0);
+          setOppPickStage('scanning');
+          soundEngine.rouletteTick();
+        } else if (cur.pendingTraitChooser === null && !isOppDomRound) {
+          setStage('splash');
+        }
+      },
+      reducedMotion ? 350 : 2200
+    );
+
+    return () => {
+      if (demolitionNoticeTimerRef.current !== null) {
+        window.clearTimeout(demolitionNoticeTimerRef.current);
+        demolitionNoticeTimerRef.current = null;
+      }
+    };
+  }, [stage, oppRole, reducedMotion]);
 
   useEffect(() => {
     if (oppPickStage !== 'scanning') return;
@@ -754,12 +954,12 @@ export function GodsTrumpClashBoard({
     const hopId = window.setInterval(() => {
       setOppScanIdx((idx) => (idx + 1) % ALL_TRAITS.length);
       soundEngine.rouletteTick();
-    }, 170);
+    }, 260);
 
     let finishId: number | null = null;
     if (state.pendingTraitChooser === null) {
       const elapsed = Date.now() - oppPickStartMsRef.current;
-      const waitMs = Math.max(0, 1050 - elapsed);
+      const waitMs = Math.max(0, 2500 - elapsed);
       finishId = window.setTimeout(() => {
         setOppChosenTrait(state.trait);
         setOppScanIdx(ALL_TRAITS.indexOf(state.trait));
@@ -782,10 +982,9 @@ export function GodsTrumpClashBoard({
         setOppPickStage('idle');
         setOppChosenTrait(null);
         oppLockTimerRef.current = null;
-        // Moment C (After Opp Demolition Trait Pick): fire slow Round Splash
-        showRoundSplash(latestStateRef.current.round, latestStateRef.current.trait);
+        setStage('splash');
       },
-      reducedMotion ? 300 : 900
+      reducedMotion ? 350 : 1500
     );
     return () => {
       if (oppLockTimerRef.current !== null) {
@@ -793,214 +992,226 @@ export function GodsTrumpClashBoard({
         oppLockTimerRef.current = null;
       }
     };
-  }, [oppPickStage, reducedMotion, showRoundSplash]);
+  }, [oppPickStage, reducedMotion]);
 
-  // Moment C (After You Demolition Trait Pick): pendingTraitChooser transitions non-null -> null
   useEffect(() => {
-    const prevChooser = prevPendingChooserRef.current;
-    prevPendingChooserRef.current = state.pendingTraitChooser;
-    if (
-      prevChooser !== null &&
-      state.pendingTraitChooser === null &&
-      introDone &&
-      clashPhase === 'idle' &&
-      oppPickStage === 'idle' &&
-      !state.winner
-    ) {
-      showRoundSplash(state.round, state.trait);
-    }
-  }, [
-    state.pendingTraitChooser,
-    state.round,
-    state.trait,
-    state.winner,
-    introDone,
-    clashPhase,
-    oppPickStage,
-    showRoundSplash,
-  ]);
-
-  // StrictMode-safe splash timer cleanup (never re-runs on card clicks or round increments)
-  useEffect(() => {
-    if (activeSplash && splashTimerRef.current === null) {
-      splashTimerRef.current = window.setTimeout(
-        () => {
-          setActiveSplash(null);
-          splashTimerRef.current = null;
-        },
-        reducedMotion ? 550 : 2200
-      );
-    }
-    return () => {
-      if (splashTimerRef.current !== null) {
-        window.clearTimeout(splashTimerRef.current);
-        splashTimerRef.current = null;
-      }
+    if (!showWheel) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowWheel(false);
     };
-  }, [activeSplash, reducedMotion]);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showWheel]);
 
   useEffect(() => {
     return () => {
-      if (timersRef.current.length > 0) {
-        prevResRoundRef.current = null;
-      }
       clearChoreoTimers();
+      if (humanLockTimerRef.current !== null) {
+        window.clearTimeout(humanLockTimerRef.current);
+      }
     };
   }, [clearChoreoTimers]);
 
   useEffect(() => {
-    if (state.oppLocked && !prevOppLockedRef.current && clashPhase === 'idle') {
+    if (state.oppLocked && !prevOppLockedRef.current && stage === 'play') {
       soundEngine.cardRustle();
     }
     prevOppLockedRef.current = state.oppLocked;
-  }, [state.oppLocked, clashPhase]);
+  }, [state.oppLocked, stage]);
+
+  // Step 4 -> Exit clash into 'play' (if winner/replay), 'domination_pick', or 'splash'
+  const finishClashToNextStage = useCallback(
+    (isReplay: boolean) => {
+      setActiveShowdown(null);
+      setShowdownStage('reveal');
+      setClashFadingOut(false);
+      isReplayRef.current = false;
+      const cur = latestStateRef.current;
+      if (isReplay || cur.winner) {
+        setStage('play');
+      } else if (cur.pendingTraitChooser) {
+        setStage('domination_pick');
+      } else if (
+        cur.lastResolution?.isDomination &&
+        cur.lastResolution?.winner === oppRole &&
+        demolitionOppHandledRoundRef.current < cur.round
+      ) {
+        setStage('domination_pick');
+      } else {
+        setStage('splash');
+      }
+    },
+    [oppRole]
+  );
+
+  const activeShowdownRef = useRef<ActiveShowdownSnapshot | null>(null);
+  activeShowdownRef.current = activeShowdown;
+  const reducedMotionRef = useRef<boolean>(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
+  const finishClashRef = useRef(finishClashToNextStage);
+  finishClashRef.current = finishClashToNextStage;
+  const skipRevRef = useRef(skipResultReveal);
+  skipRevRef.current = skipResultReveal;
+  const yourRoleRef = useRef<PlayerRole>(yourRole);
+  yourRoleRef.current = yourRole;
+  const oppRoleRef = useRef<PlayerRole>(oppRole);
+  oppRoleRef.current = oppRole;
 
   const startBattleSequence = useCallback(
     (r: RoundResolution, isReplay = false) => {
       clearChoreoTimers();
-      setActiveSplash(null);
+      isReplayRef.current = isReplay;
+      setStage('clash');
       setClashFadingOut(false);
-      setActiveResolution(r);
-
-      const preTrait = r.originalTrait ?? r.trait;
-      const hasTitanReveal =
-        r.cards.A[preTrait] >= 95 ||
-        r.cards.B[preTrait] >= 95 ||
-        r.cards.A[r.trait] >= 95 ||
-        r.cards.B[r.trait] >= 95;
-
-      if (reducedMotion) {
-        setClashPhase('clash');
-        setCalcStep(3);
-        setClashBeat('impact');
-        setTableShake(false);
-        if (hasTitanReveal) soundEngine.matchPointSwell();
-        if (!winnerRef.current || isReplay) {
-          scheduleTimer(() => setClashFadingOut(true), 1700);
-          scheduleTimer(() => {
-            setClashPhase('idle');
-            setActiveResolution(null);
-            setClashFadingOut(false);
-            const cur = latestStateRef.current;
-            const oppDomPending = Boolean(
-              cur.lastResolution?.isDomination &&
-                cur.lastResolution?.winner === oppRole &&
-                demolitionOppHandledRoundRef.current < cur.round
-            );
-            if (!isReplay && !winnerRef.current && !cur.pendingTraitChooser && !oppDomPending && oppPickStageRef.current === 'idle') {
-              showRoundSplash(cur.round, cur.trait);
-            }
-          }, 2050);
-        }
-        return;
-      }
-
-      const hasRelic = Boolean(r.relics?.A || r.relics?.B);
-      const calcStartMs = hasRelic ? 2050 : 550;
-      const clashStartMs = calcStartMs + 1450;
-
-      // Phase 1: Simultaneous 3D Flip (0ms -> 550ms)
-      setClashPhase('flip');
-      setCalcStep(0);
-      setClashBeat('windup');
-      sound.flip();
-      if (hasTitanReveal) {
-        scheduleTimer(() => soundEngine.matchPointSwell(), 160);
-      }
-
-      // Phase 2: Animated Relic Activation Cut-In (550ms -> 2050ms, skipped if no relic)
-      if (hasRelic) {
-        scheduleTimer(() => {
-          setClashPhase('relic');
-          soundEngine.relicActivate();
-        }, 550);
-      }
-
-      // Phase 3: Full-Screen Live Math Showdown (1450ms total)
-      scheduleTimer(() => {
-        setClashPhase('calc');
-        setCalcStep(0);
-        soundEngine.statTick(0);
-      }, calcStartMs);
-
-      scheduleTimer(() => {
-        setCalcStep(1);
-        const cA = getClassStatusForRole(r, 'A').kind !== 'none';
-        const cB = getClassStatusForRole(r, 'B').kind !== 'none';
-        if (cA || cB) soundEngine.statTick(1);
-      }, calcStartMs + 350);
-
-      scheduleTimer(() => {
-        setCalcStep(2);
-        const modA =
-          r.finals.A - (r.baseStats?.A ?? r.cards.A[r.trait]) - (r.classBonus?.A ?? 0);
-        const modB =
-          r.finals.B - (r.baseStats?.B ?? r.cards.B[r.trait]) - (r.classBonus?.B ?? 0);
-        if (modA !== 0 || modB !== 0) soundEngine.statTick(2);
-      }, calcStartMs + 700);
-
-      scheduleTimer(() => {
-        setCalcStep(3);
-        soundEngine.statTick(3);
-      }, calcStartMs + 1050);
-
-      // Phase 4: Slick Defeat & Smooth Fade-Out (3500ms -> 4900ms, or shifted)
-      scheduleTimer(() => {
-        setClashPhase('clash');
-        setClashBeat('windup');
-
-        scheduleTimer(() => {
-          setClashBeat('impact');
-          const knockoutMargin = Math.abs(r.finals.A - r.finals.B);
-          soundEngine.cardClashImpact();
-          if (r.winner !== 'draw' && knockoutMargin >= 18) {
-            soundEngine.matchPointSwell();
-          }
-          setTableShake(true);
-          scheduleTimer(() => setTableShake(false), 260);
-
-          scheduleTimer(() => {
-            if (r.winner === yourRole) sound.matchChime();
-            else if (r.winner === 'draw') sound.draw();
-            else sound.missSound();
-          }, 220);
-        }, 120);
-      }, clashStartMs);
-
-      // Smoothly fade out full-screen stage back to live battlemat
-      scheduleTimer(() => {
-        if (!winnerRef.current || isReplay) {
-          setClashFadingOut(true);
-        }
-      }, clashStartMs + 1150);
-
-      scheduleTimer(() => {
-        if (!winnerRef.current || isReplay) {
-          setClashPhase('idle');
-          setActiveResolution(null);
-          setClashFadingOut(false);
-          // Moment B (After Normal Round Clash): show next round's slow splash
-          const cur = latestStateRef.current;
-          const oppDomPending = Boolean(
-            cur.lastResolution?.isDomination &&
-              cur.lastResolution?.winner === oppRole &&
-              demolitionOppHandledRoundRef.current < cur.round
-          );
-          if (!isReplay && !winnerRef.current && !cur.pendingTraitChooser && !oppDomPending && oppPickStageRef.current === 'idle') {
-            showRoundSplash(cur.round, cur.trait);
-          }
-        }
-      }, clashStartMs + 1450);
+      setTableShake(false);
+      setFlyScorePop(null);
+      setShowdownStage('reveal');
+      showdownSeqRef.current += 1;
+      setActiveShowdown({
+        roundId: `${r.round}-${isReplay ? 'replay' : 'live'}-${showdownSeqRef.current}`,
+        res: r,
+        isReplay,
+      });
     },
-    [clearChoreoTimers, oppRole, reducedMotion, scheduleTimer, showRoundSplash, yourRole]
+    [clearChoreoTimers]
   );
 
+  // Strict Sequential 5-Stage Showdown Timeline (depends ONLY on [activeShowdown?.roundId])
   useEffect(() => {
+    const roundId = activeShowdown?.roundId;
+    if (!roundId) return;
+    const snap = activeShowdownRef.current;
+    if (!snap) return;
+
+    clearChoreoTimers();
+    const r = snap.res;
+    const yr = yourRoleRef.current;
+    const or = oppRoleRef.current;
+    const rm = reducedMotionRef.current;
+
+    const hasClassAdvStep =
+      getClassStatusForRole(r, 'A').kind !== 'none' ||
+      getClassStatusForRole(r, 'B').kind !== 'none' ||
+      (r.classBonus?.A ?? 0) > 0 ||
+      (r.classBonus?.B ?? 0) > 0;
+    const hasSelfRelic = Boolean(r.relics?.[yr]);
+    const hasOppRelic = Boolean(r.relics?.[or]);
+
+    const preTrait = r.originalTrait ?? r.trait;
+    const hasTitanReveal =
+      r.cards.A[preTrait] >= 95 ||
+      r.cards.B[preTrait] >= 95 ||
+      r.cards.A[r.trait] >= 95 ||
+      r.cards.B[r.trait] >= 95;
+    const knockoutMargin = Math.abs(r.finals.A - r.finals.B);
+
+    if (rm) {
+      setShowdownStage('result');
+      setTableShake(false);
+      if (hasTitanReveal) soundEngine.matchPointSwell();
+      if (!winnerRef.current || snap.isReplay) {
+        scheduleTimer(() => setClashFadingOut(true), 3000);
+        scheduleTimer(() => finishClashRef.current(snap.isReplay), 3320);
+      }
+      return () => clearChoreoTimers();
+    }
+
+    let cursor = 0;
+
+    // Stage 1: 'reveal' (2400ms hold — cards flip, names/classes/base stats ONLY)
+    setShowdownStage('reveal');
+    sound.flip();
+    if (hasTitanReveal) {
+      scheduleTimer(() => soundEngine.matchPointSwell(), 180);
+    }
+    cursor += 2400;
+
+    // Stage 2: 'class_adv' (2400ms hold — skipped only if neither card has class advantage)
+    if (hasClassAdvStep) {
+      const tClass = cursor;
+      scheduleTimer(() => {
+        setShowdownStage('class_adv');
+        soundEngine.statTick(1);
+      }, tClass);
+      cursor += 2400;
+    }
+
+    // Stage 3a: 'relic_self' (2800ms hold if player played a Relic)
+    if (hasSelfRelic) {
+      const tSelf = cursor;
+      scheduleTimer(() => {
+        setShowdownStage('relic_self');
+        soundEngine.relicActivate();
+      }, tSelf);
+      cursor += 2800;
+    }
+
+    // Stage 3b: 'relic_opp' (2800ms hold if opponent played a Relic — strictly sequential)
+    if (hasOppRelic) {
+      const tOpp = cursor;
+      scheduleTimer(() => {
+        setShowdownStage('relic_opp');
+        soundEngine.relicActivate();
+      }, tOpp);
+      cursor += 2800;
+    }
+
+    // Stage 4: 'math' (2400ms hold — clear single-trait breakdown equation + Tug-of-War bar)
+    const tMath = cursor;
+    scheduleTimer(() => {
+      setShowdownStage('math');
+      soundEngine.statTick(2);
+    }, tMath);
+    scheduleTimer(() => {
+      soundEngine.statTick(3);
+    }, tMath + 900);
+    cursor += 2400;
+
+    // Stage 5: 'result' (3000ms minimum hold + CONTINUE button)
+    const tResult = cursor;
+    scheduleTimer(() => {
+      setShowdownStage('result');
+      soundEngine.cardClashImpact();
+      if (r.winner !== 'draw' && knockoutMargin >= 18) {
+        soundEngine.matchPointSwell();
+      }
+      if (r.winner !== 'draw' && r.pointsAwarded > 0) {
+        setFlyScorePop({ role: r.winner, points: r.pointsAwarded, key: Date.now() });
+        scheduleTimer(() => setFlyScorePop(null), 700);
+      }
+      setTableShake(true);
+      scheduleTimer(() => setTableShake(false), 260);
+      scheduleTimer(() => {
+        if (r.winner === yr) sound.matchChime();
+        else if (r.winner === 'draw') sound.draw();
+        else sound.missSound();
+      }, 140);
+    }, tResult);
+
+    scheduleTimer(() => {
+      if (!winnerRef.current || snap.isReplay) {
+        setClashFadingOut(true);
+      }
+    }, tResult + 3000);
+
+    scheduleTimer(() => {
+      if (!winnerRef.current || snap.isReplay) {
+        finishClashRef.current(snap.isReplay);
+      }
+    }, tResult + 3320);
+
+    return () => clearChoreoTimers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeShowdown?.roundId]);
+
+  // Step 3 -> Step 4: when state.lastResolution advances during 'play', enter 'clash'
+  useEffect(() => {
+    if (stage !== 'play') return;
     const r = state.lastResolution;
-    if (!r || r.round === prevResRoundRef.current) return;
-    prevResRoundRef.current = r.round;
+    if (!r || r.round <= lastResolvedRoundRef.current) return;
+    lastResolvedRoundRef.current = r.round;
     startBattleSequence(r, false);
-  }, [state.lastResolution, startBattleSequence]);
+  }, [stage, state.lastResolution, startBattleSequence]);
 
   useEffect(() => {
     if (state.winner && state.winner !== prevWinnerRef.current) {

@@ -1,4 +1,22 @@
-import { GodCard } from '../types.js';
+import { GodCard, GodClass } from '../types.js';
+
+export const CLASS_ORDER: GodClass[] = [
+  'cosmic',
+  'mystic',
+  'villain',
+  'warrior',
+  'beast',
+  'elemental',
+];
+
+export const CLASS_BEATS: Record<GodClass, GodClass> = {
+  cosmic: 'mystic',
+  mystic: 'villain',
+  villain: 'warrior',
+  warrior: 'beast',
+  beast: 'elemental',
+  elemental: 'cosmic',
+};
 
 const RAW_GODS: Omit<GodCard, 'imageUrl'>[] = [
   // Cosmic (9) — +8 vs Mystic | Weak: Elemental

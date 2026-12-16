@@ -326,10 +326,10 @@ export class MatchOrchestrator {
     if (gameId === 'connect_4') return nowMs + (state?.turnTimerSec === 10 ? 11_000 : 25_000);
     if (gameId === 'gods_trump_clash') {
       if (state?.pendingTraitChooser) {
-        // ~10s decision window after showdown animation
-        return nowMs + 14_000;
+        // Generous window to accommodate ~9.4s clash animation + 2.2s Demolition banner + trait decision
+        return nowMs + 26_000;
       }
-      return nowMs + (state?.round === 1 && !state?.lastResolution ? 34_000 : 25_000);
+      return nowMs + (state?.round === 1 && !state?.lastResolution ? 36_000 : 34_000);
     }
     return nowMs + 25_000;
   }
@@ -596,7 +596,7 @@ export class MatchOrchestrator {
 
       let delayMs = 450;
       if (rt.activeGameId === 'gods_trump_clash' && rt.gameState?.pendingTraitChooser === 'B') {
-        delayMs = 1800;
+        delayMs = 3200;
       } else if (rt.activeGameId === 'dots_and_boxes') {
         delayMs = 650;
       } else if (rt.activeGameId === 'wordle_race') {

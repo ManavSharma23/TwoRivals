@@ -216,13 +216,33 @@
 }
 
 @keyframes rps-left-in {
-  0% { opacity: 0; transform: translateX(-22px) scale(0.92); }
-  100% { opacity: 1; transform: translateX(0) scale(1); }
+  0% { opacity: 0; transform: translateX(-34px) rotateY(160deg) scale(0.92); }
+  55% { opacity: 1; transform: translateX(14px) rotateY(0deg) scale(1.03); }
+  100% { opacity: 1; transform: translateX(0) rotateY(0deg) scale(1); }
 }
 
 @keyframes rps-right-in {
-  0% { opacity: 0; transform: translateX(22px) scale(0.92); }
-  100% { opacity: 1; transform: translateX(0) scale(1); }
+  0% { opacity: 0; transform: translateX(34px) rotateY(-160deg) scale(0.92); }
+  55% { opacity: 1; transform: translateX(-14px) rotateY(0deg) scale(1.03); }
+  100% { opacity: 1; transform: translateX(0) rotateY(0deg) scale(1); }
+}
+
+@keyframes rps-cta-pulse-once {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(50, 230, 197, 0.55); }
+  45% { transform: scale(1.045); box-shadow: 0 0 28px 6px rgba(50, 230, 197, 0.35); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(50, 230, 197, 0); }
+}
+
+@keyframes rps-countdown-pop {
+  0% { opacity: 0.3; transform: scale(1.38); }
+  60% { opacity: 1; transform: scale(0.96); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes rps-confetti-rain {
+  0% { opacity: 0; transform: translate3d(0, -18px, 0) rotate(0deg); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--cx, 24px), 92vh, 0) rotate(var(--cr, 320deg)); }
 }
 
 .animate-modal-fade-in {
@@ -247,11 +267,55 @@
 }
 
 .animate-rps-left-in {
-  animation: rps-left-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rps-left-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-rps-right-in {
-  animation: rps-right-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rps-right-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-rps-pulse-once {
+  animation: rps-cta-pulse-once 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.15s 1 both;
+}
+
+.animate-rps-countdown-pop {
+  animation: rps-countdown-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-rps-confetti {
+  animation: rps-confetti-rain var(--cd, 2.2s) cubic-bezier(0.2, 0.7, 0.3, 1) var(--cdel, 0s) forwards;
+}
+
+@keyframes ttt-stroke-draw {
+  0% { stroke-dashoffset: 1; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes ttt-fading-blink {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 0.25; }
+}
+
+.animate-ttt-stroke-1 {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ttt-stroke-draw 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-ttt-stroke-2 {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ttt-stroke-draw 0.2s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+}
+
+.animate-ttt-stroke-o {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ttt-stroke-draw 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-ttt-blink {
+  animation: ttt-fading-blink 1.05s ease-in-out infinite;
 }
 
 @keyframes coin-spin-3d {
@@ -359,15 +423,15 @@
 
 @keyframes round-splash-lifecycle {
   0% { opacity: 0; }
-  18% { opacity: 1; }
-  80% { opacity: 1; }
+  19% { opacity: 1; }
+  81% { opacity: 1; }
   100% { opacity: 0; }
 }
 
 @keyframes round-splash-pop {
   0% { opacity: 0; transform: scale(0.86); }
-  18% { opacity: 1; transform: scale(1); }
-  80% { opacity: 1; transform: scale(1); }
+  19% { opacity: 1; transform: scale(1); }
+  81% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(1.05); }
 }
 
@@ -379,15 +443,37 @@
 }
 
 .animate-round-splash {
-  animation: round-splash-lifecycle 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: round-splash-lifecycle 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-round-splash-pop {
-  animation: round-splash-pop 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: round-splash-pop 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-splash-shimmer {
   animation: splash-shimmer-slow 1.6s ease-in-out 0.35s both;
+}
+
+@keyframes button-sheen-sweep {
+  0% { transform: translateX(-140%) skewX(-18deg); opacity: 0; }
+  18% { opacity: 0.42; }
+  50% { transform: translateX(260%) skewX(-18deg); opacity: 0; }
+  100% { transform: translateX(260%) skewX(-18deg); opacity: 0; }
+}
+
+.animate-button-sheen {
+  animation: button-sheen-sweep 2.6s ease-in-out infinite;
+}
+
+.card-specular-gloss {
+  transform: translateX(-145%) skewX(-22deg);
+  opacity: 0;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease-out;
+}
+
+.group:hover .card-specular-gloss {
+  transform: translateX(220%) skewX(-22deg);
+  opacity: 0.55;
 }
 
 /* =========================================================
@@ -501,15 +587,28 @@
 
 /* Corner Lock-On Brackets (.cn) & 3D Hover/Lock Lift */
 .draft-card {
-  transform: translateY(var(--ty, 0px)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transform: translateY(var(--ty, 0px)) scale(var(--sc, 1)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   transition: transform 0.22s cubic-bezier(.2,.8,.2,1), border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .draft-card.is-interactive:hover {
   --ty: -5px;
 }
-.draft-card.is-sel,
+.draft-card.is-sel {
+  --ty: -4px;
+  --sc: 1.03;
+}
 .draft-card.is-scan {
-  --ty: -8px;
+  --ty: -6px;
+}
+
+.draft-banned-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 71, 87, 0.075) 0px,
+    rgba(255, 71, 87, 0.075) 6px,
+    transparent 6px,
+    transparent 15px
+  );
 }
 
 .draft-card .cn {
@@ -625,6 +724,12 @@
 .animate-cta-shimmer { animation: cta-shimmer-bar 2.2s ease-in-out infinite; }
 .animate-log-in { animation: log-entry-in 0.35s cubic-bezier(.2,.8,.2,1) both; }
 
+@keyframes pick-fly-slot {
+  0% { opacity: 0.95; transform: translate(0px, 0px) scale(1); }
+  100% { opacity: 0; transform: translate(320px, -24px) scale(0.5); }
+}
+.animate-pick-fly { animation: pick-fly-slot 0.55s cubic-bezier(.2,.8,.2,1) forwards; }
+
 @media (prefers-reduced-motion: reduce) {
   .animate-dice-tumble,
   .animate-rule-pop-in,
@@ -676,7 +781,17 @@
   .animate-decider-breathe,
   .animate-cta-pulse,
   .animate-cta-shimmer,
-  .animate-log-in {
+  .animate-log-in,
+  .animate-pick-fly,
+  .animate-rps-pulse-once,
+  .animate-rps-countdown-pop,
+  .animate-rps-confetti,
+  .animate-ttt-stroke-1,
+  .animate-ttt-stroke-2,
+  .animate-ttt-stroke-o,
+  .animate-ttt-blink,
+  .animate-button-sheen,
+  .card-specular-gloss {
     animation: none !important;
     transition: none !important;
   }

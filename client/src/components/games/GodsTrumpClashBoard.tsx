@@ -1893,7 +1893,7 @@ export function GodsTrumpClashBoard({
       introStage === 'deity_deal';
 
     return (
-      <div className="fixed inset-0 z-50 bg-[#070B0A]/90 backdrop-blur-md flex flex-col items-center justify-center p-4 overflow-hidden">
+      <div className="fixed inset-0 w-screen h-screen z-50 bg-[#060A09]/92 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
         {/* Top-Right Skip Intro Button */}
         <button
           type="button"
@@ -1908,11 +1908,11 @@ export function GodsTrumpClashBoard({
         </button>
 
         {isAct1 ? (
-          <div className="relative w-full max-w-5xl flex flex-col items-center gap-6">
+          <div className="relative w-full h-full flex flex-col items-center justify-between py-2">
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="text-center"
+              className="relative z-10 text-center shrink-0"
             >
               <div className="text-xs font-black uppercase tracking-[0.28em] text-[#32E6C5]">
                 Act I · Pantheon Deck
@@ -1922,27 +1922,28 @@ export function GodsTrumpClashBoard({
               </h2>
             </motion.div>
 
-            {/* Cascade -> Converge -> Riffle -> Deal Stage */}
-            <div className="relative w-full h-[320px] sm:h-[360px] flex items-center justify-center">
+            {/* Full-Viewport Cascade -> Converge -> Wide Riffle -> Edge-to-Edge Deal */}
+            <div className="relative flex-1 w-full flex items-center justify-center">
               {introStage === 'deity_cascade' && (
-                <div className="w-full flex flex-col gap-2.5 overflow-hidden">
-                  {[0, 1, 2].map((row) => {
+                <div className="w-screen flex flex-col justify-center gap-4 sm:gap-6">
+                  {[0, 1].map((row) => {
                     const rowCards = SHOWCASE_DEITIES.slice(row * 8, row * 8 + 8);
                     const dir = row % 2 === 0 ? -1 : 1;
                     return (
                       <motion.div
                         key={row}
-                        initial={{ x: dir * -90, opacity: 0 }}
-                        animate={{ x: dir * 60, opacity: 1 }}
+                        initial={{ x: `${dir * -16}vw`, opacity: 0 }}
+                        animate={{ x: `${dir * 16}vw`, opacity: 1 }}
                         transition={{ duration: 3.1, ease: 'linear' }}
-                        className="will-change-transform flex items-center justify-center gap-2 sm:gap-3"
+                        className="will-change-transform flex items-center justify-center gap-3 sm:gap-5"
                       >
                         {rowCards.map((card, idx) => (
                           <div
                             key={`${card.id}-${idx}`}
-                            className="w-16 sm:w-20 aspect-[2/3] rounded-lg overflow-hidden border border-white/15 shrink-0 bg-[#141918]"
+                            className="w-28 h-40 sm:w-44 sm:h-64 md:w-52 md:h-72 rounded-xl overflow-hidden border border-white/20 shrink-0 bg-[#141918] shadow-2xl"
                           >
                             <img
+                              key={card.imageUrl}
                               src={card.imageUrl}
                               alt={card.name}
                               decoding="async"
@@ -1960,8 +1961,8 @@ export function GodsTrumpClashBoard({
                 <div className="relative w-full h-full flex items-center justify-center">
                   {SHOWCASE_DEITIES.slice(0, 16).map((card, idx) => {
                     const angle = (idx / 16) * Math.PI * 2;
-                    const startX = Math.cos(angle) * 260;
-                    const startY = Math.sin(angle) * 140;
+                    const startX = `${(Math.cos(angle) * 35).toFixed(1)}vw`;
+                    const startY = `${(Math.sin(angle) * 26).toFixed(1)}vh`;
                     return (
                       <motion.div
                         key={`conv-${card.id}`}
@@ -1969,12 +1970,12 @@ export function GodsTrumpClashBoard({
                         animate={{
                           x: 0,
                           y: 0,
-                          scale: 0.78,
+                          scale: 0.92,
                           rotate: ((idx % 5) - 2) * 3,
                           opacity: 1,
                         }}
-                        transition={{ duration: 0.45, delay: idx * 0.012, ease: KNOCKOUT_EASE }}
-                        className="will-change-transform absolute w-24 sm:w-28"
+                        transition={{ duration: 0.45, delay: idx * 0.012, ease: CINEMATIC_EASE }}
+                        className="will-change-transform absolute w-28 h-40 sm:w-44 sm:h-64 md:w-52 md:h-72"
                       >
                         <CardBack />
                       </motion.div>
@@ -1984,32 +1985,32 @@ export function GodsTrumpClashBoard({
               )}
 
               {introStage === 'deity_riffle' && (
-                <div className="relative flex items-center justify-center w-64 h-48">
+                <div className="relative flex items-center justify-center w-full h-full">
                   <motion.div
                     key={`left-half-${riffleBurst}`}
-                    initial={{ x: -68, rotate: -10 }}
-                    animate={{ x: [-68, -14, -68], rotate: [-10, -2, -10] }}
+                    initial={{ x: '-24vw', rotate: -12 }}
+                    animate={{ x: ['-24vw', '-4vw', '-24vw'], rotate: [-12, -2, -12] }}
                     transition={{ duration: 0.24, ease: 'easeInOut' }}
-                    className="will-change-transform absolute w-24 sm:w-28"
+                    className="will-change-transform absolute w-28 h-40 sm:w-44 sm:h-64 md:w-52 md:h-72"
                   >
                     <CardBack variant="mint" />
                   </motion.div>
                   <motion.div
                     key={`right-half-${riffleBurst}`}
-                    initial={{ x: 68, rotate: 10 }}
-                    animate={{ x: [68, 14, 68], rotate: [10, 2, 10] }}
+                    initial={{ x: '24vw', rotate: 12 }}
+                    animate={{ x: ['24vw', '4vw', '24vw'], rotate: [12, 2, 12] }}
                     transition={{ duration: 0.24, ease: 'easeInOut' }}
-                    className="will-change-transform absolute w-24 sm:w-28"
+                    className="will-change-transform absolute w-28 h-40 sm:w-44 sm:h-64 md:w-52 md:h-72"
                   >
                     <CardBack variant="amber" />
                   </motion.div>
                   {[0, 1, 2, 3].map((f) => (
                     <motion.div
                       key={`flutter-${riffleBurst}-${f}`}
-                      initial={{ y: -20, x: f % 2 === 0 ? -32 : 32, opacity: 0.9, scale: 0.9 }}
-                      animate={{ y: 0, x: 0, opacity: 0.2, scale: 1 }}
+                      initial={{ y: -28, x: f % 2 === 0 ? '-12vw' : '12vw', opacity: 0.92, scale: 0.92 }}
+                      animate={{ y: 0, x: 0, opacity: 0.25, scale: 1 }}
                       transition={{ duration: 0.2, delay: f * 0.04 }}
-                      className="will-change-transform absolute w-24 sm:w-28"
+                      className="will-change-transform absolute w-28 h-40 sm:w-44 sm:h-64 md:w-52 md:h-72"
                     >
                       <CardBack />
                     </motion.div>
@@ -2019,32 +2020,30 @@ export function GodsTrumpClashBoard({
 
               {introStage === 'deity_deal' && (
                 <div className="relative flex flex-col items-center justify-between w-full h-full py-2">
-                  {/* Live Opponent Deck Counter (0 -> 27) */}
-                  <div className="px-4 py-1.5 rounded-full bg-[#241C0E]/95 border border-[#E8A838] text-xs sm:text-sm font-black tracking-wider text-[#E8A838] tabular-nums shadow-lg">
+                  {/* Live Opponent Deck Counter near Top Edge (0 -> 27) */}
+                  <div className="relative z-20 px-5 py-2 rounded-full bg-[#241C0E]/95 border border-[#E8A838] text-xs sm:text-sm font-black tracking-wider text-[#E8A838] tabular-nums shadow-lg">
                     {opponentName.toUpperCase()}: {dealOppCount} / 27
                   </div>
 
-                  {/* Center Stack + Alternating Rapid Deal Streams + Final 4 Hand Flip */}
+                  {/* Full-Viewport Center Deck -> Top & Bottom Edge Streams */}
                   <div className="relative flex items-center justify-center w-full flex-1">
-                    {/* Shrinking Center Deck Stack */}
-                    <div className="relative w-16 sm:w-20 opacity-75">
+                    <div className="relative w-28 h-40 sm:w-44 sm:h-64 md:w-52 md:h-72 opacity-80">
                       <CardBack />
                     </div>
 
-                    {/* Rapid Alternating Stream: 7 Mint Down + 7 Amber Up */}
                     {Array.from({ length: 7 }).map((_, i) => (
                       <motion.div
                         key={`stream-you-${i}`}
-                        initial={{ x: 0, y: 0, scale: 0.72, opacity: 0.95 }}
+                        initial={{ x: 0, y: 0, scale: 0.85, opacity: 0.95 }}
                         animate={{
-                          x: (i - 3) * 18,
-                          y: 165,
-                          scale: 0.85,
+                          x: `${(i - 3) * 10}vw`,
+                          y: '38vh',
+                          scale: 0.95,
                           opacity: 0,
-                          rotate: (i - 3) * 4,
+                          rotate: (i - 3) * 5,
                         }}
-                        transition={{ duration: 0.34, delay: i * 0.06, ease: KNOCKOUT_EASE }}
-                        className="will-change-transform absolute w-14 sm:w-16"
+                        transition={{ duration: 0.38, delay: i * 0.06, ease: CINEMATIC_EASE }}
+                        className="will-change-transform absolute w-24 h-36 sm:w-36 sm:h-52 md:w-44 md:h-64"
                       >
                         <CardBack variant="mint" />
                       </motion.div>
@@ -2052,51 +2051,57 @@ export function GodsTrumpClashBoard({
                     {Array.from({ length: 7 }).map((_, i) => (
                       <motion.div
                         key={`stream-opp-${i}`}
-                        initial={{ x: 0, y: 0, scale: 0.72, opacity: 0.95 }}
+                        initial={{ x: 0, y: 0, scale: 0.85, opacity: 0.95 }}
                         animate={{
-                          x: (i - 3) * 18,
-                          y: -165,
-                          scale: 0.85,
+                          x: `${(i - 3) * 10}vw`,
+                          y: '-38vh',
+                          scale: 0.95,
                           opacity: 0,
-                          rotate: (i - 3) * -4,
+                          rotate: (i - 3) * -5,
                         }}
                         transition={{
-                          duration: 0.34,
+                          duration: 0.38,
                           delay: i * 0.06 + 0.03,
-                          ease: KNOCKOUT_EASE,
+                          ease: CINEMATIC_EASE,
                         }}
-                        className="will-change-transform absolute w-14 sm:w-16"
+                        className="will-change-transform absolute w-24 h-36 sm:w-36 sm:h-52 md:w-44 md:h-64"
                       >
                         <CardBack variant="amber" />
                       </motion.div>
                     ))}
 
-                    {/* Final 4 Cards Fanning Out and Flipping Face-Up into Your Hand */}
-                    <div className="absolute bottom-2 flex items-center justify-center gap-2 sm:gap-3 perspective-800">
+                    {/* Final 4 Large Hand Cards Fanning Wide Across Bottom Viewport Edge */}
+                    <div className="absolute bottom-2 flex items-center justify-center gap-3 sm:gap-6 perspective-800">
                       {(state.myHand.length > 0 ? state.myHand.slice(0, 4) : SHOWCASE_DEITIES.slice(0, 4)).map(
                         (card, idx) => (
                           <motion.div
                             key={`hand-fan-${card.id}`}
-                            initial={{ y: -90, x: (1.5 - idx) * 28, rotateY: 180, scale: 0.65, opacity: 0 }}
+                            initial={{
+                              y: '-24vh',
+                              x: `${(1.5 - idx) * 8}vw`,
+                              rotateY: 180,
+                              scale: 0.72,
+                              opacity: 0,
+                            }}
                             animate={{
                               y: 0,
                               x: 0,
                               rotateY: 0,
                               scale: 1,
-                              rotate: (idx - 1.5) * 3,
+                              rotate: (idx - 1.5) * 4,
                               opacity: 1,
                             }}
                             transition={{
                               duration: 0.48,
                               delay: 0.55 + idx * 0.08,
-                              ease: KNOCKOUT_EASE,
+                              ease: CINEMATIC_EASE,
                             }}
-                            className="will-change-transform relative w-16 sm:w-20 aspect-[2/3] preserve-3d rounded-lg shadow-xl"
+                            className="will-change-transform relative w-24 h-36 sm:w-36 sm:h-52 md:w-44 md:h-64 preserve-3d rounded-xl shadow-2xl"
                           >
-                            <div className="relative w-full h-full backface-hidden rounded-lg overflow-hidden border border-[#32E6C5]/75">
+                            <div className="relative w-full h-full backface-hidden rounded-xl overflow-hidden border-2 border-[#32E6C5]/80">
                               <GodArt card={card} activeTrait={state.trait} />
                             </div>
-                            <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-lg">
+                            <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-xl">
                               <CardBack variant="mint" />
                             </div>
                           </motion.div>
@@ -2105,8 +2110,8 @@ export function GodsTrumpClashBoard({
                     </div>
                   </div>
 
-                  {/* Live Your Deck Counter (0 -> 27) */}
-                  <div className="px-4 py-1.5 rounded-full bg-[#102320]/95 border border-[#32E6C5] text-xs sm:text-sm font-black tracking-wider text-[#32E6C5] tabular-nums shadow-lg">
+                  {/* Live Your Deck Counter near Bottom Edge (0 -> 27) */}
+                  <div className="relative z-20 px-5 py-2 rounded-full bg-[#102320]/95 border border-[#32E6C5] text-xs sm:text-sm font-black tracking-wider text-[#32E6C5] tabular-nums shadow-lg">
                     YOU: {dealYouCount} / 27
                   </div>
                 </div>
@@ -2114,11 +2119,11 @@ export function GodsTrumpClashBoard({
             </div>
           </div>
         ) : (
-          /* Act 2: 14 Ancient Relics Fan -> Spin Shuffle -> 7/7 Split */
-          <div className="relative w-full max-w-5xl flex flex-col items-center gap-6">
+          /* Act 2: Full-Viewport 14 Ancient Relics Fan -> Spin Shuffle -> 7/7 Split */
+          <div className="relative w-full h-full flex flex-col items-center justify-between py-2">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 m-auto w-[460px] h-[460px] rounded-full"
+              className="pointer-events-none absolute inset-0 m-auto w-[65vw] h-[65vw] max-w-[720px] max-h-[720px] rounded-full"
               style={{
                 background: 'radial-gradient(circle, rgba(232,168,56,0.22) 0%, transparent 70%)',
               }}
@@ -2127,7 +2132,7 @@ export function GodsTrumpClashBoard({
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="relative z-10 text-center"
+              className="relative z-10 text-center shrink-0"
             >
               <div className="text-xs font-black uppercase tracking-[0.28em] text-[#E8A838]">
                 Act II · Split 7 &amp; 7
@@ -2137,16 +2142,16 @@ export function GodsTrumpClashBoard({
               </h2>
             </motion.div>
 
-            <div className="relative z-10 w-full min-h-[260px] flex items-center justify-center">
+            <div className="relative z-10 flex-1 w-full flex items-center justify-center px-2 sm:px-8">
               {introStage === 'relic_fan' && (
-                <div className="grid grid-cols-7 gap-2 sm:gap-3 max-w-3xl w-full">
+                <div className="grid grid-cols-7 gap-2 sm:gap-4 w-[90vw] max-w-[1320px]">
                   {RELIC_CARDS.map((relic, idx) => (
                     <motion.div
                       key={relic.id}
-                      initial={{ scale: 0.65, y: 20, opacity: 0 }}
+                      initial={{ scale: 0.65, y: 24, opacity: 0 }}
                       animate={{ scale: 1, y: 0, opacity: 1 }}
-                      transition={{ duration: 0.35, delay: idx * 0.04, ease: KNOCKOUT_EASE }}
-                      className="will-change-transform rounded-xl border border-[#E8A838]/70 overflow-hidden bg-[#141918] shadow-lg"
+                      transition={{ duration: 0.35, delay: idx * 0.04, ease: CINEMATIC_EASE }}
+                      className="will-change-transform rounded-xl border-2 border-[#E8A838]/75 overflow-hidden bg-[#141918] shadow-2xl"
                     >
                       <RelicArt relic={relic} />
                     </motion.div>
@@ -2157,67 +2162,63 @@ export function GodsTrumpClashBoard({
               {introStage === 'relic_spin' && (
                 <motion.div
                   initial={{ scale: 1.25, rotate: 0 }}
-                  animate={{ scale: 0.92, rotate: 360 }}
-                  transition={{ duration: 0.45, ease: KNOCKOUT_EASE }}
-                  className="will-change-transform relative w-28 sm:w-32 rounded-2xl border-2 border-[#E8A838] overflow-hidden shadow-2xl"
+                  animate={{ scale: 1, rotate: 360 }}
+                  transition={{ duration: 0.45, ease: CINEMATIC_EASE }}
+                  className="will-change-transform relative w-28 h-40 sm:w-44 sm:h-64 md:w-52 md:h-72 rounded-2xl border-2 border-[#E8A838] overflow-hidden shadow-2xl"
                 >
                   <RelicArt relic={RELIC_CARDS[0]} />
                 </motion.div>
               )}
 
               {introStage === 'relic_split' && (
-                <div className="relative flex flex-col items-center justify-between w-full h-[290px] py-2">
+                <div className="relative flex flex-col items-center justify-between w-full h-full py-2">
                   {/* Live Opponent Relics Counter (0 -> 7) */}
-                  <div className="px-4 py-1.5 rounded-full bg-[#241C0E]/95 border border-[#E8A838] text-xs sm:text-sm font-black tracking-wider text-[#E8A838] tabular-nums shadow-lg">
+                  <div className="relative z-20 px-5 py-2 rounded-full bg-[#241C0E]/95 border border-[#E8A838] text-xs sm:text-sm font-black tracking-wider text-[#E8A838] tabular-nums shadow-lg">
                     {opponentName.toUpperCase()} RELICS: {dealRelicOpp} / 7
                   </div>
 
                   <div className="relative flex items-center justify-center w-full flex-1">
-                    <div className="relative w-16 sm:w-20 rounded-xl border-2 border-[#E8A838]/75 overflow-hidden opacity-75">
+                    <div className="relative w-28 h-40 sm:w-44 sm:h-64 md:w-52 md:h-72 rounded-2xl border-2 border-[#E8A838]/75 overflow-hidden opacity-80">
                       <RelicArt relic={RELIC_CARDS[0]} />
                     </div>
 
-                    {Array.from({ length: 7 }).map((_, i) => {
-                      const spread = (i - 3) * 52;
-                      return (
-                        <motion.div
-                          key={`relic-you-${i}`}
-                          initial={{ x: 0, y: 0, scale: 0.8, opacity: 1 }}
-                          animate={{ x: spread, y: 155, scale: 0.88, opacity: 0 }}
-                          transition={{ duration: 0.42, delay: i * 0.065, ease: KNOCKOUT_EASE }}
-                          className="will-change-transform absolute w-14 sm:w-16 rounded-xl border-2 border-[#32E6C5] overflow-hidden shadow-lg"
-                        >
-                          <RelicArt relic={RELIC_CARDS[i]} />
-                        </motion.div>
-                      );
-                    })}
-                    {Array.from({ length: 7 }).map((_, i) => {
-                      const spread = (i - 3) * 52;
-                      return (
-                        <motion.div
-                          key={`relic-opp-${i}`}
-                          initial={{ x: 0, y: 0, scale: 0.8, opacity: 1 }}
-                          animate={{ x: spread, y: -155, scale: 0.88, opacity: 0 }}
-                          transition={{
-                            duration: 0.42,
-                            delay: i * 0.065 + 0.03,
-                            ease: KNOCKOUT_EASE,
-                          }}
-                          className="will-change-transform absolute w-14 sm:w-16 rounded-xl border-2 border-[#E8A838] overflow-hidden shadow-lg"
-                        >
-                          <RelicArt relic={RELIC_CARDS[i + 7]} />
-                        </motion.div>
-                      );
-                    })}
+                    {Array.from({ length: 7 }).map((_, i) => (
+                      <motion.div
+                        key={`relic-you-${i}`}
+                        initial={{ x: 0, y: 0, scale: 0.85, opacity: 1 }}
+                        animate={{ x: `${(i - 3) * 10}vw`, y: '36vh', scale: 0.95, opacity: 0 }}
+                        transition={{ duration: 0.42, delay: i * 0.065, ease: CINEMATIC_EASE }}
+                        className="will-change-transform absolute w-24 h-36 sm:w-36 sm:h-52 md:w-44 md:h-64 rounded-xl border-2 border-[#32E6C5] overflow-hidden shadow-2xl"
+                      >
+                        <RelicArt relic={RELIC_CARDS[i]} />
+                      </motion.div>
+                    ))}
+                    {Array.from({ length: 7 }).map((_, i) => (
+                      <motion.div
+                        key={`relic-opp-${i}`}
+                        initial={{ x: 0, y: 0, scale: 0.85, opacity: 1 }}
+                        animate={{ x: `${(i - 3) * 10}vw`, y: '-36vh', scale: 0.95, opacity: 0 }}
+                        transition={{
+                          duration: 0.42,
+                          delay: i * 0.065 + 0.03,
+                          ease: CINEMATIC_EASE,
+                        }}
+                        className="will-change-transform absolute w-24 h-36 sm:w-36 sm:h-52 md:w-44 md:h-64 rounded-xl border-2 border-[#E8A838] overflow-hidden shadow-2xl"
+                      >
+                        <RelicArt relic={RELIC_CARDS[i + 7]} />
+                      </motion.div>
+                    ))}
                   </div>
 
                   {/* Live Your Relics Counter (0 -> 7) */}
-                  <div className="px-4 py-1.5 rounded-full bg-[#102320]/95 border border-[#32E6C5] text-xs sm:text-sm font-black tracking-wider text-[#32E6C5] tabular-nums shadow-lg">
+                  <div className="relative z-20 px-5 py-2 rounded-full bg-[#102320]/95 border border-[#32E6C5] text-xs sm:text-sm font-black tracking-wider text-[#32E6C5] tabular-nums shadow-lg">
                     YOUR RELICS: {dealRelicYou} / 7
                   </div>
                 </div>
               )}
             </div>
+
+            <div className="h-4 shrink-0" />
           </div>
         )}
       </div>
@@ -2240,10 +2241,10 @@ export function GodsTrumpClashBoard({
         />
       )}
 
-      {/* SLOW EVERY-ROUND TRAIT SPLASH (2200ms: 0.4s fade in -> 1.35s hold -> 0.45s fade out) */}
-      {activeSplash && (
+      {/* SLOW EVERY-ROUND TRAIT SPLASH (stage === 'splash', 2100ms timer depending ONLY on [stage]) */}
+      {stage === 'splash' && !state.winner && (
         <div
-          key={`splash-${activeSplash.round}-${activeSplash.trait}`}
+          key={`splash-${state.round}-${state.trait}`}
           className={`${
             reducedMotion ? '' : 'animate-round-splash'
           } pointer-events-none fixed inset-0 z-[60] flex flex-col items-center justify-center p-4 bg-[#060A09]/78 backdrop-blur-md`}
@@ -2267,7 +2268,7 @@ export function GodsTrumpClashBoard({
                 ? '⚡ SUDDEN DEATH'
                 : isJackpotPot
                   ? `🔥 JACKPOT · ${1 + state.pot} PTS UP FOR GRABS!`
-                  : `ROUND ${activeSplash.round}`}
+                  : `ROUND ${state.round}`}
             </div>
             <div
               className="font-grotesk text-5xl sm:text-7xl font-black tracking-tight text-[#F3F6F5]"
@@ -2279,23 +2280,121 @@ export function GodsTrumpClashBoard({
         </div>
       )}
 
-      {/* FULL-SCREEN CINEMATIC CLASH STAGE (Phase 1 -> Phase 2 -> Phase 3 -> Phase 4) */}
-      {showFullScreenClash && res && (
-        <div
-          className={`fixed inset-0 z-50 bg-[#070B0A]/85 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-8 transition-opacity duration-300 ${
-            clashFadingOut ? 'opacity-0' : 'opacity-100'
-          }`}
-        >
-          {/* Compact Top-Right Skip Pill + Trait Header */}
-          <div className="w-full max-w-5xl flex items-center justify-between mb-4">
+      {/* FULL-SCREEN CINEMATIC CLASH STAGE (Strict Sequential 5-Stage Showdown) */}
+      <AnimatePresence>
+        {showFullScreenClash && res && (() => {
+          const showBanner = showOutcomeImpact;
+          const youWonRound = res.winner === yourRole;
+          const oppWonRound = res.winner === oppRole;
+          const isTieRound = res.winner === 'draw';
+          const hasAnyRelic = Boolean(yourRelicUsed || oppRelicUsed);
+          const yourFinalBase = res.baseStats?.[yourRole] ?? res.cards[yourRole][res.trait];
+          const oppFinalBase = res.baseStats?.[oppRole] ?? res.cards[oppRole][res.trait];
+
+          const bannerBg = !showBanner
+            ? ''
+            : youWonRound
+              ? 'bg-gradient-to-r from-[#081A17] via-[#0F332C] to-[#081A17] border-y border-[#32E6C5]/75'
+              : oppWonRound
+                ? 'bg-gradient-to-r from-[#1A1408] via-[#34260C] to-[#1A1408] border-y border-[#E8A838]/75'
+                : 'bg-gradient-to-r from-[#111615] via-[#1C2422] to-[#111615] border-y border-[#8C9895]/60';
+
+          const yourDisplayedTotal = (() => {
+            if (showdownStage === 'reveal') return yourBase;
+            if (showdownStage === 'class_adv') return yourBase + yourClassBonus;
+            if (showdownStage === 'relic_self') {
+              const selfBonus =
+                yourRelicUsed?.id === 'sudarshana_chakra' ? 0 : yourRelicMod;
+              return yourFinalBase + yourClassBonus + selfBonus;
+            }
+            return res.finals[yourRole];
+          })();
+
+          const oppDisplayedTotal = (() => {
+            if (showdownStage === 'reveal') return oppBase;
+            if (showdownStage === 'class_adv') return oppBase + oppClassBonus;
+            if (showdownStage === 'relic_self') {
+              const selfDrainOnOpp =
+                yourRelicUsed?.id === 'sudarshana_chakra' && !res.relicBlocked?.[yourRole]
+                  ? oppRelicMod
+                  : 0;
+              return oppFinalBase + oppClassBonus + selfDrainOnOpp;
+            }
+            return res.finals[oppRole];
+          })();
+
+          const renderOverheadClassBanner = (
+            status: ReturnType<typeof getClassStatusForRole> | null,
+            role: PlayerRole,
+            isYouSide: boolean
+          ) => {
+            if (showdownStage !== 'class_adv' || !status || status.kind === 'none') return null;
+            const isNullified = status.kind === 'nullified';
+            const isSpear = status.kind === 'spear';
+            return (
+              <motion.div
+                key={`class-winged-${role}-${res.round}`}
+                initial={reducedMotion ? false : { y: -18, scale: 0.78, opacity: 0 }}
+                animate={{ y: 0, scale: 1, opacity: 1 }}
+                transition={CARD_SPRING}
+                className={`will-change-transform z-30 inline-flex flex-col items-center rounded-2xl border-2 px-4 py-2 text-center shadow-2xl ${
+                  isNullified
+                    ? 'border-[#F26457] bg-gradient-to-b from-[#291312] to-[#140A0A]'
+                    : isYouSide
+                      ? 'border-[#32E6C5] bg-gradient-to-b from-[#112B26] to-[#0A1513]'
+                      : 'border-[#E8A838] bg-gradient-to-b from-[#2A200E] to-[#130E07]'
+                }`}
+              >
+                <span className="text-xs sm:text-sm font-black uppercase tracking-[0.2em] text-amber-300">
+                  {isNullified
+                    ? '⚖️ CLASS NULLIFIED'
+                    : isSpear
+                      ? '🔱 SPEAR CLASS ADVANTAGE'
+                      : '⚔️ CLASS ADVANTAGE'}
+                </span>
+                <span className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-white whitespace-nowrap">
+                  {isNullified
+                    ? `${status.myClass} VS ${status.oppClass} · 0`
+                    : `${status.myClass} BEATS ${status.oppClass}  +8`}
+                </span>
+              </motion.div>
+            );
+          };
+
+          const classStrikeDir =
+            showdownStage === 'class_adv'
+              ? yourClassBonus > 0
+                ? 'right'
+                : oppClassBonus > 0
+                  ? 'left'
+                  : null
+              : null;
+
+          return (
+            <motion.div
+              key={`showdown-overlay-${activeShowdown?.roundId ?? res.round}`}
+              initial={reducedMotion ? false : { opacity: 0 }}
+              animate={{
+                opacity: clashFadingOut ? 0 : 1,
+                x: !reducedMotion && tableShake ? [-4, 4, -2, 2, 0] : 0,
+              }}
+              exit={{ opacity: 0 }}
+              transition={{
+                opacity: { duration: 0.32, ease: CINEMATIC_EASE },
+                x: { duration: 0.24, ease: 'easeOut' },
+              }}
+              className="will-change-transform fixed inset-0 z-50 bg-[#060A09]/84 backdrop-blur-md flex flex-col justify-between py-3 sm:py-4 overflow-y-auto min-[900px]:overflow-hidden"
+            >
+          {/* Top Bar: Round + Trait Pill | Skip >> */}
+          <div className="w-full px-4 sm:px-8 flex items-center justify-between gap-3 shrink-0">
             <div
               className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border ${traitTheme.badgeBg} ${traitTheme.badgeBorder} ${traitTheme.textClass} text-xs font-black tracking-wider`}
             >
-              <span>R{res.round}</span>
+              <span>ROUND {res.round} / {TOTAL_ROUNDS}</span>
               <span>·</span>
               <span>{traitTheme.icon}</span>
               <span>{traitTheme.label} CLASH</span>
-              {res.originalTrait && res.originalTrait !== res.trait && clashPhase !== 'flip' && (
+              {res.originalTrait && res.originalTrait !== res.trait && !isPreRelicStage && (
                 <span className="text-[#E8A838]">
                   ({res.originalTrait.toUpperCase()}→{res.trait.toUpperCase()})
                 </span>

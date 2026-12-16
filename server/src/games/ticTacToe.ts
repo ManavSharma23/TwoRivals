@@ -3,6 +3,12 @@ import { GameEngine, MoveResult, PlayerRole } from '@tworivals/shared';
 
 export type TicTacToeVariant = 'classic' | 'fading';
 
+export interface TicTacToeRoundRecord {
+  round: number;
+  winner: PlayerRole | 'draw';
+  variant: TicTacToeVariant;
+}
+
 export interface TicTacToeState {
   board: (PlayerRole | null)[];
   turn: PlayerRole;
@@ -10,8 +16,10 @@ export interface TicTacToeState {
   startingPlayer: PlayerRole;
   subRound: number;
   variant: TicTacToeVariant;
+  pendingVariant?: TicTacToeVariant | null;
   moveOrder: { A: number[]; B: number[] };
   moveHistory?: { index: number; player: PlayerRole; mark: 'X' | 'O' }[];
+  roundHistory?: TicTacToeRoundRecord[];
   lastMove: number | null;
   winner: PlayerRole | null;
   winLine?: number[] | null;
@@ -24,7 +32,11 @@ const RestartMoveSchema = z.object({
   firstPlayer: z.enum(['A', 'B']).optional(),
   variant: z.enum(['classic', 'fading']).optional(),
 });
-const MoveSchema = z.union([CellMoveSchema, RestartMoveSchema]);
+const SetVariantSchema = z.object({
+  action: z.literal('set_variant'),
+  variant: z.enum(['classic', 'fading']),
+});
+const MoveSchema = z.union([CellMoveSchema, RestartMoveSchema, SetVariantSchema]);
 
 const WIN_LINES = [
   [0, 1, 2], [3, 4, 5], [6, 7, 8],
@@ -46,6 +58,7 @@ function createInitialTtt(
   firstPlayer: PlayerRole = 'A',
   variant: TicTacToeVariant = 'classic',
   subRound = 1,
+  roundHistory: TicTacToeRoundRecord[] = [],
 ): TicTacToeState {
   return {
     board: Array(9).fill(null),
@@ -54,8 +67,10 @@ function createInitialTtt(
     startingPlayer: firstPlayer,
     subRound,
     variant,
+    pendingVariant: null,
     moveOrder: { A: [], B: [] },
     moveHistory: [],
+    roundHistory,
     lastMove: null,
     winner: null,
     winLine: null,
@@ -66,23 +81,41 @@ function createInitialTtt(
 export const ticTacToeEngine: GameEngine<TicTacToeState, unknown, TicTacToeState> = {
   id: 'tic_tac_toe',
   init(): TicTacToeState {
-    return createInitialTtt('A', 'classic', 1);
+    return createInitialTtt('A', 'classic', 1, []);
   },
   validateAndApplyMove(state, player, rawMove): MoveResult<TicTacToeState> {
     const parsed = MoveSchema.safeParse(rawMove);
     if (!parsed.success) return { state, valid: false, error: 'INVALID_MOVE' };
 
-    if ('action' in parsed.data) {
+    if ('action' in parsed.data && parsed.data.action === 'set_variant') {
+      return {
+        state: {
+          ...state,
+          pendingVariant: parsed.data.variant,
+        },
+        valid: true,
+        nextTurn: state.winner ? null : state.turn,
+      };
+    }
+
+    if ('action' in parsed.data && parsed.data.action === 'restart') {
       const nextFirst: PlayerRole =
         parsed.data.firstPlayer ?? ((state.startingPlayer ?? 'A') === 'A' ? 'B' : 'A');
-      const nextVariant: TicTacToeVariant = parsed.data.variant ?? state.variant ?? 'classic';
-      const next = createInitialTtt(nextFirst, nextVariant, 1);
+      const nextVariant: TicTacToeVariant =
+        parsed.data.variant ?? state.pendingVariant ?? state.variant ?? 'classic';
+      const nextRoundNum = state.winner ? (state.subRound ?? 1) + 1 : 1;
+      const next = createInitialTtt(
+        nextFirst,
+        nextVariant,
+        nextRoundNum,
+        state.roundHistory ?? [],
+      );
       return { state: next, valid: true, nextTurn: next.turn };
     }
 
     if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
     if (state.turn !== player) return { state, valid: false, error: 'NOT_YOUR_TURN' };
-    const { index } = parsed.data;
+    const { index } = parsed.data as { index: number };
     if (state.board[index] !== null) return { state, valid: false, error: 'CELL_OCCUPIED' };
 
     const board = [...state.board];
@@ -104,12 +137,17 @@ export const ticTacToeEngine: GameEngine<TicTacToeState, unknown, TicTacToeState
 
     const win = checkWinner(board);
     if (win) {
+      const nextRoundHistory: TicTacToeRoundRecord[] = [
+        ...(state.roundHistory ?? []),
+        { round: state.subRound ?? 1, winner: win.winner, variant },
+      ];
       return {
         state: {
           ...state,
           board,
           moveOrder,
           moveHistory,
+          roundHistory: nextRoundHistory,
           lastMove: index,
           winner: win.winner,
           winLine: win.line,
@@ -124,8 +162,13 @@ export const ticTacToeEngine: GameEngine<TicTacToeState, unknown, TicTacToeState
     if (variant === 'classic' && board.every((c) => c !== null)) {
       // Auto-replay on draw and alternate who plays X each sub-round
       const nextStarter: PlayerRole = (state.xPlayer ?? 'A') === 'A' ? 'B' : 'A';
+      const nextVariant: TicTacToeVariant = state.pendingVariant ?? variant;
+      const nextRoundHistory: TicTacToeRoundRecord[] = [
+        ...(state.roundHistory ?? []),
+        { round: state.subRound ?? 1, winner: 'draw', variant },
+      ];
       return {
-        state: createInitialTtt(nextStarter, variant, state.subRound + 1),
+        state: createInitialTtt(nextStarter, nextVariant, (state.subRound ?? 1) + 1, nextRoundHistory),
         valid: true,
         nextTurn: nextStarter,
       };

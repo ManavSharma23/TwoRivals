@@ -4,6 +4,13 @@ import { GameEngine, MoveResult, PlayerRole } from '@tworivals/shared';
 export type RpsChoice = 'rock' | 'paper' | 'scissors';
 export type RpsBestOf = 1 | 3 | 5;
 
+export interface RpsRoundRecord {
+  round: number;
+  A: RpsChoice;
+  B: RpsChoice;
+  winner: PlayerRole | 'draw';
+}
+
 export interface RpsState {
   round: number;
   bestOf: RpsBestOf;
@@ -11,6 +18,7 @@ export interface RpsState {
   locked: Partial<Record<PlayerRole, RpsChoice>>;
   lastRound: { A: RpsChoice; B: RpsChoice; winner: PlayerRole | 'draw' } | null;
   history: (PlayerRole | 'draw')[];
+  roundLog: RpsRoundRecord[];
   playerAHistory: RpsChoice[];
   winner: PlayerRole | null;
 }
@@ -23,6 +31,7 @@ export interface RpsPublicState {
   oppLocked: boolean;
   lastRound: { A: RpsChoice; B: RpsChoice; winner: PlayerRole | 'draw' } | null;
   history: (PlayerRole | 'draw')[];
+  roundLog: RpsRoundRecord[];
   winner: PlayerRole | null;
 }
 
@@ -53,6 +62,7 @@ function createInitialState(bestOf: RpsBestOf = 3): RpsState {
     locked: {},
     lastRound: null,
     history: [],
+    roundLog: [],
     playerAHistory: [],
     winner: null,
   };
@@ -92,6 +102,12 @@ export const rpsEngine: GameEngine<RpsState, unknown, RpsPublicState> = {
 
     // A tie replays the round without advancing the round counter
     const nextRound = rw === 'draw' ? state.round : state.round + 1;
+    const roundRecord: RpsRoundRecord = {
+      round: state.round,
+      A: locked.A,
+      B: locked.B,
+      winner: rw,
+    };
 
     return {
       state: {
@@ -101,6 +117,7 @@ export const rpsEngine: GameEngine<RpsState, unknown, RpsPublicState> = {
         locked: {},
         lastRound: { A: locked.A, B: locked.B, winner: rw },
         history: [...(state.history ?? []), rw],
+        roundLog: [...(state.roundLog ?? []), roundRecord],
         playerAHistory: [...(state.playerAHistory ?? []), locked.A],
         winner: matchWinner,
       },
@@ -119,6 +136,7 @@ export const rpsEngine: GameEngine<RpsState, unknown, RpsPublicState> = {
       oppLocked: Boolean(state.locked[opp]),
       lastRound: state.lastRound,
       history: state.history ?? [],
+      roundLog: state.roundLog ?? [],
       winner: state.winner,
     };
   },

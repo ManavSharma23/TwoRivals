@@ -2406,501 +2406,968 @@ export function GodsTrumpClashBoard({
               onClick={handleSkipAnimation}
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#141918] hover:bg-[#1E2624] border border-[#252D2B] text-xs font-bold text-[#F3F6F5] cursor-pointer"
             >
-              <FastForward className="w-3.5 h-3.5" aria-hidden="true" />
-              Skip
+              <span>Skip &gt;&gt;</span>
             </button>
           </div>
 
-          {/* Enlarged Side-by-Side Showdown Arena */}
-          <div className="relative w-full max-w-6xl grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-8">
-            {/* LEFT: YOUR ENLARGED CARD + PLAYED RELIC BESIDE IT */}
-            <div className="flex flex-col items-center gap-3">
-              <div className="min-h-[26px] flex items-center justify-center">
-                {(clashPhase === 'calc' || clashPhase === 'clash') &&
-                  calcStep >= 1 &&
-                  yourClassStatus &&
-                  yourClassStatus.kind !== 'none' && (
-                    <motion.div
-                      initial={reducedMotion ? false : { scale: 0.4, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={SPRING_POP}
-                      className={`will-change-transform px-3 py-1 rounded-full border text-xs font-black ${
-                        yourClassStatus.kind === 'nullified'
-                          ? 'bg-[#251312] border-[#F26457] text-[#F26457] line-through'
-                          : 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
+          {/* Full-Width Winner Banner Sweep (ONLY during Stage 5 'result') */}
+          <div className="w-full min-h-[54px] flex items-center justify-center my-1 shrink-0">
+            {showBanner ? (
+              <motion.div
+                initial={reducedMotion ? false : { opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.3, ease: KNOCKOUT_EASE }}
+                className={`will-change-transform relative overflow-hidden w-full py-2.5 px-4 flex flex-wrap items-center justify-center gap-3 ${bannerBg}`}
+              >
+                {!reducedMotion && (
+                  <motion.div
+                    aria-hidden="true"
+                    initial={{ x: '-35%' }}
+                    animate={{ x: '260%' }}
+                    transition={{ duration: 0.72, ease: KNOCKOUT_EASE }}
+                    className="will-change-transform pointer-events-none absolute inset-y-0 left-0 w-44 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                  />
+                )}
+                {isTieRound ? (
+                  <>
+                    <span className="font-grotesk text-2xl sm:text-4xl font-black uppercase tracking-tight text-[#F3F6F5]">
+                      EVEN CLASH
+                    </span>
+                    <span className="px-3 py-0.5 rounded-lg bg-[#241C0E] border border-[#E8A838] font-grotesk text-lg sm:text-xl font-black text-[#E8A838]">
+                      POT +{res.potAfter}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-grotesk text-2xl sm:text-4xl font-black uppercase tracking-tight text-[#F3F6F5]">
+                      {res.cards[res.winner as PlayerRole].name.toUpperCase()} WINS
+                    </span>
+                    <span
+                      className={`px-3 py-0.5 rounded-lg font-grotesk text-lg sm:text-xl font-black ${
+                        youWonRound
+                          ? 'bg-[#32E6C5] text-[#081311]'
+                          : 'bg-[#E8A838] text-[#140F06]'
                       }`}
                     >
-                      {yourClassStatus.kind === 'nullified'
-                        ? 'CLASS NULLIFIED (0)'
-                        : yourClassStatus.kind === 'spear'
-                          ? '🔱 SPEAR CLASS ADVANTAGE +8'
-                          : '⚡ CLASS ADVANTAGE +8'}
-                    </motion.div>
-                  )}
+                      +{res.pointsAwarded} PT{res.pointsAwarded > 1 ? 'S' : ''}
+                    </span>
+                  </>
+                )}
+              </motion.div>
+            ) : (
+              <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-[0.24em] text-[#DCE5E2]">
+                {showdownStage === 'reveal'
+                  ? 'CARD REVEAL · BASE CALLED TRAIT'
+                  : showdownStage === 'class_adv'
+                    ? 'CLASS ADVANTAGE MATCHUP'
+                    : showdownStage === 'relic_self' || showdownStage === 'relic_opp'
+                      ? 'ANCIENT RELIC ACTIVATION'
+                      : `${traitTheme.fullName} BREAKDOWN`}
+              </div>
+            )}
+          </div>
+
+          {/* 3-Column Showdown Arena (Stacks cleanly < 900px) */}
+          <div className="relative flex-1 min-h-0 w-full max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 min-[900px]:grid-cols-[minmax(210px,1fr)_minmax(340px,1.2fr)_minmax(210px,1fr)] items-center gap-5 min-[900px]:gap-6">
+            {/* LEFT COLUMN: OVERHEAD WINGED CLASS CREST + YOUR CARD + DOCKED MINI RELIC + TOTAL BOX */}
+            <div className="flex flex-col items-center gap-2.5">
+              {renderOverheadClassBanner(yourClassStatus, yourRole, true)}
+
+              <div className="min-h-[24px] flex items-center justify-center gap-2">
+                <span
+                  className={`text-xs font-black uppercase tracking-[0.18em] ${
+                    showOutcomeImpact && youWonRound
+                      ? 'text-[#32E6C5]'
+                      : 'text-[#32E6C5]/85'
+                  }`}
+                >
+                  {showOutcomeImpact && youWonRound ? 'YOU · WINNER' : 'YOU'}
+                </span>
+                <span className="text-xs font-bold text-[#DCE5E2]">
+                  {res.cards[yourRole].name} · {CLASS_META[res.cards[yourRole].godClass].label}
+                </span>
               </div>
 
-              <div className="flex items-center justify-center gap-2 sm:gap-4">
-                {renderShowdownRelicSide(yourRole, 'left')}
-
-                <div className="relative w-36 sm:w-52 aspect-[2/3] perspective-800">
-                  {/* Pulsing Mint Aura + Rising Sparks behind Your Card */}
-                  {!reducedMotion && (
+              <div className="relative w-40 sm:w-48 min-[900px]:w-52 aspect-[2/3] perspective-800">
+                {!reducedMotion && (
+                  <motion.div
+                    aria-hidden="true"
+                    animate={{ scale: [1, 1.08, 1], opacity: [0.42, 0.72, 0.42] }}
+                    transition={{ duration: 2.8, ease: 'easeInOut', repeat: Infinity }}
+                    className="will-change-transform pointer-events-none absolute -inset-5 rounded-3xl"
+                    style={{
+                      background:
+                        'radial-gradient(circle, rgba(50, 230, 197, 0.32) 0%, transparent 72%)',
+                    }}
+                  />
+                )}
+                {/* Rotating Sunray Halo + Rising Embers on Winner */}
+                {!reducedMotion && showOutcomeImpact && youWonRound && (
+                  <>
                     <motion.div
                       aria-hidden="true"
-                      animate={{ scale: [1, 1.09, 1], opacity: [0.45, 0.78, 0.45] }}
-                      transition={{ duration: 2.8, ease: 'easeInOut', repeat: Infinity }}
-                      className="will-change-transform pointer-events-none absolute -inset-5 rounded-3xl"
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 12, ease: 'linear', repeat: Infinity }}
+                      className="will-change-transform pointer-events-none absolute -inset-7 rounded-full opacity-55"
                       style={{
                         background:
-                          'radial-gradient(circle, rgba(50, 230, 197, 0.35) 0%, transparent 72%)',
+                          'conic-gradient(from 0deg, transparent 0deg, rgba(50,230,197,0.32) 25deg, transparent 55deg, rgba(232,168,56,0.28) 125deg, transparent 160deg, rgba(50,230,197,0.3) 235deg, transparent 275deg, rgba(232,168,56,0.22) 325deg, transparent 360deg)',
                       }}
                     />
-                  )}
-                  {!reducedMotion && clashPhase !== 'clash' && (
-                    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-                      {[0, 1, 2].map((sp) => (
-                        <motion.span
-                          key={`spark-you-${sp}`}
-                          animate={{ y: [0, -38], opacity: [0, 0.9, 0], scale: [0.6, 1.15, 0.4] }}
-                          transition={{
-                            duration: 1.9 + sp * 0.4,
-                            delay: sp * 0.5,
-                            repeat: Infinity,
-                            ease: 'easeOut',
-                          }}
-                          style={{ left: `${22 + sp * 28}%`, bottom: `${12 + sp * 18}%` }}
-                          className="will-change-transform absolute w-1.5 h-1.5 rounded-full bg-[#32E6C5]"
-                        />
-                      ))}
-                    </div>
-                  )}
+                    {[0, 1, 2, 3].map((eb) => (
+                      <motion.span
+                        key={`win-ember-you-${eb}`}
+                        aria-hidden="true"
+                        animate={{ y: [0, -52], opacity: [0, 0.95, 0], scale: [0.6, 1.15, 0.4] }}
+                        transition={{
+                          duration: 1.5 + eb * 0.28,
+                          delay: eb * 0.28,
+                          repeat: Infinity,
+                          ease: 'easeOut',
+                        }}
+                        style={{ left: `${18 + eb * 21}%`, bottom: `${10 + eb * 14}%` }}
+                        className="will-change-transform pointer-events-none absolute w-1.5 h-1.5 rounded-full bg-[#32E6C5]"
+                      />
+                    ))}
+                  </>
+                )}
 
-                  {/* Continuous Living Floating/Breathing Stance Wrapper */}
+                <motion.div
+                  animate={
+                    !reducedMotion && showdownStage !== 'result'
+                      ? { y: [-3, 3, -3], rotate: [-0.6, 0.6, -0.6] }
+                      : { y: 0, rotate: 0 }
+                  }
+                  transition={
+                    !reducedMotion && showdownStage !== 'result'
+                      ? { duration: 3.4, ease: 'easeInOut', repeat: Infinity }
+                      : { duration: 0.2 }
+                  }
+                  className="will-change-transform relative w-full h-full preserve-3d"
+                >
                   <motion.div
-                    animate={
-                      !reducedMotion && clashPhase !== 'clash'
-                        ? { y: [-4, 4, -4], rotate: [-0.8, 0.8, -0.8] }
-                        : { y: 0, rotate: 0 }
-                    }
+                    key={`stage-you-${activeShowdown?.roundId ?? res.round}`}
+                    initial={reducedMotion ? false : { rotateY: 180 }}
+                    animate={getStageCardMotion(yourRole)}
                     transition={
-                      !reducedMotion && clashPhase !== 'clash'
-                        ? { duration: 3.2, ease: 'easeInOut', repeat: Infinity }
-                        : { duration: 0.2 }
+                      showdownStage === 'reveal'
+                        ? { duration: 0.55, ease: CINEMATIC_EASE }
+                        : showdownStage === 'result'
+                          ? { duration: 0.52, ease: CINEMATIC_EASE }
+                          : CARD_SPRING
                     }
-                    className="will-change-transform relative w-full h-full preserve-3d"
+                    className={`will-change-transform relative w-full h-full rounded-2xl preserve-3d ${
+                      showdownStage === 'result' && youWonRound
+                        ? isDemolitionImpact
+                          ? 'ring-4 ring-[#E8A838]'
+                          : 'ring-4 ring-[#32E6C5]'
+                        : yourCardIsTitan
+                          ? 'ring-2 ring-[#E8A838]'
+                          : ''
+                    }`}
                   >
-                    <motion.div
-                      key={`stage-you-${res.round}`}
-                      initial={reducedMotion ? false : { rotateY: 180 }}
-                      animate={getStageCardMotion(yourRole)}
-                      transition={
-                        clashPhase === 'flip'
-                          ? { duration: 0.45, ease: KNOCKOUT_EASE }
-                          : clashPhase === 'clash'
-                            ? { duration: 0.55, ease: 'easeOut' }
-                            : SPRING_HAND
-                      }
-                      className={`will-change-transform relative w-full h-full rounded-2xl preserve-3d ${
-                        clashPhase === 'clash' && clashBeat === 'impact' && res.winner === yourRole
-                          ? isDemolitionImpact
-                            ? 'ring-4 ring-[#E8A838]'
-                            : 'ring-4 ring-[#32E6C5]'
-                          : yourCardIsTitan
-                            ? 'ring-2 ring-[#E8A838]'
-                            : ''
-                      }`}
-                    >
-                      <div
-                        className={`relative w-full h-full backface-hidden rounded-2xl overflow-hidden transition-[filter] duration-500 ${
-                          clashPhase === 'clash' &&
-                          clashBeat === 'impact' &&
-                          res.winner === oppRole
-                            ? 'grayscale'
-                            : ''
-                        }`}
-                      >
-                        <GodArt card={res.cards[yourRole]} activeTrait={displayTrait} />
-                      </div>
-                      {!reducedMotion && (
-                        <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl">
-                          <CardBack variant="mint" />
-                        </div>
+                    <div className="relative w-full h-full backface-hidden rounded-2xl overflow-hidden">
+                      <GodArt card={res.cards[yourRole]} activeTrait={displayTrait} />
+                      {showdownStage === 'result' && oppWonRound && (
+                        <>
+                          <motion.div
+                            aria-hidden="true"
+                            initial={reducedMotion ? false : { opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{ duration: 0.32, ease: CINEMATIC_EASE }}
+                            className="will-change-transform pointer-events-none absolute inset-0 z-10 grayscale brightness-75"
+                          >
+                            <GodArt card={res.cards[yourRole]} activeTrait={displayTrait} />
+                          </motion.div>
+                          <CardCrackOverlay reducedMotion={reducedMotion} />
+                        </>
                       )}
-                    </motion.div>
+                    </div>
+                    {!reducedMotion && (
+                      <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl">
+                        <CardBack variant="mint" />
+                      </div>
+                    )}
                   </motion.div>
-                </div>
+                </motion.div>
+
+                {/* Docked Mini Relic Card tucked neatly at bottom-right inner corner during math & result */}
+                {renderDockedRelicMini(yourRole, 'left')}
               </div>
 
-              {/* Base stat during flip, or live step-by-step equation during calc/clash */}
-              {clashPhase === 'flip' ? (
-                <div className="px-3 py-1 rounded-lg bg-[#141918] border border-white/20 font-mono-tech text-lg font-black text-[#F3F6F5]">
-                  {traitTheme.icon} {yourBase}
-                </div>
-              ) : (
-                renderStageEquation(
-                  yourRole,
-                  yourBase,
-                  yourClassBonus,
-                  yourRelicMod,
-                  res.finals[yourRole],
-                  '#32E6C5'
-                )
-              )}
+              {/* Large Framed Stat Box below Your Card */}
+              <motion.div
+                animate={
+                  !reducedMotion && showOutcomeImpact && youWonRound
+                    ? { scale: [1, 1.28, 1] }
+                    : { scale: 1 }
+                }
+                transition={{ duration: 0.42, ease: KNOCKOUT_EASE }}
+                className="will-change-transform mt-2 px-6 py-1.5 rounded-xl bg-[#090D0C] border-2 border-[#32E6C5] shadow-[0_0_24px_-6px_rgba(50,230,197,0.45)] flex items-center gap-2"
+              >
+                <span className="text-xs font-black uppercase text-[#32E6C5]/80">
+                  {traitTheme.label}
+                </span>
+                <span className="font-grotesk text-3xl sm:text-4xl font-black font-mono tabular-nums text-[#32E6C5] leading-none">
+                  <AnimatedCountUpNumber
+                    from={yourBase}
+                    to={yourDisplayedTotal}
+                    reducedMotion={reducedMotion}
+                  />
+                </span>
+              </motion.div>
             </div>
 
-            {/* CENTER: ENLARGED VS + 3 KNOCKOUT IMPACT TIERS + REACTIVE TUG-OF-WAR BAR */}
-            <div className="flex flex-col items-center gap-3 relative min-w-[140px] sm:min-w-[230px]">
-              {!reducedMotion && clashPhase === 'clash' && clashBeat === 'impact' && (
+            {/* CENTER COLUMN: VS CORE + STAGE-SPECIFIC CALLOUTS (NO INFO CLUTTER IN EARLY STAGES!) */}
+            <div className="flex flex-col items-center gap-3 relative min-w-0">
+              {/* Energy Strike Beam during 'class_adv' */}
+              {!reducedMotion && classStrikeDir && (
+                <motion.div
+                  key={`class-strike-${res.round}-${classStrikeDir}`}
+                  initial={{ x: classStrikeDir === 'right' ? -130 : 130, opacity: 1, scaleX: 0.5 }}
+                  animate={{ x: classStrikeDir === 'right' ? 130 : -130, opacity: 0, scaleX: 1.8 }}
+                  transition={{ duration: 0.7, ease: CINEMATIC_EASE }}
+                  className={`will-change-transform pointer-events-none absolute top-10 w-36 h-1.5 rounded-full ${
+                    classStrikeDir === 'right'
+                      ? 'bg-gradient-to-r from-[#32E6C5] via-white to-[#32E6C5]'
+                      : 'bg-gradient-to-r from-[#E8A838] via-white to-[#E8A838]'
+                  }`}
+                />
+              )}
+
+              {!reducedMotion && showdownStage === 'result' && (
                 <>
                   <motion.div
                     key={`stage-shock-${res.round}`}
                     initial={{ scale: 0.4, opacity: 0.95 }}
                     animate={{ scale: isDemolitionImpact ? 4.1 : 3.1, opacity: 0 }}
                     transition={{ duration: isDemolitionImpact ? 0.65 : 0.5, ease: 'easeOut' }}
-                    className={`will-change-transform pointer-events-none absolute inset-0 m-auto w-20 h-20 rounded-full border-4 ${
+                    className={`will-change-transform pointer-events-none absolute top-4 w-20 h-20 rounded-full border-4 ${
                       isDemolitionImpact ? 'border-[#F26457]' : 'border-[#E8A838]'
                     }`}
                   />
-                  {isDemolitionImpact && (
-                    <motion.div
-                      key={`stage-gold-shock-${res.round}`}
-                      initial={{ scale: 0.3, opacity: 0.9 }}
-                      animate={{ scale: 4.8, opacity: 0 }}
-                      transition={{ duration: 0.72, delay: 0.08, ease: 'easeOut' }}
-                      className="will-change-transform pointer-events-none absolute inset-0 m-auto w-20 h-20 rounded-full border-4 border-[#E8A838]"
-                    />
-                  )}
+                  {[0, 1, 2, 3, 4, 5].map((sp) => {
+                    const ang = (sp / 6) * Math.PI * 2;
+                    return (
+                      <motion.span
+                        key={`vs-burst-${res.round}-${sp}`}
+                        initial={{ x: 0, y: 0, scale: 1.2, opacity: 1 }}
+                        animate={{
+                          x: Math.cos(ang) * 76,
+                          y: Math.sin(ang) * 76,
+                          scale: 0.3,
+                          opacity: 0,
+                        }}
+                        transition={{ duration: 0.45, ease: 'easeOut' }}
+                        className="will-change-transform pointer-events-none absolute top-10 w-2.5 h-2.5 rounded-full bg-[#FDE047] shadow-[0_0_8px_#E8A838]"
+                      />
+                    );
+                  })}
                 </>
               )}
 
-              {/* 3 Knockout Impact Tiers: PHOTO FINISH (1-3) | KNOCKOUT (4-17) | DEMOLITION (>=18) */}
-              {showOutcomeImpact && res.winner !== 'draw' && (
+              {/* Flying "+1" / "+Pts" */}
+              {!reducedMotion && flyScorePop && (
                 <motion.div
-                  initial={reducedMotion ? false : { scale: 1.75, rotate: -14, opacity: 0 }}
-                  animate={{ scale: 1, rotate: isPhotoFinish ? 0 : -4, opacity: 1 }}
-                  transition={SPRING_POP}
-                  className={`will-change-transform z-30 px-4 py-1.5 rounded-xl font-grotesk font-black tracking-wider border-2 border-white/75 shadow-2xl whitespace-nowrap ${
-                    isDemolitionImpact
-                      ? 'bg-gradient-to-r from-[#F26457] via-[#E8A838] to-[#FDE047] text-[#0D1110] text-lg sm:text-xl'
-                      : isPhotoFinish
-                        ? 'bg-[#0D1110] border-[#32E6C5] text-[#32E6C5] text-sm sm:text-base'
-                        : 'bg-gradient-to-r from-[#F26457] to-[#E8A838] text-[#0D1110] text-base sm:text-lg'
+                  key={`fly-score-${flyScorePop.key}`}
+                  initial={{ x: 0, y: 0, scale: 0.85, opacity: 1 }}
+                  animate={{
+                    x: flyScorePop.role === yourRole ? -260 : 260,
+                    y: -170,
+                    scale: [1.3, 1.1, 0.75],
+                    opacity: [1, 1, 0],
+                  }}
+                  transition={{ duration: 0.62, ease: KNOCKOUT_EASE }}
+                  className={`will-change-transform pointer-events-none z-40 absolute px-3 py-1 rounded-full font-grotesk font-black text-base shadow-xl ${
+                    flyScorePop.role === yourRole
+                      ? 'bg-[#32E6C5] text-[#0D1110]'
+                      : 'bg-[#E8A838] text-[#0D1110]'
                   }`}
                 >
-                  {isDemolitionImpact
-                    ? `🔥 DEMOLITION! (+${margin})`
-                    : isPhotoFinish
-                      ? '⚡ PHOTO FINISH!'
-                      : '💥 KNOCKOUT!'}
+                  +{flyScorePop.points}
                 </motion.div>
               )}
 
+              {/* Circular Glowing VS Emblem */}
               <motion.div
-                animate={
-                  !reducedMotion
-                    ? { scale: [1, 1.07, 1] }
-                    : undefined
-                }
+                animate={!reducedMotion ? { scale: [1, 1.06, 1] } : undefined}
                 transition={{ duration: 2.2, ease: 'easeInOut', repeat: Infinity }}
-                className="will-change-transform w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#141918] border-2 border-[#E8A838] flex items-center justify-center font-grotesk font-black text-xl sm:text-2xl text-[#E8A838] shadow-[0_0_32px_rgba(232,168,56,0.35)]"
+                className="will-change-transform w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#141918] border-2 border-[#E8A838] flex items-center justify-center font-grotesk font-black text-lg sm:text-xl text-[#E8A838] shadow-[0_0_28px_rgba(232,168,56,0.35)]"
               >
                 VS
               </motion.div>
 
-              {/* Reactive Horizontal VS Power Tug-of-War Bar with crackling split spark */}
-              {(clashPhase === 'calc' || clashPhase === 'clash') && (
-                <div className="w-44 sm:w-56 flex flex-col gap-1.5">
-                  <div className="relative h-2.5 w-full rounded-full bg-[#E8A838] border border-white/20 overflow-visible">
-                    <div className="absolute inset-0 rounded-full overflow-hidden">
-                      <motion.div
-                        animate={{ scaleX: tugPercent / 100 }}
-                        transition={{ duration: 0.38, ease: KNOCKOUT_EASE }}
-                        style={{ transformOrigin: 'left' }}
-                        className="will-change-transform h-full w-full bg-[#32E6C5]"
-                      />
-                    </div>
-                    {/* Crackling Split Spark at tugPercent (strictly GPU transform X) */}
+              {/* Impact Callout + Result Summary Line (Stage 5 'result' ONLY) */}
+              <div className="min-h-[48px] flex flex-col items-center justify-center gap-1 text-center">
+                {showOutcomeImpact && (
+                  <>
                     <motion.div
-                      animate={{ x: `${tugPercent}%` }}
-                      transition={{ duration: 0.38, ease: KNOCKOUT_EASE }}
-                      className="will-change-transform pointer-events-none absolute inset-y-0 left-0 w-full flex items-center"
-                    >
-                      <div className="-translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#E8A838] shadow-[0_0_12px_#FFFFFF]" />
-                    </motion.div>
-                  </div>
-                  <div className="flex justify-between text-[10px] font-black uppercase text-[#8C9895]">
-                    <span className="text-[#32E6C5]">YOU</span>
-                    <span className="text-[#E8A838]">{opponentName}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* RIGHT: OPPONENT ENLARGED CARD + PLAYED RELIC BESIDE IT */}
-            <div className="flex flex-col items-center gap-3">
-              <div className="min-h-[26px] flex items-center justify-center">
-                {(clashPhase === 'calc' || clashPhase === 'clash') &&
-                  calcStep >= 1 &&
-                  oppClassStatus &&
-                  oppClassStatus.kind !== 'none' && (
-                    <motion.div
-                      initial={reducedMotion ? false : { scale: 0.4, opacity: 0 }}
+                      initial={reducedMotion ? false : { scale: 1.45, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
                       transition={SPRING_POP}
-                      className={`will-change-transform px-3 py-1 rounded-full border text-xs font-black ${
-                        oppClassStatus.kind === 'nullified'
-                          ? 'bg-[#251312] border-[#F26457] text-[#F26457] line-through'
-                          : 'bg-[#241C0E] border-[#E8A838] text-[#E8A838]'
+                      className={`will-change-transform font-grotesk text-base sm:text-xl font-black tracking-wide uppercase ${
+                        isTieRound
+                          ? 'text-[#E8A838]'
+                          : isDemolitionImpact
+                            ? 'text-[#F26457]'
+                            : isPhotoFinish
+                              ? 'text-[#E8A838]'
+                              : youWonRound
+                                ? 'text-[#32E6C5]'
+                                : 'text-[#E8A838]'
                       }`}
                     >
-                      {oppClassStatus.kind === 'nullified'
-                        ? 'CLASS NULLIFIED (0)'
-                        : oppClassStatus.kind === 'spear'
-                          ? '🔱 SPEAR CLASS ADVANTAGE +8'
-                          : '⚡ CLASS ADVANTAGE +8'}
+                      {isTieRound
+                        ? '🤝 EVEN CLASH!'
+                        : isDemolitionImpact
+                          ? `🔥 +${margin} DEMOLITION!`
+                          : isPhotoFinish
+                            ? '⚡ PHOTO FINISH!'
+                            : '💥 KNOCKOUT!'}
                     </motion.div>
-                  )}
+
+                    <div className="text-xs sm:text-sm font-bold text-[#DCE5E2] font-mono tabular-nums">
+                      {isTieRound ? (
+                        <span>
+                          {traitTheme.label}{' '}
+                          <span className="text-[#32E6C5]">{res.finals[yourRole]}</span> ties{' '}
+                          <span className="text-[#E8A838]">{res.finals[oppRole]}</span> ·{' '}
+                          {res.tieBreakNote ?? '+1 added to Pot'}
+                        </span>
+                      ) : (
+                        <span>
+                          {traitTheme.label}{' '}
+                          <span className={youWonRound ? 'text-[#32E6C5]' : 'text-[#E8A838]'}>
+                            {Math.max(res.finals[yourRole], res.finals[oppRole])}
+                          </span>{' '}
+                          beats{' '}
+                          <span className={youWonRound ? 'text-[#E8A838]' : 'text-[#32E6C5]'}>
+                            {Math.min(res.finals[yourRole], res.finals[oppRole])}
+                          </span>{' '}
+                          · by {margin}
+                        </span>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
 
-              <div className="flex items-center justify-center gap-2 sm:gap-4">
-                <div className="relative w-36 sm:w-52 aspect-[2/3] perspective-800">
-                  {/* Pulsing Amber Aura + Rising Sparks behind Opponent Card */}
-                  {!reducedMotion && (
-                    <motion.div
-                      aria-hidden="true"
-                      animate={{ scale: [1, 1.09, 1], opacity: [0.45, 0.78, 0.45] }}
-                      transition={{ duration: 2.8, delay: 0.4, ease: 'easeInOut', repeat: Infinity }}
-                      className="will-change-transform pointer-events-none absolute -inset-5 rounded-3xl"
-                      style={{
-                        background:
-                          'radial-gradient(circle, rgba(232, 168, 56, 0.35) 0%, transparent 72%)',
-                      }}
-                    />
-                  )}
-                  {!reducedMotion && clashPhase !== 'clash' && (
-                    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-                      {[0, 1, 2].map((sp) => (
-                        <motion.span
-                          key={`spark-opp-${sp}`}
-                          animate={{ y: [0, -38], opacity: [0, 0.9, 0], scale: [0.6, 1.15, 0.4] }}
-                          transition={{
-                            duration: 2.0 + sp * 0.35,
-                            delay: sp * 0.55,
-                            repeat: Infinity,
-                            ease: 'easeOut',
-                          }}
-                          style={{ left: `${20 + sp * 28}%`, bottom: `${14 + sp * 16}%` }}
-                          className="will-change-transform absolute w-1.5 h-1.5 rounded-full bg-[#E8A838]"
+              {/* SINGLE-TRAIT BREAKDOWN CARD (Stage 4 'math' & Stage 5 'result' ONLY) */}
+              {(showdownStage === 'math' || showdownStage === 'result') && (
+                <motion.div
+                  initial={reducedMotion ? false : { opacity: 0, y: 12, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ duration: 0.28, ease: CINEMATIC_EASE }}
+                  className="will-change-transform w-full rounded-2xl bg-[#0F1413]/95 border border-white/15 p-3.5 sm:p-4 space-y-3 shadow-2xl"
+                >
+                  <div className="flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-widest text-white">
+                    <span>{traitTheme.icon}</span>
+                    <span>{traitTheme.fullName} BREAKDOWN</span>
+                  </div>
+
+                  {/* Single Glowing Tug-of-War Bar flanked by Totals + Dividing Spark + Centered Trait Pill */}
+                  <div className="flex items-center gap-3">
+                    <span className="font-grotesk text-xl sm:text-2xl font-black font-mono tabular-nums text-[#32E6C5] min-w-[36px] text-left">
+                      {res.finals[yourRole]}
+                    </span>
+
+                    <div className="relative flex-1 h-3 rounded-full bg-[#E8A838] border border-white/20 overflow-visible flex items-center">
+                      <div className="absolute inset-0 rounded-full overflow-hidden">
+                        <motion.div
+                          initial={{ scaleX: 0.5 }}
+                          animate={{ scaleX: tugPercent / 100 }}
+                          transition={{ duration: 0.55, ease: CINEMATIC_EASE }}
+                          style={{ transformOrigin: 'left' }}
+                          className="will-change-transform h-full w-full bg-[#32E6C5]"
                         />
-                      ))}
+                      </div>
+                      <motion.div
+                        animate={{ x: `${tugPercent}%` }}
+                        transition={{ duration: 0.55, ease: CINEMATIC_EASE }}
+                        className="will-change-transform pointer-events-none absolute inset-0 z-20"
+                      >
+                        <div className="absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-white border-2 border-[#E8A838] shadow-[0_0_12px_#FFFFFF]" />
+                      </motion.div>
+                      <span className="relative z-10 mx-auto px-2 py-0.5 rounded bg-[#0D1110] border border-[#E8A838]/75 font-mono text-[10px] font-black text-[#F3F6F5] leading-none shadow">
+                        {traitTheme.label}
+                      </span>
+                    </div>
+
+                    <span className="font-grotesk text-xl sm:text-2xl font-black font-mono tabular-nums text-[#E8A838] min-w-[36px] text-right">
+                      {res.finals[oppRole]}
+                    </span>
+                  </div>
+
+                  {/* Clear Single-Trait Math Equations for Both Sides */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs font-mono tabular-nums">
+                    <div className="rounded-lg bg-[#0B100F] border border-[#32E6C5]/25 px-3 py-2 text-center sm:text-left flex flex-wrap items-center justify-center sm:justify-start gap-1">
+                      <span className="text-[#8C9895]">Base </span>
+                      <span className="font-black text-[#32E6C5]">{yourBase}</span>
+                      {yourClassBonus > 0 && (
+                        <span className="text-[#32E6C5] font-bold"> + Class {yourClassBonus}</span>
+                      )}
+                      {yourRelicMod !== 0 && (
+                        <span
+                          className={`font-bold ${
+                            yourRelicMod > 0 ? 'text-amber-300' : 'text-[#F26457]'
+                          }`}
+                        >
+                          {yourRelicMod > 0
+                            ? ` + Relic ${yourRelicMod}`
+                            : ` - ${Math.abs(yourRelicMod)}`}
+                        </span>
+                      )}
+                      <span className="font-black text-white"> = {res.finals[yourRole]}</span>
+                    </div>
+
+                    <div className="rounded-lg bg-[#0B100F] border border-[#E8A838]/25 px-3 py-2 text-center sm:text-right flex flex-wrap items-center justify-center sm:justify-end gap-1">
+                      <span className="text-[#8C9895]">Base </span>
+                      <span className="font-black text-[#E8A838]">{oppBase}</span>
+                      {oppClassBonus > 0 && (
+                        <span className="text-[#E8A838] font-bold"> + Class {oppClassBonus}</span>
+                      )}
+                      {oppRelicMod !== 0 && (
+                        <span
+                          className={`font-bold ${
+                            oppRelicMod > 0 ? 'text-amber-300' : 'text-[#F26457]'
+                          }`}
+                        >
+                          {oppRelicMod > 0
+                            ? ` + Relic ${oppRelicMod}`
+                            : ` - ${Math.abs(oppRelicMod)}`}
+                        </span>
+                      )}
+                      <span className="font-black text-white"> = {res.finals[oppRole]}</span>
+                    </div>
+                  </div>
+
+                  {/* Loki / Pandora Modification Callout */}
+                  {((res.originalTrait && res.originalTrait !== res.trait) ||
+                    yourRelicUsed?.id === 'pandora_box' ||
+                    oppRelicUsed?.id === 'pandora_box') && (
+                    <div className="text-center text-xs font-bold text-amber-300">
+                      {res.originalTrait && res.originalTrait !== res.trait
+                        ? `🎭 Flipped from ${res.originalTrait.toUpperCase()} → ${res.trait.toUpperCase()}`
+                        : null}
+                      {res.originalTrait &&
+                      res.originalTrait !== res.trait &&
+                      (yourRelicUsed?.id === 'pandora_box' || oppRelicUsed?.id === 'pandora_box')
+                        ? ' · '
+                        : null}
+                      {(yourRelicUsed?.id === 'pandora_box' || oppRelicUsed?.id === 'pandora_box') &&
+                      !res.relicBlocked?.[
+                        yourRelicUsed?.id === 'pandora_box' ? yourRole : oppRole
+                      ]
+                        ? '📦 Base Stats Swapped'
+                        : null}
                     </div>
                   )}
 
-                  {/* Continuous Living Floating/Breathing Stance Wrapper */}
-                  <motion.div
+                  {/* Active Relic Strip inside Breakdown Card */}
+                  {hasAnyRelic && (
+                    <div className="pt-2 border-t border-white/10 space-y-1.5">
+                      {([
+                        { role: yourRole, relic: yourRelicUsed },
+                        { role: oppRole, relic: oppRelicUsed },
+                      ] as const).map((entry) => {
+                        if (!entry.relic) return null;
+                        const isOwnerYou = entry.role === yourRole;
+                        const msg = getRelicPowerMessage(
+                          entry.relic,
+                          entry.role,
+                          res,
+                          yourRole,
+                          opponentName
+                        );
+                        const isCancelled = Boolean(res.relicBlocked?.[entry.role]);
+                        return (
+                          <div
+                            key={`breakdown-relic-${entry.role}`}
+                            className="flex items-center gap-2.5 rounded-xl bg-[#0B100F] border border-[#E8A838]/35 px-2.5 py-1.5 text-left"
+                          >
+                            <div className="w-7 h-9 rounded-md border border-[#E8A838]/70 overflow-hidden shrink-0">
+                              <RelicArt relic={entry.relic} className="w-full h-full" />
+                            </div>
+                            <div className="min-w-0 flex-1 text-xs sm:text-sm leading-snug">
+                              <span
+                                className={`font-black text-[10px] uppercase mr-1.5 px-1.5 py-0.5 rounded ${
+                                  isOwnerYou
+                                    ? 'bg-[#102320] text-[#32E6C5]'
+                                    : 'bg-[#241C0E] text-[#E8A838]'
+                                }`}
+                              >
+                                {isOwnerYou ? 'YOU' : opponentName.toUpperCase()}
+                              </span>
+                              <span className="font-extrabold text-amber-300">
+                                {entry.relic.name}
+                              </span>
+                              <span className="text-[#8C9895]"> — </span>
+                              <span
+                                className={`font-semibold ${
+                                  isCancelled ? 'text-[#F26457]' : 'text-white'
+                                }`}
+                              >
+                                {msg}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </motion.div>
+              )}
+
+              {/* CONTINUE Button + Demolition Next-Trait Notice (Stage 5 'result' ONLY) */}
+              {showOutcomeImpact && (
+                <>
+                  <motion.button
+                    type="button"
+                    initial={reducedMotion ? false : { y: 8, scale: 0.96, opacity: 0 }}
                     animate={
-                      !reducedMotion && clashPhase !== 'clash'
-                        ? { y: [4, -4, 4], rotate: [0.8, -0.8, 0.8] }
-                        : { y: 0, rotate: 0 }
+                      reducedMotion
+                        ? { y: 0, scale: 1, opacity: 1 }
+                        : { y: 0, scale: [0.96, 1.04, 1], opacity: 1 }
                     }
-                    transition={
-                      !reducedMotion && clashPhase !== 'clash'
-                        ? { duration: 3.2, ease: 'easeInOut', repeat: Infinity }
-                        : { duration: 0.2 }
-                    }
-                    className="will-change-transform relative w-full h-full preserve-3d"
+                    whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+                    transition={{ duration: 0.45, ease: CINEMATIC_EASE }}
+                    onClick={handleContinueFromClash}
+                    className={`will-change-transform relative overflow-hidden w-full h-11 rounded-xl font-grotesk font-black text-sm sm:text-base uppercase tracking-wide shadow-xl cursor-pointer transition-colors ${
+                      youWonRound
+                        ? 'bg-[#32E6C5] hover:bg-[#49ebd0] text-[#081311]'
+                        : oppWonRound
+                          ? 'bg-[#E8A838] hover:bg-[#F2B74B] text-[#140F06]'
+                          : 'bg-[#32E6C5] hover:bg-[#49ebd0] text-[#081311]'
+                    }`}
                   >
-                    <motion.div
-                      key={`stage-opp-${res.round}`}
-                      initial={reducedMotion ? false : { rotateY: 180 }}
-                      animate={getStageCardMotion(oppRole)}
-                      transition={
-                        clashPhase === 'flip'
-                          ? { duration: 0.45, ease: KNOCKOUT_EASE }
-                          : clashPhase === 'clash'
-                            ? { duration: 0.55, ease: 'easeOut' }
-                            : SPRING_HAND
-                      }
-                      className={`will-change-transform relative w-full h-full rounded-2xl preserve-3d ${
-                        clashPhase === 'clash' && clashBeat === 'impact' && res.winner === oppRole
-                          ? 'ring-4 ring-[#E8A838]'
-                          : oppCardIsTitan
-                            ? 'ring-2 ring-[#E8A838]'
-                            : ''
-                      }`}
-                    >
-                      <div
-                        className={`relative w-full h-full backface-hidden rounded-2xl overflow-hidden transition-[filter] duration-500 ${
-                          clashPhase === 'clash' &&
-                          clashBeat === 'impact' &&
-                          res.winner === yourRole
-                            ? 'grayscale'
-                            : ''
-                        }`}
-                      >
-                        <GodArt card={res.cards[oppRole]} activeTrait={displayTrait} />
-                      </div>
-                      {!reducedMotion && (
-                        <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl">
-                          <CardBack variant="amber" />
-                        </div>
-                      )}
-                    </motion.div>
-                  </motion.div>
-                </div>
+                    {!reducedMotion && (
+                      <span
+                        aria-hidden="true"
+                        className="animate-button-sheen pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-white/40 to-transparent"
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {isDemolitionImpact && !state.winner ? 'NEXT: DEMOLITION PICK →' : 'CONTINUE →'}
+                    </span>
+                  </motion.button>
 
-                {renderShowdownRelicSide(oppRole, 'right')}
-              </div>
-
-              {clashPhase === 'flip' ? (
-                <div className="px-3 py-1 rounded-lg bg-[#141918] border border-white/20 font-mono-tech text-lg font-black text-[#F3F6F5]">
-                  {traitTheme.icon} {oppBase}
-                </div>
-              ) : (
-                renderStageEquation(
-                  oppRole,
-                  oppBase,
-                  oppClassBonus,
-                  oppRelicMod,
-                  res.finals[oppRole],
-                  '#E8A838'
-                )
+                  {isDemolitionImpact && !state.winner && (
+                    <div className="w-full rounded-xl bg-[#241812] border border-[#F26457]/75 px-3 py-2 text-xs sm:text-sm font-black uppercase tracking-wide text-amber-300 text-center">
+                      {res.winner === yourRole
+                        ? `+${margin} DEMOLITION — YOU CHOOSE NEXT TRAIT`
+                        : `${opponentName.toUpperCase()} WON BY +${margin} — CHOOSING NEXT TRAIT…`}
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
-            {/* PHASE 2 OVERLAY: FULL-SCREEN RELIC CUT-IN & KINETIC FX */}
+            {/* RIGHT COLUMN: OVERHEAD WINGED CLASS CREST + OPPONENT CARD + DOCKED MINI RELIC + TOTAL BOX */}
+            <div className="flex flex-col items-center gap-2.5">
+              {renderOverheadClassBanner(oppClassStatus, oppRole, false)}
+
+              <div className="min-h-[24px] flex items-center justify-center gap-2">
+                <span
+                  className={`text-xs font-black uppercase tracking-[0.18em] ${
+                    showOutcomeImpact && oppWonRound
+                      ? 'text-[#E8A838]'
+                      : 'text-[#E8A838]/85'
+                  }`}
+                >
+                  {showOutcomeImpact && oppWonRound
+                    ? `${opponentName.toUpperCase()} · WINNER`
+                    : opponentName.toUpperCase()}
+                </span>
+                <span className="text-xs font-bold text-[#DCE5E2]">
+                  {res.cards[oppRole].name} · {CLASS_META[res.cards[oppRole].godClass].label}
+                </span>
+              </div>
+
+              <div className="relative w-40 sm:w-48 min-[900px]:w-52 aspect-[2/3] perspective-800">
+                {!reducedMotion && (
+                  <motion.div
+                    aria-hidden="true"
+                    animate={{ scale: [1, 1.08, 1], opacity: [0.42, 0.72, 0.42] }}
+                    transition={{ duration: 2.8, delay: 0.4, ease: 'easeInOut', repeat: Infinity }}
+                    className="will-change-transform pointer-events-none absolute -inset-5 rounded-3xl"
+                    style={{
+                      background:
+                        'radial-gradient(circle, rgba(232, 168, 56, 0.32) 0%, transparent 72%)',
+                    }}
+                  />
+                )}
+                {/* Rotating Sunray Halo + Rising Embers on Opponent Winner */}
+                {!reducedMotion && showOutcomeImpact && oppWonRound && (
+                  <>
+                    <motion.div
+                      aria-hidden="true"
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 12, ease: 'linear', repeat: Infinity }}
+                      className="will-change-transform pointer-events-none absolute -inset-7 rounded-full opacity-55"
+                      style={{
+                        background:
+                          'conic-gradient(from 0deg, transparent 0deg, rgba(232,168,56,0.34) 25deg, transparent 55deg, rgba(242,100,87,0.22) 125deg, transparent 160deg, rgba(232,168,56,0.32) 235deg, transparent 275deg, rgba(242,100,87,0.2) 325deg, transparent 360deg)',
+                      }}
+                    />
+                    {[0, 1, 2, 3].map((eb) => (
+                      <motion.span
+                        key={`win-ember-opp-${eb}`}
+                        aria-hidden="true"
+                        animate={{ y: [0, -52], opacity: [0, 0.95, 0], scale: [0.6, 1.15, 0.4] }}
+                        transition={{
+                          duration: 1.5 + eb * 0.28,
+                          delay: eb * 0.28,
+                          repeat: Infinity,
+                          ease: 'easeOut',
+                        }}
+                        style={{ left: `${18 + eb * 21}%`, bottom: `${10 + eb * 14}%` }}
+                        className="will-change-transform pointer-events-none absolute w-1.5 h-1.5 rounded-full bg-[#E8A838]"
+                      />
+                    ))}
+                  </>
+                )}
+
+                <motion.div
+                  animate={
+                    !reducedMotion && showdownStage !== 'result'
+                      ? { y: [3, -3, 3], rotate: [0.6, -0.6, 0.6] }
+                      : { y: 0, rotate: 0 }
+                  }
+                  transition={
+                    !reducedMotion && showdownStage !== 'result'
+                      ? { duration: 3.8, ease: 'easeInOut', repeat: Infinity }
+                      : { duration: 0.2 }
+                  }
+                  className="will-change-transform relative w-full h-full preserve-3d"
+                >
+                  <motion.div
+                    key={`stage-opp-${activeShowdown?.roundId ?? res.round}`}
+                    initial={reducedMotion ? false : { rotateY: 180 }}
+                    animate={getStageCardMotion(oppRole)}
+                    transition={
+                      showdownStage === 'reveal'
+                        ? { duration: 0.55, ease: CINEMATIC_EASE }
+                        : showdownStage === 'result'
+                          ? { duration: 0.52, ease: CINEMATIC_EASE }
+                          : CARD_SPRING
+                    }
+                    className={`will-change-transform relative w-full h-full rounded-2xl preserve-3d ${
+                      showdownStage === 'result' && oppWonRound
+                        ? 'ring-4 ring-[#E8A838]'
+                        : oppCardIsTitan
+                          ? 'ring-2 ring-[#E8A838]'
+                          : ''
+                    }`}
+                  >
+                    <div className="relative w-full h-full backface-hidden rounded-2xl overflow-hidden">
+                      <GodArt card={res.cards[oppRole]} activeTrait={displayTrait} />
+                      {showdownStage === 'result' && youWonRound && (
+                        <>
+                          <motion.div
+                            aria-hidden="true"
+                            initial={reducedMotion ? false : { opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{ duration: 0.32, ease: CINEMATIC_EASE }}
+                            className="will-change-transform pointer-events-none absolute inset-0 z-10 grayscale brightness-75"
+                          >
+                            <GodArt card={res.cards[oppRole]} activeTrait={displayTrait} />
+                          </motion.div>
+                          <CardCrackOverlay reducedMotion={reducedMotion} />
+                        </>
+                      )}
+                    </div>
+                    {!reducedMotion && (
+                      <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl">
+                        <CardBack variant="amber" />
+                      </div>
+                    )}
+                  </motion.div>
+                </motion.div>
+
+                {/* Docked Mini Relic Card tucked neatly at bottom-left inner corner during math & result */}
+                {renderDockedRelicMini(oppRole, 'right')}
+              </div>
+
+              {/* Large Framed Stat Box below Opponent Card */}
+              <motion.div
+                animate={
+                  !reducedMotion && showOutcomeImpact && oppWonRound
+                    ? { scale: [1, 1.28, 1] }
+                    : { scale: 1 }
+                }
+                transition={{ duration: 0.42, ease: KNOCKOUT_EASE }}
+                className="will-change-transform mt-2 px-6 py-1.5 rounded-xl bg-[#090D0C] border-2 border-[#E8A838] shadow-[0_0_24px_-6px_rgba(232,168,56,0.45)] flex items-center gap-2"
+              >
+                <span className="text-xs font-black uppercase text-[#E8A838]/80">
+                  {traitTheme.label}
+                </span>
+                <span className="font-grotesk text-3xl sm:text-4xl font-black font-mono tabular-nums text-[#E8A838] leading-none">
+                  <AnimatedCountUpNumber
+                    from={oppBase}
+                    to={oppDisplayedTotal}
+                    reducedMotion={reducedMotion}
+                  />
+                </span>
+              </motion.div>
+            </div>
+
+            {/* SEQUENTIAL STAGE 3a / 3b OVERLAY: RELIC ACTIVATION SHOWCASE */}
             <AnimatePresence>{renderPhase2RelicFX()}</AnimatePresence>
           </div>
 
-          {/* Phase 4 Outcome Victory Banner + "+18 Demolition" Callout */}
-          <div className="mt-6 min-h-[68px] flex flex-col items-center justify-center gap-2">
-            {showOutcomeImpact && (
-              <>
-                <motion.div
-                  initial={reducedMotion ? false : { y: 12, scale: 0.9, opacity: 0 }}
-                  animate={{ y: 0, scale: 1, opacity: 1 }}
-                  transition={SPRING_POP}
-                  className={`will-change-transform inline-flex items-center gap-2 px-6 py-2 rounded-full border-2 text-sm sm:text-base font-black tracking-wide shadow-2xl ${
-                    res.winner === yourRole
+          <div className="h-2 shrink-0" />
+        </motion.div>
+          );
+        })()}
+      </AnimatePresence>
+
+      {/* Full-Viewport Obsidian Slate Battlemat (#0A0E0D) */}
+      <motion.div
+        animate={!reducedMotion && tableShake ? { x: [-4, 4, -2, 2, 0] } : { x: 0 }}
+        transition={{ duration: 0.26, ease: 'easeOut' }}
+        className={`will-change-transform relative w-full rounded-[24px] border bg-[#0A0E0D] p-4 sm:p-6 overflow-hidden transition-colors duration-500 ${
+          isJackpotPot
+            ? 'border-[#F5A623]/80 shadow-[0_0_50px_-8px_rgba(245,166,35,0.45)]'
+            : 'border-white/10 shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)]'
+        }`}
+        style={{
+          backgroundImage: [
+            'radial-gradient(circle at 22% 52%, rgba(50, 230, 197, 0.09) 0%, transparent 48%)',
+            'radial-gradient(circle at 78% 52%, rgba(245, 166, 35, 0.09) 0%, transparent 48%)',
+            `radial-gradient(circle at 50% 6%, ${traitTheme.glow} 0%, transparent 42%)`,
+          ].join(', '),
+        }}
+        onClick={state.winner && !isResult && !activeShowdown ? skipResultReveal : undefined}
+      >
+        {/* Full-Arena SVG Arcane Compass & Concentric Rune Rings Centered Behind VS Core */}
+        <svg
+          viewBox="0 0 800 800"
+          aria-hidden="true"
+          className={`pointer-events-none absolute left-1/2 top-[48%] -translate-x-1/2 -translate-y-1/2 w-[560px] sm:w-[760px] h-[560px] sm:h-[760px] text-[#9BB2AC] opacity-[0.14] ${
+            reducedMotion ? '' : 'animate-[spin_90s_linear_infinite]'
+          }`}
+          fill="none"
+        >
+          <circle cx="400" cy="400" r="370" stroke="currentColor" strokeWidth="1" />
+          <circle cx="400" cy="400" r="310" stroke="currentColor" strokeWidth="1" strokeDasharray="4 10" />
+          <circle cx="400" cy="400" r="245" stroke="currentColor" strokeWidth="1.2" />
+          <circle cx="400" cy="400" r="195" stroke="currentColor" strokeWidth="1" strokeDasharray="2 8" />
+          <circle cx="400" cy="400" r="135" stroke="currentColor" strokeWidth="1.2" />
+          <path
+            d="M400 18 V782 M18 400 H782 M138 138 L662 662 M662 138 L138 662"
+            stroke="currentColor"
+            strokeWidth="0.8"
+          />
+          <polygon
+            points="400,60 442,358 740,400 442,442 400,740 358,442 60,400 358,358"
+            stroke="currentColor"
+            strokeWidth="0.9"
+          />
+        </svg>
+
+        {/* TOP HUD BAR: R7/27 Pill (Left) | Sculpted Chamfered Crest + POT (Center) | Grouped Utility Cluster (Right) */}
+        <div className="relative z-20 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-start gap-3">
+          {/* Top-Left: Sleek Dark-Glass Round & Trait Pill + Match Point / Peek chips */}
+          <div className="flex flex-col items-start gap-1.5 min-h-[36px]">
+            <div
+              className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#0C1211]/90 backdrop-blur-md border text-xs font-mono font-bold tracking-wider uppercase"
+              style={{
+                borderColor: `${traitTheme.color}99`,
+                boxShadow: `0 0 18px -6px ${traitTheme.aura}`,
+              }}
+            >
+              <span className="text-[#F3F6F5]">
+                {state.suddenDeath ? 'SUDDEN DEATH' : `R${state.round} / ${TOTAL_ROUNDS}`}
+              </span>
+              <span className="text-[#8C9895]">·</span>
+              <span style={{ color: traitTheme.color }}>{traitTheme.fullName}</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {state.winner && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full border text-[11px] font-black tracking-wider ${
+                    state.winner === yourRole
                       ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
-                      : res.winner === 'draw'
+                      : state.winner === 'draw'
                         ? 'bg-[#241C0E] border-[#E8A838] text-[#E8A838]'
                         : 'bg-[#251312] border-[#F26457] text-[#F26457]'
                   }`}
                 >
-                  {res.winner === 'draw' ? (
-                    <span>EVEN CLASH · +1 TO POT</span>
-                  ) : (
-                    <>
-                      <Trophy className="w-4 h-4 shrink-0" />
-                      <span>
-                        {res.cards[res.winner].name.toUpperCase()} WINS +{res.pointsAwarded} PT
-                        {res.pointsAwarded > 1 ? 'S' : ''}
-                      </span>
-                    </>
-                  )}
-                </motion.div>
+                  {state.winner === yourRole ? 'VICTORY' : state.winner === 'draw' ? 'DRAW' : 'DEFEAT'}
+                </span>
+              )}
 
-                {isDemolitionImpact && !state.winner && (
-                  <motion.div
-                    initial={reducedMotion ? false : { y: 8, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={SPRING_POP}
-                    className="will-change-transform px-4 py-1 rounded-full bg-[#241C0E]/95 border border-[#E8A838]/75 text-xs sm:text-sm font-extrabold text-[#F3F6F5] shadow-lg"
-                  >
-                    {res.winner === yourRole
-                      ? "Crushing victory! Pick the next round's clash trait."
-                      : `Crushing blow! ${opponentName} gets to pick the next trait.`}
-                  </motion.div>
-                )}
-              </>
+              {isMatchPoint && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#251312] border border-[#F26457] text-[10px] font-black text-[#F26457]">
+                  <Zap className="w-3 h-3 fill-current" aria-hidden="true" />
+                  MATCH POINT
+                </span>
+              )}
+
+              {state.revealedOppCard && (
+                <div className="px-2.5 py-0.5 rounded-full bg-[#102320]/95 border border-[#32E6C5]/65 text-[11px] font-bold text-[#F3F6F5] flex items-center gap-1.5">
+                  <Eye className="w-3.5 h-3.5 text-[#32E6C5] shrink-0" aria-hidden="true" />
+                  <span>
+                    PEEK: <strong className="text-[#32E6C5]">{state.revealedOppCard.name}</strong> ·{' '}
+                    {traitTheme.label} {state.revealedOppCard[state.trait]}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Top-Center: Sculpted Chamfered Hero Emblem + Integrated Recessed POT Tab */}
+          <div className="relative flex flex-col items-center text-center mx-auto">
+            <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.32em] text-[#9BA8A5] mb-1">
+              CLASH OF PANTHEONS
+            </div>
+
+            {/* Chamfered Dark-Metallic Crest Outer Bevel */}
+            <div
+              className="relative p-[1.5px]"
+              style={{
+                background: `linear-gradient(180deg, rgba(255,255,255,0.22) 0%, ${traitTheme.color} 100%)`,
+                clipPath:
+                  'polygon(16px 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 16px 100%, 0 50%)',
+                filter: `drop-shadow(0 0 18px ${traitTheme.aura})`,
+              }}
+            >
+              <div
+                className="relative px-7 sm:px-10 py-2 bg-gradient-to-b from-[#172120] via-[#101716] to-[#0B100F] flex items-center justify-center gap-2.5 sm:gap-3"
+                style={{
+                  clipPath:
+                    'polygon(15px 0, calc(100% - 15px) 0, 100% 50%, calc(100% - 15px) 100%, 15px 100%, 0 50%)',
+                }}
+              >
+                <div
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0E0D]/80 border flex items-center justify-center shrink-0"
+                  style={{ borderColor: `${traitTheme.color}99` }}
+                >
+                  <TraitSvgIcon
+                    trait={state.trait}
+                    className="w-4 h-4 sm:w-5 sm:h-5"
+                    style={{ color: traitTheme.color }}
+                  />
+                </div>
+                <h2 className="font-grotesk text-2xl md:text-3xl font-black tracking-wider uppercase leading-none text-[#F3F6F5] whitespace-nowrap">
+                  {traitTheme.fullName} CLASH
+                </h2>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-10 bottom-0 h-[2px] opacity-90"
+                  style={{ background: traitTheme.color }}
+                />
+              </div>
+            </div>
+
+            {/* Integrated Recessed POT Tab Tucked Directly Underneath */}
+            <div
+              className="-mt-[1px] px-5 py-1 text-[11px] font-mono font-black uppercase tracking-widest tabular-nums border-x border-b"
+              style={{
+                background: state.pot > 0 ? '#241B0D' : '#0D1312',
+                borderColor: state.pot > 0 ? 'rgba(245,166,35,0.65)' : 'rgba(255,255,255,0.16)',
+                color: state.pot > 0 ? '#F5A623' : '#C7D1CE',
+                clipPath: 'polygon(0 0, 100% 0, calc(100% - 10px) 100%, 10px 100%)',
+              }}
+            >
+              {state.pot > 0 ? `POT: +${state.pot}` : 'POT: 0'}
+            </div>
+          </div>
+
+          {/* Top-Right: Grouped Utility Cluster (Class Help (+8) | Replay R{n} | Log ({n})) */}
+          <div className="flex flex-wrap items-center justify-center md:justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setHoveredHelpClass(null);
+                setPinnedHelpClass(selectedCardObj?.godClass ?? null);
+                setShowWheel(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D1312]/90 hover:bg-[#17201E] border border-white/15 hover:border-[#E8A838]/60 text-xs font-bold text-[#DCE5E2] hover:text-amber-300 transition-colors cursor-pointer"
+            >
+              <Compass className="w-3.5 h-3.5 text-[#E8A838]" aria-hidden="true" />
+              Class Help (+8)
+            </button>
+            {state.lastResolution && (
+              <button
+                type="button"
+                onClick={handleReplayLastClash}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D1312]/90 hover:bg-[#17201E] border border-white/15 text-xs font-bold text-[#DCE5E2] hover:text-white transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                Replay R{state.lastResolution.round}
+              </button>
             )}
+            <button
+              type="button"
+              onClick={() => setShowLog((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                showLog
+                  ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
+                  : 'bg-[#0D1312]/90 hover:bg-[#17201E] border-white/15 text-[#DCE5E2] hover:text-white'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" aria-hidden="true" />
+              Log ({roundLog.length})
+            </button>
           </div>
         </div>
-      )}
 
-      {/* Full-Viewport Obsidian Battlemat */}
-      <motion.div
-        animate={!reducedMotion && tableShake ? { x: [-4, 4, -2, 2, 0] } : { x: 0 }}
-        transition={{ duration: 0.26, ease: 'easeOut' }}
-        className={`will-change-transform relative w-full rounded-[24px] border-2 bg-[#0D1110] p-4 sm:p-6 overflow-hidden transition-colors duration-500 ${
-          isJackpotPot
-            ? 'border-[#E8A838] shadow-[0_0_50px_-6px_rgba(232,168,56,0.55),inset_0_0_60px_rgba(232,168,56,0.12)]'
-            : 'border-[#252D2B] shadow-[0_24px_70px_-20px_rgba(0,0,0,0.9)]'
-        }`}
-        style={{
-          backgroundImage: `radial-gradient(circle at 50% 42%, ${traitTheme.glow} 0%, #141918 55%, #0D1110 100%)`,
-        }}
-        onClick={state.winner && !isResult && clashPhase === 'idle' ? skipResultReveal : undefined}
-      >
-        {/* Engraved Celestial Compass Watermark */}
-        <svg
-          viewBox="0 0 400 400"
-          aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[420px] h-[420px] text-[#E8A838]/[0.05]"
-          fill="none"
-        >
-          <circle cx="200" cy="200" r="175" stroke="currentColor" strokeWidth="1.5" />
-          <circle cx="200" cy="200" r="140" stroke="currentColor" strokeWidth="1" strokeDasharray="6 6" />
-          <circle cx="200" cy="200" r="85" stroke="currentColor" strokeWidth="1" />
-          <path d="M200 15v370M15 200h370M68 68l264 264M332 68L68 332" stroke="currentColor" strokeWidth="0.9" />
-        </svg>
-
-        {/* TOP COMPACT BAR */}
-        <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
-          <div className="flex items-center gap-2">
-            <div
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border ${traitTheme.badgeBg} ${traitTheme.badgeBorder} ${traitTheme.textClass} text-xs font-black tracking-wider`}
-            >
-              <span className="text-[#F3F6F5] tabular-nums">
-                {state.winner
-                  ? state.winner === yourRole
-                    ? 'VICTORY'
-                    : state.winner === 'draw'
-                      ? 'DRAW'
-                      : 'DEFEAT'
-                  : state.suddenDeath
-                    ? '⚡ SD'
-                    : `R${state.round}/${TOTAL_ROUNDS}`}
+        {/* MOBILE / COMPACT FLOATING SCORES (< lg): vertical stack (name -> streak -> numeral) */}
+        <div className="relative z-10 flex lg:hidden items-start justify-between pt-3 px-2">
+          <div className="relative flex flex-col items-center gap-1">
+            <span className="text-xs font-extrabold tracking-[0.2em] text-[#32E6C5]">YOU</span>
+            {myStreak >= 2 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#102320] border border-[#32E6C5]/55 text-[9px] font-black text-[#32E6C5]">
+                <Flame className="w-2.5 h-2.5 fill-[#32E6C5] text-[#32E6C5]" aria-hidden="true" />
+                {myStreak}× STREAK
               </span>
-              <span className="text-[#F3F6F5]/45">·</span>
-              <span>{traitTheme.icon}</span>
-              <span>{traitTheme.label}</span>
-            </div>
-
-            {state.pot > 0 && (
-              <span
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-black tabular-nums ${
-                  isJackpotPot
-                    ? 'bg-[#2A1C0A] border-[#E8A838] text-[#E8A838] motion-safe:animate-pulse'
-                    : 'bg-[#241C0E] border-[#E8A838]/65 text-[#E8A838]'
-                }`}
+            )}
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                key={`mob-my-score-${myScore}`}
+                initial={{ y: 18, scale: 0.92, opacity: 0 }}
+                animate={{ y: 0, scale: 1, opacity: 1 }}
+                exit={{ y: -18, scale: 0.92, opacity: 0 }}
+                transition={CARD_SPRING}
+                style={{
+                  textShadow: '0 0 24px rgba(50, 230, 197, 0.55)',
+                  filter: 'drop-shadow(0 0 8px rgba(50, 230, 197, 0.35))',
+                }}
+                className="will-change-transform text-5xl sm:text-6xl font-black font-mono tabular-nums text-[#32E6C5] leading-none"
               >
-                {isJackpotPot ? '🔥 JACKPOT +' : 'POT +'}
-                {state.pot}
-              </span>
-            )}
-
-            {isMatchPoint && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#251312] border border-[#F26457] text-[10px] font-black text-[#F26457]">
-                <Zap className="w-3 h-3 fill-current" aria-hidden="true" />
-                MATCH POINT
-              </span>
-            )}
+                {myScore}
+              </motion.div>
+            </AnimatePresence>
           </div>
 
-          {state.revealedOppCard && (
-            <div className="px-3 py-1 rounded-full bg-[#102320]/95 border border-[#32E6C5]/65 text-[11px] font-bold text-[#F3F6F5] flex items-center gap-1.5">
-              <Eye className="w-3.5 h-3.5 text-[#32E6C5] shrink-0" aria-hidden="true" />
-              <span>
-                PEEK: <strong className="text-[#32E6C5]">{state.revealedOppCard.name}</strong> ·{' '}
-                {traitTheme.label} {state.revealedOppCard[state.trait]}
+          <div className="relative flex flex-col items-center gap-1">
+            <span className="text-xs font-extrabold tracking-[0.2em] text-[#F5A623]">
+              {opponentName.toUpperCase()}
+            </span>
+            {oppStreak >= 2 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#241812] border border-[#F5A623]/55 text-[9px] font-black text-[#F5A623]">
+                <Flame className="w-2.5 h-2.5 fill-[#F5A623] text-[#F5A623]" aria-hidden="true" />
+                {oppStreak}× STREAK
               </span>
-            </div>
-          )}
-
-          <div className="text-[11px] font-bold text-[#8C9895]">
-            Majority over {TOTAL_ROUNDS} rounds · Ties add to Pot
+            )}
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                key={`mob-opp-score-${oppScore}`}
+                initial={{ y: 18, scale: 0.92, opacity: 0 }}
+                animate={{ y: 0, scale: 1, opacity: 1 }}
+                exit={{ y: -18, scale: 0.92, opacity: 0 }}
+                transition={CARD_SPRING}
+                style={{
+                  textShadow: '0 0 24px rgba(245, 166, 35, 0.55)',
+                  filter: 'drop-shadow(0 0 8px rgba(245, 166, 35, 0.35))',
+                }}
+                className="will-change-transform text-5xl sm:text-6xl font-black font-mono tabular-nums text-[#F5A623] leading-none"
+              >
+                {oppScore}
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
 
@@ -2980,72 +3447,123 @@ export function GodsTrumpClashBoard({
           </div>
         ) : (
           <div className="relative z-10 flex flex-col gap-5 pt-4">
-            {/* 3-COLUMN ARENA: LEFT WING (YOU HUD + HERO RELIC) | CENTER STAGE | RIGHT WING (BOT HUD) */}
-            <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr_220px] xl:grid-cols-[280px_1fr_250px] gap-4 items-stretch">
-              {/* LEFT WING: PLAYER HUD + DESKTOP HERO RELIC INSPECTOR */}
-              <aside className="rounded-2xl bg-[#141918]/85 border border-[#246E61]/60 p-4 flex flex-col justify-between gap-3">
-                <div className="flex flex-row lg:flex-col items-center lg:items-start justify-between gap-3">
-                  <div className="relative">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-black uppercase tracking-[0.2em] text-[#32E6C5]">
-                        YOU
-                      </span>
-                      {myStreak >= 2 && (
-                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#F26457] to-[#E8A838] text-[#0D1110] text-[9px] font-black">
-                          <Flame className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
-                          {myStreak >= 3 ? `${myStreak}×` : '2×'}
-                        </span>
-                      )}
-                    </div>
+            {/* 3-COLUMN ARENA: GIANT CLEAN WIN NUMBER (LEFT) | CENTER STAGE | GIANT CLEAN WIN NUMBER (RIGHT) */}
+            <div className="grid grid-cols-1 lg:grid-cols-[140px_1fr_140px] xl:grid-cols-[180px_1fr_180px] gap-4 items-center">
+              {/* LEFT WING: Clean Vertical Stack — YOU -> Streak Pill (below name) -> Pure Drop-Shadow Score -> LAST 5 ROUNDS */}
+              <div className="hidden lg:flex flex-col items-center justify-center gap-1.5 relative select-none">
+                <span className="text-xs font-extrabold tracking-[0.22em] text-[#32E6C5]">
+                  YOU
+                </span>
 
-                    <div className="relative mt-1 flex items-baseline gap-2">
-                      <AnimatePresence mode="popLayout" initial={false}>
-                        <motion.div
-                          key={`my-score-${myScore}`}
-                          initial={{ y: 14, opacity: 0 }}
-                          animate={{ y: 0, opacity: 1 }}
-                          exit={{ y: -14, opacity: 0 }}
-                          transition={SPRING_POP}
-                          className="font-grotesk text-4xl sm:text-5xl font-black text-[#32E6C5] tabular-nums leading-none"
-                        >
-                          {myScore}
-                        </motion.div>
-                      </AnimatePresence>
-                      <span className="text-xs font-bold text-[#8C9895]">PTS</span>
+                {myStreak >= 2 && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#102320] border border-[#32E6C5]/55 text-[10px] font-black tracking-wider text-[#32E6C5]">
+                    <Flame className="w-3 h-3 fill-[#32E6C5] text-[#32E6C5]" aria-hidden="true" />
+                    {myStreak}× STREAK
+                  </span>
+                )}
 
-                      <AnimatePresence>
-                        {scorePop && scorePop.role === yourRole && (
-                          <motion.span
-                            key={scorePop.key}
-                            initial={{ y: 6, scale: 0.7, opacity: 0 }}
-                            animate={{ y: -18, scale: 1.1, opacity: 1 }}
-                            exit={{ y: -32, opacity: 0 }}
-                            transition={{ duration: 0.6 }}
-                            className="will-change-transform pointer-events-none absolute -top-2 left-14 px-2 py-0.5 rounded-full bg-[#32E6C5] text-[#0D1110] text-xs font-black shadow-lg"
-                          >
-                            +{scorePop.delta}
-                          </motion.span>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  </div>
+                <div className="relative flex items-center justify-center py-0.5">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.div
+                      key={`my-score-${myScore}`}
+                      initial={{ y: 18, scale: 0.92, opacity: 0 }}
+                      animate={{ y: 0, scale: 1, opacity: 1 }}
+                      exit={{ y: -18, scale: 0.92, opacity: 0 }}
+                      transition={CARD_SPRING}
+                      style={{
+                        textShadow:
+                          myStreak >= 3
+                            ? '0 0 28px rgba(50, 230, 197, 0.7), 0 0 12px rgba(242, 100, 87, 0.4)'
+                            : '0 0 24px rgba(50, 230, 197, 0.55)',
+                        filter: 'drop-shadow(0 0 10px rgba(50, 230, 197, 0.35))',
+                      }}
+                      className="will-change-transform relative z-10 text-6xl md:text-7xl font-black font-mono tabular-nums text-[#32E6C5] leading-none"
+                    >
+                      {myScore}
+                    </motion.div>
+                  </AnimatePresence>
 
-                  <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1110]/80 border border-[#252D2B]">
-                    <div className="w-6 shrink-0">
-                      <CardBack variant="mint" />
-                    </div>
-                    <div className="text-[11px] font-bold text-[#F3F6F5] tabular-nums">
-                      {state.myDeckCount} <span className="text-[#8C9895]">cards left</span>
-                    </div>
-                  </div>
+                  {/* Floating +delta brief toast (1.2s upward fade, unmounts cleanly) */}
+                  <AnimatePresence>
+                    {scorePop && scorePop.role === yourRole && (
+                      <motion.span
+                        key={scorePop.key}
+                        initial={{ y: 0, scale: 0.9, opacity: 1 }}
+                        animate={{ y: -34, scale: 1.05, opacity: 0 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 1.2, ease: CINEMATIC_EASE }}
+                        className="will-change-transform pointer-events-none z-20 absolute -top-2 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#32E6C5] text-[#0D1110] text-xs font-black whitespace-nowrap"
+                      >
+                        +{scorePop.delta}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
                 </div>
 
-                {/* Hero-Sized Relic Spotlight Card beside your Altar on Desktop */}
-                <div className="hidden lg:block">{renderHeroRelicCard()}</div>
-              </aside>
+                {/* Sleek LAST 5 ROUNDS Pill Strips (3px colored left accent bar) */}
+                {roundLog.length > 0 && (
+                  <div className="w-full max-w-[180px] space-y-1.5 pt-2">
+                    <div className="text-[9px] font-black uppercase tracking-widest text-[#8C9895] text-center">
+                      LAST 5 ROUNDS
+                    </div>
+                    {roundLog
+                      .slice(-5)
+                      .reverse()
+                      .map((entry) => {
+                        const won = entry.winner === yourRole;
+                        const tied = entry.winner === 'draw';
+                        const accentColor = won ? '#32E6C5' : tied ? '#8C9895' : '#F26457';
+                        return (
+                          <div
+                            key={`l-hist-${entry.round}`}
+                            className="relative overflow-hidden bg-white/[0.04] border border-white/10 rounded-md pl-2.5 pr-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-0 top-0 bottom-0 w-[3px]"
+                              style={{ backgroundColor: accentColor }}
+                            />
+                            <span className="text-[#DCE5E2] truncate">
+                              R{entry.round} {entry.cards[yourRole].name}{' '}
+                              <span className="text-[#8C9895]">·</span>{' '}
+                              <span style={{ color: accentColor }}>
+                                {won ? 'W' : tied ? 'T' : 'L'}
+                              </span>
+                            </span>
+                            {won && entry.pointsAwarded > 0 && (
+                              <span className="text-[#32E6C5] font-black shrink-0">
+                                +{entry.pointsAwarded}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
 
-              {/* CENTER BATTLEFIELD: "+18 DEMOLITION" TRAIT PICK OR STAGING PEDESTALS & PERIMETER TIMER */}
-              {isTraitChoosingYou || isTraitChoosingOpp ? (
+              {/* CENTER BATTLEFIELD: "+18 DEMOLITION" PAUSE / TRAIT PICK OR STAGING PEDESTALS & PERIMETER TIMER */}
+              {stage === 'domination_pick' && !state.winner && demolitionNoticeActive ? (
+                <motion.div
+                  key="demolition-notice-pause"
+                  initial={reducedMotion ? false : { opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={SPRING_POP}
+                  className="will-change-transform flex flex-col items-center justify-center text-center gap-3 py-8 px-6 rounded-2xl bg-[#101615]/95 border-2 border-[#E8A838] shadow-[0_0_50px_rgba(232,168,56,0.28)]"
+                >
+                  <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#F26457] via-[#E8A838] to-[#FDE047] text-[#0D1110] text-sm sm:text-base font-black tracking-wider uppercase shadow-lg">
+                    <span>🔥 DEMOLITION!</span>
+                    <span>
+                      (+{state.dominationMargin ?? state.lastResolution?.margin ?? 18} MARGIN)
+                    </span>
+                  </div>
+                  <p className="font-grotesk text-lg sm:text-2xl font-black text-[#F3F6F5] max-w-lg leading-snug">
+                    {(state.pendingTraitChooser ?? state.lastResolution?.winner) === yourRole
+                      ? "You crushed that round — you get to choose the next round's trait!"
+                      : `${opponentName} crushed that round — ${opponentName} gets to choose the next round's trait!`}
+                  </p>
+                </motion.div>
+              ) : isTraitChoosingYou || isTraitChoosingOpp ? (
                 <motion.div
                   key="demolition-trait-chooser"
                   initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }}
@@ -3062,28 +3580,39 @@ export function GodsTrumpClashBoard({
                     </div>
 
                     {isTraitChoosingYou ? (
-                      <div className="mt-1 flex items-center gap-2 text-sm sm:text-base font-black text-[#F3F6F5]">
-                        <span>Pick the next round&apos;s clash trait</span>
-                        {turnDeadlineMs && (
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-xs font-mono-tech tabular-nums ${
-                              remainingSec <= 5
-                                ? 'bg-[#F26457] text-[#0D1110] animate-pulse'
-                                : 'bg-[#141918] border border-[#32E6C5]/60 text-[#32E6C5]'
-                            }`}
-                          >
-                            {Math.max(1, remainingSec)}s
-                          </span>
-                        )}
-                      </div>
+                      lockedChoiceTrait ? (
+                        <motion.div
+                          initial={reducedMotion ? false : { scale: 0.85, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={SPRING_POP}
+                          className="mt-1 text-base sm:text-lg font-black text-[#32E6C5]"
+                        >
+                          LOCKED {TRAIT_THEME[lockedChoiceTrait].title}!
+                        </motion.div>
+                      ) : (
+                        <div className="mt-1 flex items-center gap-2 text-sm sm:text-base font-black text-[#F3F6F5]">
+                          <span>Pick the next round&apos;s clash trait</span>
+                          {turnDeadlineMs && (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-xs font-mono-tech tabular-nums ${
+                                remainingSec <= 5
+                                  ? 'bg-[#F26457] text-[#0D1110] animate-pulse'
+                                  : 'bg-[#141918] border border-[#32E6C5]/60 text-[#32E6C5]'
+                              }`}
+                            >
+                              {Math.max(1, remainingSec)}s
+                            </span>
+                          )}
+                        </div>
+                      )
                     ) : oppPickStage === 'locked' && oppChosenTrait ? (
                       <motion.div
                         initial={reducedMotion ? false : { scale: 0.85, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
                         transition={SPRING_POP}
-                        className="mt-1 text-sm sm:text-base font-black text-[#E8A838]"
+                        className="mt-1 px-4 py-1.5 rounded-xl bg-[#241C0E] border border-[#E8A838] text-base sm:text-lg font-black text-[#E8A838] shadow-lg"
                       >
-                        {opponentName} selected {TRAIT_THEME[oppChosenTrait].title}!
+                        {opponentName.toUpperCase()} CHOSE {TRAIT_THEME[oppChosenTrait].title}!
                       </motion.div>
                     ) : (
                       <div className="mt-1 inline-flex items-center gap-1.5 text-sm sm:text-base font-black text-[#E8A838]">
@@ -3184,58 +3713,111 @@ export function GodsTrumpClashBoard({
                     </div>
                   )}
                 </motion.div>
-              ) : (
-              <div className="flex flex-col items-center justify-center gap-3 py-1">
-                <div className="relative w-full grid grid-cols-[1fr_auto_1fr] items-center gap-4 sm:gap-8">
-                  {/* YOUR ALTAR PEDESTAL WITH SVG PERIMETER TIMER */}
-                  <div className="flex flex-col items-center gap-1.5">
-                    <div className="flex items-center gap-1.5 min-h-[20px]">
-                      <span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#32E6C5]">
-                        YOUR ALTAR
-                      </span>
-                      {selectedCardObj && !state.myLocked && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-[#102320] border border-[#32E6C5]/70 text-[8px] font-black text-[#32E6C5]">
-                          SUMMONED
+              ) : (() => {
+                const bothLockedTether = state.myLocked && state.oppLocked;
+
+                return (
+              <div className="flex flex-col items-center justify-center gap-5 py-1">
+                <div className="relative w-full grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
+                  {/* Left Horizontal Crackling Cyan/Mint Energy Tether SVG (YOUR ALTAR -> VS) */}
+                  <svg
+                    viewBox="0 0 220 60"
+                    aria-hidden="true"
+                    className={`hidden sm:block pointer-events-none absolute left-[24%] top-[54%] -translate-y-1/2 w-[26%] h-14 z-0 transition-opacity duration-300 ${
+                      bothLockedTether || selectedCardObj || state.myLocked
+                        ? 'opacity-100'
+                        : 'opacity-70'
+                    }`}
+                    fill="none"
+                  >
+                    <motion.path
+                      d="M0 30 L 38 26 L 62 34 L 96 22 L 128 33 L 164 24 L 194 31 L 220 30"
+                      stroke="#32E6C5"
+                      strokeWidth={bothLockedTether || selectedCardObj ? '2.6' : '2'}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      animate={!reducedMotion ? { opacity: [0.55, 1, 0.55] } : undefined}
+                      transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                    />
+                    <motion.path
+                      d="M0 30 L 52 36 L 94 28 L 146 35 L 220 30"
+                      stroke="rgba(165, 252, 238, 0.55)"
+                      strokeWidth="1.1"
+                      animate={!reducedMotion ? { opacity: [0.25, 0.85, 0.25] } : undefined}
+                      transition={{ duration: 0.9, delay: 0.2, repeat: Infinity, ease: 'easeInOut' }}
+                    />
+                  </svg>
+
+                  {/* Right Horizontal Crackling Amber/Gold Energy Tether SVG (VS -> ATLASBOT) */}
+                  <svg
+                    viewBox="0 0 220 60"
+                    aria-hidden="true"
+                    className={`hidden sm:block pointer-events-none absolute right-[24%] top-[54%] -translate-y-1/2 w-[26%] h-14 z-0 transition-opacity duration-300 ${
+                      bothLockedTether ? 'opacity-100' : state.oppLocked ? 'opacity-95' : 'opacity-65'
+                    }`}
+                    fill="none"
+                  >
+                    <motion.path
+                      d="M0 30 L 34 28 L 68 36 L 106 23 L 142 34 L 178 26 L 220 30"
+                      stroke="#F5A623"
+                      strokeWidth={bothLockedTether || state.oppLocked ? '2.6' : '2'}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      animate={!reducedMotion ? { opacity: [0.55, 1, 0.55] } : undefined}
+                      transition={{ duration: 1.4, delay: 0.35, repeat: Infinity, ease: 'easeInOut' }}
+                    />
+                    <motion.path
+                      d="M0 30 L 64 23 L 116 35 L 172 25 L 220 30"
+                      stroke="rgba(253, 224, 71, 0.52)"
+                      strokeWidth="1.1"
+                      animate={!reducedMotion ? { opacity: [0.25, 0.85, 0.25] } : undefined}
+                      transition={{ duration: 0.9, delay: 0.5, repeat: Infinity, ease: 'easeInOut' }}
+                    />
+                  </svg>
+
+                  {/* LEFT PEDESTAL: YOUR ALTAR (Chamfered Beveled Obsidian Frame + Smooth SVG Perimeter Timer) */}
+                  <div className="relative z-10 flex flex-col items-center gap-2">
+                    <div className="min-h-[36px] flex flex-col items-center justify-end gap-1">
+                      <div className="flex items-center gap-2">
+                        <span className="hidden sm:block w-5 h-[1px] bg-gradient-to-r from-transparent to-[#32E6C5]/70" />
+                        <span className="text-[11px] font-mono font-black uppercase tracking-[0.18em] text-[#32E6C5]">
+                          —&#123; YOUR ALTAR &#125;—
                         </span>
-                      )}
-                      {state.myLocked && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-[#102320] border border-[#32E6C5] text-[8px] font-black text-[#32E6C5]">
-                          LOCKED
-                        </span>
-                      )}
+                        <span className="hidden sm:block w-5 h-[1px] bg-gradient-to-l from-transparent to-[#32E6C5]/70" />
+                      </div>
                     </div>
 
                     <div className="relative w-36 sm:w-44 xl:w-48 aspect-[2/3]">
-                      {/* SVG Rounded-Rect Perimeter Timer */}
+                      {/* Smooth SVG Perimeter Timer Wrapping Inner Pedestal Frame */}
                       {turnDeadlineMs && !state.winner && (
                         <svg
                           viewBox="0 0 200 300"
-                          className="pointer-events-none absolute -inset-[4px] w-[calc(100%+8px)] h-[calc(100%+8px)] z-20 overflow-visible"
+                          className="pointer-events-none absolute -inset-[5px] w-[calc(100%+10px)] h-[calc(100%+10px)] z-20 overflow-visible"
                         >
                           <rect
-                            x="2"
-                            y="2"
-                            width="196"
-                            height="296"
-                            rx="18"
-                            ry="18"
+                            x="3"
+                            y="3"
+                            width="194"
+                            height="294"
+                            rx="16"
+                            ry="16"
                             fill="none"
-                            stroke="rgba(255,255,255,0.08)"
-                            strokeWidth="3.5"
+                            stroke="rgba(50,230,197,0.12)"
+                            strokeWidth="3"
                           />
                           <rect
-                            x="2"
-                            y="2"
-                            width="196"
-                            height="296"
-                            rx="18"
-                            ry="18"
+                            x="3"
+                            y="3"
+                            width="194"
+                            height="294"
+                            rx="16"
+                            ry="16"
                             fill="none"
                             pathLength={100}
                             strokeDasharray="100"
                             strokeDashoffset={state.myLocked ? 0 : 100 * (1 - timerProgress)}
                             stroke={timerStrokeColor}
-                            strokeWidth="4.2"
+                            strokeWidth="3.8"
                             strokeLinecap="round"
                             className={isCriticalTime ? 'animate-pulse' : ''}
                           />
@@ -3253,64 +3835,174 @@ export function GodsTrumpClashBoard({
                         <motion.div
                           initial={reducedMotion ? false : { scale: 0.92, opacity: 0.8 }}
                           animate={{ scale: 1, opacity: 1 }}
-                          transition={SPRING_HAND}
+                          transition={CARD_SPRING}
                           className="will-change-transform w-full h-full rounded-xl"
+                          style={{ filter: 'drop-shadow(0 0 22px rgba(50, 230, 197, 0.38))' }}
                         >
                           <CardBack variant="mint" />
                         </motion.div>
                       ) : selectedCardObj ? (
-                        <motion.div
-                          key={`summoned-${selectedCardObj.id}`}
-                          initial={reducedMotion ? false : { opacity: 0, x: -32, y: 36, scale: 0.88 }}
-                          animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-                          transition={SPRING_HAND}
-                          className={`will-change-transform relative w-full h-full rounded-xl overflow-hidden ${
-                            selectedCardObj[state.trait] >= 95
-                              ? 'ring-2 ring-[#E8A838]'
-                              : 'ring-2 ring-[#32E6C5]'
-                          }`}
-                        >
-                          <GodArt card={selectedCardObj} activeTrait={state.trait} />
-                          <div
-                            className={`absolute top-2 right-2 px-2 py-0.5 rounded-lg border ${traitTheme.badgeBg} ${traitTheme.badgeBorder} ${traitTheme.textClass} text-sm font-black tabular-nums shadow-lg`}
-                          >
-                            {traitTheme.icon} {selectedCardObj[state.trait]}
-                          </div>
-                          {selectedRelicObj && (
-                            <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-[#0D1110]/90 border border-[#E8A838] text-[10px] font-black text-[#E8A838] shadow-lg">
-                              ✦ {getRelicTileTag(selectedRelicObj.id, state.trait)}
-                            </div>
+                        <div className="relative w-full h-full">
+                          {!reducedMotion && (
+                            <motion.div
+                              key={`trail-${selectedCardObj.id}`}
+                              initial={{ opacity: 0.48, y: 42, scale: 0.88 }}
+                              animate={{ opacity: 0, y: 0, scale: 1 }}
+                              transition={{ duration: 0.42, ease: CINEMATIC_EASE }}
+                              className="will-change-transform pointer-events-none absolute inset-0 rounded-xl border-2 border-[#32E6C5] bg-[#32E6C5]/25"
+                            />
                           )}
-                        </motion.div>
+                          <motion.div
+                            key={`summoned-${selectedCardObj.id}`}
+                            initial={
+                              reducedMotion ? false : { y: 36, scale: 0.9, opacity: 0 }
+                            }
+                            animate={{ y: 0, scale: 1, opacity: 1 }}
+                            transition={CARD_SPRING}
+                            className={`will-change-transform relative w-full h-full rounded-xl overflow-hidden ${
+                              selectedCardObj[state.trait] >= 95
+                                ? 'ring-2 ring-[#F5A623]'
+                                : 'ring-2 ring-[#32E6C5]'
+                            }`}
+                          >
+                            <GodArt card={selectedCardObj} activeTrait={state.trait} />
+                            <div
+                              className={`absolute bottom-2 left-2 px-2 py-0.5 rounded-lg border ${traitTheme.badgeBg} ${traitTheme.badgeBorder} ${traitTheme.textClass} text-sm font-black tabular-nums shadow-lg`}
+                            >
+                              {traitTheme.label} {selectedCardObj[state.trait]}
+                            </div>
+                            {selectedRelicObj && (
+                              <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-[#0D1110]/90 border border-[#F5A623] text-[10px] font-black text-[#F5A623] shadow-lg">
+                                ✦ {getRelicTileTag(selectedRelicObj.id, state.trait)}
+                              </div>
+                            )}
+                          </motion.div>
+                        </div>
                       ) : (
-                        <div className="w-full h-full rounded-xl border-2 border-dashed border-[#32E6C5]/30 bg-[#141918]/45 flex flex-col items-center justify-center p-4 text-center gap-1.5">
-                          <Swords className="w-6 h-6 text-[#32E6C5]/50" aria-hidden="true" />
-                          <span className="text-xs font-black uppercase tracking-wider text-[#8C9895]">
-                            Pick Card
-                          </span>
+                        /* Recessed, Beveled Obsidian Pedestal with Chamfered Corners & Etched Rune Sigil */
+                        <div
+                          className="relative w-full h-full p-[1.5px] bg-gradient-to-b from-[#3A4A46] via-[#1C2725] to-[#32E6C5]/55"
+                          style={{
+                            clipPath:
+                              'polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px)',
+                          }}
+                        >
+                          <div
+                            className="relative w-full h-full bg-gradient-to-b from-[#0E1615] via-[#0B1110] to-[#080D0C] flex flex-col items-center justify-center p-4 text-center overflow-hidden"
+                            style={{
+                              clipPath:
+                                'polygon(11px 0, calc(100% - 11px) 0, 100% 11px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 11px 100%, 0 calc(100% - 11px), 0 11px)',
+                              boxShadow: 'inset 0 0 32px rgba(50, 230, 197, 0.16)',
+                            }}
+                          >
+                            {/* Subtle Etched Geometric Rune SVG Sigil */}
+                            <svg
+                              viewBox="0 0 180 260"
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-2 w-[calc(100%-16px)] h-[calc(100%-16px)] text-[#32E6C5]/22"
+                              fill="none"
+                            >
+                              <rect
+                                x="6"
+                                y="6"
+                                width="168"
+                                height="248"
+                                rx="8"
+                                stroke="currentColor"
+                                strokeWidth="1"
+                                strokeDasharray="4 4"
+                              />
+                              <circle cx="90" cy="130" r="54" stroke="currentColor" strokeWidth="1" />
+                              <circle cx="90" cy="130" r="38" stroke="currentColor" strokeWidth="0.8" />
+                              <polygon
+                                points="90,58 140,130 90,202 40,130"
+                                stroke="currentColor"
+                                strokeWidth="0.9"
+                              />
+                              <line x1="90" y1="22" x2="90" y2="238" stroke="currentColor" strokeWidth="0.7" />
+                              <line x1="22" y1="130" x2="158" y2="130" stroke="currentColor" strokeWidth="0.7" />
+                            </svg>
+
+                            <span className="relative z-10 font-grotesk text-xs sm:text-sm font-black uppercase tracking-[0.2em] leading-snug text-[#DCE5E2]">
+                              SELECT
+                              <br />A DEITY
+                            </span>
+                          </div>
                         </div>
                       )}
                     </div>
+
+                    {/* Pre-Lock-In Class Matchup Hint (Advantage & Weakness) */}
+                    {selectedCardObj && !state.myLocked && (
+                      <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-black">
+                        <span className="px-2 py-0.5 rounded-full bg-[#102320] border border-[#32E6C5]/60 text-[#32E6C5]">
+                          Strong vs {CLASS_META[selectedCardObj.godClass].beats} (+8)
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#251312] border border-[#F26457]/60 text-[#F26457]">
+                          Weak vs {CLASS_META[selectedCardObj.godClass].weak}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
-                  {/* CENTER VS CORE */}
-                  <div className="flex flex-col items-center gap-2 relative">
-                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#141918] border-2 border-[#E8A838] flex items-center justify-center font-grotesk font-black text-base text-[#E8A838] shadow-[0_0_24px_rgba(232,168,56,0.25)]">
-                      VS
+                  {/* SCULPTED METALLIC/OBSIDIAN VS CORE ENCIRCLED BY RUNE RING */}
+                  <div className="relative z-10 flex flex-col items-center justify-center">
+                    <div className="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
+                      <svg
+                        viewBox="0 0 120 120"
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-0 w-full h-full text-[#B8A98B]/45 ${
+                          reducedMotion ? '' : 'animate-[spin_55s_linear_infinite]'
+                        }`}
+                        fill="none"
+                      >
+                        <circle cx="60" cy="60" r="54" stroke="currentColor" strokeWidth="1.2" />
+                        <circle
+                          cx="60"
+                          cy="60"
+                          r="46"
+                          stroke="currentColor"
+                          strokeWidth="1"
+                          strokeDasharray="3 5"
+                        />
+                        {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+                          <line
+                            key={deg}
+                            x1="60"
+                            y1="6"
+                            x2="60"
+                            y2="13"
+                            stroke="currentColor"
+                            strokeWidth="1.5"
+                            transform={`rotate(${deg} 60 60)`}
+                          />
+                        ))}
+                      </svg>
+                      <div className="relative w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-full p-[3px] bg-gradient-to-b from-[#697572] via-[#1C2322] to-[#0B0F0E] border border-white/25 shadow-[0_0_28px_rgba(0,0,0,0.9)] flex items-center justify-center">
+                        <div className="w-full h-full rounded-full bg-gradient-to-b from-[#171E1D] to-[#0B100F] border border-[#F5A623]/45 flex items-center justify-center">
+                          <span className="font-grotesk font-black text-xl sm:text-2xl tracking-wider text-[#F3F6F5] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+                            VS
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
-                  {/* OPPONENT ALTAR PEDESTAL */}
-                  <div className="flex flex-col items-center gap-1.5">
-                    <div className="flex items-center gap-1.5 min-h-[20px]">
-                      <span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#E8A838]">
-                        {opponentName}
-                      </span>
+                  {/* RIGHT PEDESTAL: ATLASBOT (Stacked READY gold pill above —{ ATLASBOT }— + Burnished Gold CardBack) */}
+                  <div className="relative z-10 flex flex-col items-center gap-2">
+                    <div className="min-h-[36px] flex flex-col items-center justify-end gap-1">
                       {state.oppLocked && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-[#241C0E] border border-[#E8A838] text-[8px] font-black text-[#E8A838]">
-                          READY!
+                        <span className="px-3 py-0.5 rounded-full bg-[#241B0D] border border-[#F5A623] text-[10px] font-black uppercase tracking-wider text-[#F5A623] shadow-[0_0_12px_rgba(245,166,35,0.35)]">
+                          READY
                         </span>
                       )}
+                      <div className="flex items-center gap-2">
+                        <span className="hidden sm:block w-5 h-[1px] bg-gradient-to-r from-transparent to-[#F5A623]/70" />
+                        <span className="text-[11px] font-mono font-black uppercase tracking-[0.18em] text-[#F5A623]">
+                          —&#123; {opponentName.toUpperCase()} &#125;—
+                        </span>
+                        <span className="hidden sm:block w-5 h-[1px] bg-gradient-to-l from-transparent to-[#F5A623]/70" />
+                      </div>
                     </div>
 
                     <div className="relative w-36 sm:w-44 xl:w-48 aspect-[2/3]">
@@ -3318,14 +4010,20 @@ export function GodsTrumpClashBoard({
                         <motion.div
                           initial={reducedMotion ? false : { y: -24, opacity: 0.4, scale: 0.9 }}
                           animate={{ y: 0, opacity: 1, scale: 1 }}
-                          transition={SPRING_HAND}
+                          transition={CARD_SPRING}
                           className="will-change-transform w-full h-full rounded-xl"
+                          style={{
+                            filter: 'drop-shadow(0 0 24px rgba(245, 166, 35, 0.45))',
+                          }}
                         >
                           <CardBack variant="amber" />
                         </motion.div>
                       ) : (
-                        <div className="w-full h-full rounded-xl border-2 border-dashed border-[#E8A838]/30 bg-[#141918]/45 flex flex-col items-center justify-center p-4 text-center">
-                          <span className="text-xs font-black uppercase tracking-wider text-[#8C9895]">
+                        <div
+                          className="w-full h-full rounded-2xl border border-[#F5A623]/30 bg-gradient-to-b from-[#16130D] to-[#0C0B08] flex flex-col items-center justify-center p-4 text-center"
+                          style={{ boxShadow: 'inset 0 0 24px rgba(245, 166, 35, 0.08)' }}
+                        >
+                          <span className="text-xs font-black uppercase tracking-[0.18em] text-[#8C9895]">
                             Choosing…
                           </span>
                         </div>
@@ -3334,132 +4032,173 @@ export function GodsTrumpClashBoard({
                   </div>
                 </div>
 
-                {/* Replay Last Clash Button */}
-                <div className="min-h-[28px] flex items-center justify-center">
-                  {state.lastResolution && clashPhase === 'idle' && (
-                    <button
-                      type="button"
-                      onClick={handleReplayLastClash}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#141918] hover:bg-[#1C2422] border border-[#E8A838]/40 text-[11px] font-bold text-[#E8A838] cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                      Replay R{state.lastResolution.round}
-                    </button>
-                  )}
-                </div>
-
-                {/* Centered Lock-In CTA */}
-                <motion.button
-                  type="button"
-                  whileHover={
-                    selectedCardObj && !state.myLocked && !state.winner && !reducedMotion
-                      ? { scale: 1.03 }
-                      : undefined
-                  }
-                  whileTap={
-                    selectedCardObj && !state.myLocked && !state.winner && !reducedMotion
-                      ? { scale: 0.96 }
-                      : undefined
-                  }
-                  disabled={!selectedCardObj || state.myLocked || Boolean(state.winner)}
-                  onClick={handleClashSubmit}
-                  className="will-change-transform h-11 px-8 rounded-full bg-gradient-to-r from-[#32E6C5] to-[#E8A838] disabled:from-[#141918] disabled:to-[#141918] disabled:text-[#8C9895] disabled:border disabled:border-[#252D2B] text-[#0D1110] font-grotesk font-black text-xs sm:text-sm tracking-wider uppercase shadow-lg cursor-pointer disabled:cursor-default"
-                >
-                  {state.myLocked
-                    ? `LOCKED · WAITING FOR ${opponentName.toUpperCase()}…`
-                    : selectedCardObj
-                      ? `LOCK IN · ${selectedCardObj.name.toUpperCase()}${selectedRelicObj ? ` + ${getRelicTileTag(selectedRelicObj.id, state.trait)}` : ''}`
-                      : `SELECT A DEITY (${traitTheme.label})`}
-                </motion.button>
-              </div>
-              )}
-
-              {/* RIGHT WING: BOT / OPPONENT HUD */}
-              <aside className="rounded-2xl bg-[#141918]/85 border border-[#E8A838]/40 p-4 flex flex-row lg:flex-col items-center lg:items-end justify-between gap-3 text-right">
-                <div className="relative">
-                  <div className="flex items-center lg:justify-end gap-2">
-                    {oppStreak >= 2 && (
-                      <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#F26457] to-[#E8A838] text-[#0D1110] text-[9px] font-black">
-                        <Flame className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
-                        {oppStreak >= 3 ? `${oppStreak}×` : '2×'}
-                      </span>
-                    )}
-                    <span className="text-xs font-black uppercase tracking-[0.2em] text-[#E8A838]">
-                      {opponentName}
-                    </span>
-                  </div>
-
-                  <div className="relative mt-1 flex items-baseline lg:justify-end gap-2">
-                    <span className="text-xs font-bold text-[#8C9895]">PTS</span>
-                    <AnimatePresence mode="popLayout" initial={false}>
-                      <motion.div
-                        key={`opp-score-${oppScore}`}
-                        initial={{ y: 14, opacity: 0 }}
-                        animate={{ y: 0, opacity: 1 }}
-                        exit={{ y: -14, opacity: 0 }}
-                        transition={SPRING_POP}
-                        className="font-grotesk text-4xl sm:text-5xl font-black text-[#E8A838] tabular-nums leading-none"
-                      >
-                        {oppScore}
-                      </motion.div>
-                    </AnimatePresence>
-
-                    <AnimatePresence>
-                      {scorePop && scorePop.role === oppRole && (
-                        <motion.span
-                          key={scorePop.key}
-                          initial={{ y: 6, scale: 0.7, opacity: 0 }}
-                          animate={{ y: -18, scale: 1.1, opacity: 1 }}
-                          exit={{ y: -32, opacity: 0 }}
-                          transition={{ duration: 0.6 }}
-                          className="will-change-transform pointer-events-none absolute -top-2 right-14 px-2 py-0.5 rounded-full bg-[#E8A838] text-[#0D1110] text-xs font-black shadow-lg"
-                        >
-                          +{scorePop.delta}
-                        </motion.span>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                </div>
-
-                <div className="flex flex-col items-end gap-2 w-auto lg:w-full">
-                  <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1110]/80 border border-[#252D2B]">
-                    <div className="text-[11px] font-bold text-[#F3F6F5] tabular-nums text-right">
-                      <div>
-                        {state.oppDeckCount} <span className="text-[#8C9895]">deck</span>
-                      </div>
-                      <div className="text-[10px] text-[#8C9895]">
-                        {state.oppHandCount} hand · {state.oppRelicCount} relics
-                      </div>
-                    </div>
-                    <div className="w-6 shrink-0">
-                      <CardBack variant="amber" />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-end gap-1.5 w-full">
-                    <button
-                      type="button"
-                      onClick={() => setShowWheel(true)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0D1110] hover:bg-[#1B2220] border border-[#E8A838]/40 text-[11px] font-bold text-[#E8A838] transition-colors cursor-pointer"
-                    >
-                      <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-                      +8 Wheel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowLog((v) => !v)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
-                        showLog
-                          ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
-                          : 'bg-[#0D1110] hover:bg-[#1B2220] border-[#252D2B] text-[#8C9895] hover:text-[#F3F6F5]'
+                {/* CHAMFERED BOTTOM ACTION CTA BAR */}
+                <div className="pt-2 flex justify-center w-full">
+                  <motion.button
+                    type="button"
+                    whileHover={
+                      stage === 'play' && selectedCardObj && !state.myLocked && !state.winner && !reducedMotion
+                        ? { scale: 1.03 }
+                        : undefined
+                    }
+                    whileTap={
+                      stage === 'play' && selectedCardObj && !state.myLocked && !state.winner && !reducedMotion
+                        ? { scale: 0.97 }
+                        : undefined
+                    }
+                    disabled={stage !== 'play' || !selectedCardObj || state.myLocked || Boolean(state.winner)}
+                    onClick={handleClashSubmit}
+                    className="will-change-transform relative p-[1.5px] transition-all cursor-pointer disabled:cursor-default"
+                    style={{
+                      background: state.myLocked
+                        ? 'rgba(50, 230, 197, 0.55)'
+                        : selectedCardObj
+                          ? 'linear-gradient(90deg, #32E6C5 0%, #A7FCEE 50%, #32E6C5 100%)'
+                          : 'linear-gradient(90deg, rgba(50,230,197,0.35) 0%, rgba(50,230,197,0.85) 50%, rgba(50,230,197,0.35) 100%)',
+                      clipPath:
+                        'polygon(16px 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 16px 100%, 0 50%)',
+                      filter: selectedCardObj && !state.myLocked
+                        ? 'drop-shadow(0 0 18px rgba(50, 230, 197, 0.5))'
+                        : 'drop-shadow(0 0 12px rgba(50, 230, 197, 0.22))',
+                    }}
+                  >
+                    <div
+                      className={`relative overflow-hidden h-11 sm:h-12 px-8 sm:px-12 flex items-center justify-center gap-2 font-grotesk font-black text-xs sm:text-sm tracking-[0.14em] uppercase ${
+                        state.myLocked
+                          ? 'bg-[#0F2420] text-[#32E6C5]'
+                          : selectedCardObj
+                            ? 'bg-[#32E6C5] text-[#071310]'
+                            : 'bg-gradient-to-b from-[#111C1A] to-[#0B1211] text-[#E6F4F1]'
                       }`}
+                      style={{
+                        clipPath:
+                          'polygon(15px 0, calc(100% - 15px) 0, 100% 50%, calc(100% - 15px) 100%, 15px 100%, 0 50%)',
+                      }}
                     >
-                      <History className="w-3.5 h-3.5" aria-hidden="true" />
-                      Log ({roundLog.length})
-                    </button>
-                  </div>
+                      {!reducedMotion && selectedCardObj && !state.myLocked && (
+                        <span
+                          aria-hidden="true"
+                          className="animate-button-sheen pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+                        />
+                      )}
+                      {/* Subtle Bottom Light Reflection */}
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-12 bottom-0 h-[2px] bg-[#32E6C5]/75 blur-[1px]"
+                      />
+
+                      {state.myLocked ? (
+                        <span className="relative z-10">
+                          LOCKED · WAITING FOR {opponentName.toUpperCase()}…
+                        </span>
+                      ) : selectedCardObj ? (
+                        <span className="relative z-10">
+                          LOCK IN {selectedCardObj.name.toUpperCase()} ({traitTheme.label})
+                        </span>
+                      ) : (
+                        <span className="relative z-10">
+                          CHOOSE A DEITY FROM HAND ({traitTheme.label})
+                        </span>
+                      )}
+                    </div>
+                  </motion.button>
                 </div>
-              </aside>
+              </div>
+                );
+              })()}
+
+              {/* RIGHT WING: Clean Vertical Stack — ATLASBOT -> Streak Pill (below name) -> Pure Drop-Shadow Score -> LAST 5 ROUNDS */}
+              <div className="hidden lg:flex flex-col items-center justify-center gap-1.5 relative select-none">
+                <span className="text-xs font-extrabold tracking-[0.22em] text-[#F5A623]">
+                  {opponentName.toUpperCase()}
+                </span>
+
+                {oppStreak >= 2 && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#241812] border border-[#F5A623]/55 text-[10px] font-black tracking-wider text-[#F5A623]">
+                    <Flame className="w-3 h-3 fill-[#F5A623] text-[#F5A623]" aria-hidden="true" />
+                    {oppStreak}× STREAK
+                  </span>
+                )}
+
+                <div className="relative flex items-center justify-center py-0.5">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.div
+                      key={`opp-score-${oppScore}`}
+                      initial={{ y: 18, scale: 0.92, opacity: 0 }}
+                      animate={{ y: 0, scale: 1, opacity: 1 }}
+                      exit={{ y: -18, scale: 0.92, opacity: 0 }}
+                      transition={CARD_SPRING}
+                      style={{
+                        textShadow:
+                          oppStreak >= 3
+                            ? '0 0 28px rgba(245, 166, 35, 0.7), 0 0 12px rgba(242, 100, 87, 0.4)'
+                            : '0 0 24px rgba(245, 166, 35, 0.55)',
+                        filter: 'drop-shadow(0 0 10px rgba(245, 166, 35, 0.35))',
+                      }}
+                      className="will-change-transform relative z-10 text-6xl md:text-7xl font-black font-mono tabular-nums text-[#F5A623] leading-none"
+                    >
+                      {oppScore}
+                    </motion.div>
+                  </AnimatePresence>
+
+                  {/* Floating +delta brief toast (1.2s upward fade, unmounts cleanly) */}
+                  <AnimatePresence>
+                    {scorePop && scorePop.role === oppRole && (
+                      <motion.span
+                        key={scorePop.key}
+                        initial={{ y: 0, scale: 0.9, opacity: 1 }}
+                        animate={{ y: -34, scale: 1.05, opacity: 0 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 1.2, ease: CINEMATIC_EASE }}
+                        className="will-change-transform pointer-events-none z-20 absolute -top-2 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#F5A623] text-[#0D1110] text-xs font-black whitespace-nowrap"
+                      >
+                        +{scorePop.delta}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Sleek LAST 5 ROUNDS Pill Strips (3px colored left accent bar) */}
+                {roundLog.length > 0 && (
+                  <div className="w-full max-w-[180px] space-y-1.5 pt-2">
+                    <div className="text-[9px] font-black uppercase tracking-widest text-[#8C9895] text-center">
+                      LAST 5 ROUNDS
+                    </div>
+                    {roundLog
+                      .slice(-5)
+                      .reverse()
+                      .map((entry) => {
+                        const won = entry.winner === oppRole;
+                        const tied = entry.winner === 'draw';
+                        const accentColor = won ? '#F5A623' : tied ? '#8C9895' : '#F26457';
+                        return (
+                          <div
+                            key={`r-hist-${entry.round}`}
+                            className="relative overflow-hidden bg-white/[0.04] border border-white/10 rounded-md pl-2.5 pr-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-0 top-0 bottom-0 w-[3px]"
+                              style={{ backgroundColor: accentColor }}
+                            />
+                            <span className="text-[#DCE5E2] truncate">
+                              R{entry.round} {entry.cards[oppRole].name}{' '}
+                              <span className="text-[#8C9895]">·</span>{' '}
+                              <span style={{ color: accentColor }}>
+                                {won ? 'W' : tied ? 'T' : 'L'}
+                              </span>
+                            </span>
+                            {won && entry.pointsAwarded > 0 && (
+                              <span className="text-[#32E6C5] font-black shrink-0">
+                                +{entry.pointsAwarded}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* FULL-WIDTH BOTTOM TRAY: Left 55% (4 Deity Cards) | Right 45% (Mobile Hero Relic + 7 Relics in 1 Row) */}
@@ -3475,52 +4214,67 @@ export function GodsTrumpClashBoard({
                       hoveredChoiceTrait &&
                       bestCardByTrait[hoveredChoiceTrait].cardId === card.id
                   );
-                  const inactiveStats = ALL_TRAITS.filter((t) => t !== handDisplayTrait)
-                    .map((t) => `${TRAIT_THEME[t].label} ${card[t]}`)
-                    .join(' · ');
 
                   return (
                     <div key={card.id} className="min-w-0 flex flex-col items-center overflow-visible">
+                      {/* Centered Top Tab cleanly ABOVE Card Artwork (never covers card's +8 vs / Weak: header) */}
+                      <div className="w-full mb-1.5 flex items-center justify-center gap-1.5 min-h-[24px]">
+                        {isTitan && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#E8A838] to-[#FDE047] text-[#0D1110] text-[8px] font-black tracking-wider shadow">
+                            ★ TITAN
+                          </span>
+                        )}
+                        <div
+                          className={`px-2.5 py-0.5 rounded-full border ${handDisplayTheme.badgeBg} ${handDisplayTheme.badgeBorder} ${handDisplayTheme.textClass} text-xs font-black tabular-nums leading-none shadow`}
+                        >
+                          {handDisplayTheme.icon} {heroStat}
+                        </div>
+                        {isSelected && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-[#32E6C5] text-[#0D1110] text-[8px] font-black tracking-wider shadow">
+                            PICKED
+                          </span>
+                        )}
+                      </div>
+
                       <motion.div
                         initial={reducedMotion ? false : { opacity: 0, y: 14 }}
                         animate={{
-                          opacity: isSelected ? 0.25 : 1,
-                          y: isSelected || isPreviewPeak ? -6 : 0,
+                          opacity: 1,
+                          y: isSelected || isPreviewPeak ? -12 : 0,
+                          scale: isSelected || isPreviewPeak ? 1.03 : 1,
+                          rotate: 0,
                         }}
                         whileHover={
+                          stage === 'play' &&
                           !state.myLocked &&
                           !state.winner &&
                           !isSelected &&
-                          state.pendingTraitChooser === null &&
-                          oppPickStage === 'idle' &&
                           !reducedMotion
-                            ? { y: -10, scale: 1.03, zIndex: 20 }
+                            ? { y: -12, scale: 1.045, rotate: 0, zIndex: 20 }
                             : undefined
                         }
                         whileTap={
+                          stage === 'play' &&
                           !state.myLocked &&
                           !state.winner &&
-                          state.pendingTraitChooser === null &&
-                          oppPickStage === 'idle' &&
                           !reducedMotion
                             ? { scale: 0.97 }
                             : undefined
                         }
-                        transition={SPRING_HAND}
+                        transition={CARD_SPRING}
                         onHoverStart={() => {
                           if (
+                            stage === 'play' &&
                             !state.myLocked &&
                             !state.winner &&
-                            !isSelected &&
-                            state.pendingTraitChooser === null &&
-                            oppPickStage === 'idle'
+                            !isSelected
                           ) {
                             soundEngine.cardRustle();
                           }
                         }}
                         onClick={() => handleSelectHandCard(card.id)}
                         onDoubleClick={() => setInspectCard(card)}
-                        className={`will-change-transform relative w-full rounded-xl cursor-pointer overflow-hidden ${
+                        className={`group will-change-transform relative w-full rounded-xl cursor-pointer overflow-visible ${
                           isSelected
                             ? 'ring-2 ring-[#32E6C5]'
                             : isPreviewPeak
@@ -3530,40 +4284,46 @@ export function GodsTrumpClashBoard({
                                 : ''
                         }`}
                       >
-                        <GodArt card={card} activeTrait={handDisplayTrait} />
+                        {/* Pure opacity GPU teal glow on hover / selected */}
+                        <div
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute -inset-1.5 rounded-2xl transition-opacity duration-200 ${
+                            isSelected
+                              ? 'opacity-100'
+                              : 'opacity-0 group-hover:opacity-100'
+                          }`}
+                          style={{
+                            background:
+                              'radial-gradient(circle, rgba(50, 230, 197, 0.36) 0%, transparent 74%)',
+                          }}
+                        />
 
-                        {isTitan && !reducedMotion && (
-                          <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                            <div className="titan-holo-foil absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/35 to-transparent" />
-                          </div>
-                        )}
+                        <div className="relative rounded-xl overflow-hidden">
+                          <GodArt card={card} activeTrait={handDisplayTrait} />
 
-                        {isTitan && !isSelected && (
-                          <span className="pointer-events-none absolute top-2 left-2 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#E8A838] to-[#FDE047] text-[#0D1110] text-[8px] font-black tracking-wider shadow">
-                            ★ TITAN
-                          </span>
-                        )}
+                          {/* Subtle diagonal specular gloss sweep on magnetic hover */}
+                          {!reducedMotion && (
+                            <div
+                              aria-hidden="true"
+                              className="card-specular-gloss pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent"
+                            />
+                          )}
 
-                        {!isSelected && (
-                          <div
-                            className={`pointer-events-none absolute top-2 right-2 px-2 py-0.5 rounded-lg border ${handDisplayTheme.badgeBg} ${handDisplayTheme.badgeBorder} ${handDisplayTheme.textClass} text-xs sm:text-sm font-black tabular-nums leading-none shadow-lg`}
-                          >
-                            {handDisplayTheme.icon} {heroStat}
-                          </div>
-                        )}
+                          {isTitan && !reducedMotion && (
+                            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                              <div className="titan-holo-foil absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/35 to-transparent" />
+                            </div>
+                          )}
+                        </div>
                       </motion.div>
-
-                      <div className="w-full px-1 mt-1.5 text-center text-[9px] sm:text-[10px] font-semibold text-[#8C9895]/80 tabular-nums truncate">
-                        {inactiveStats}
-                      </div>
                     </div>
                   );
                 })}
               </div>
 
-              {/* RIGHT 45%: Mobile Hero Relic Spotlight + All 7 Relics in ONE Row */}
+              {/* RIGHT 45%: Hero Relic Spotlight + All 7 Relics in ONE Row */}
               <div className="flex flex-col gap-2.5 min-w-0">
-                <div className="block lg:hidden">{renderHeroRelicCard()}</div>
+                <div>{renderHeroRelicCard()}</div>
 
                 <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-[#E8A838]">
                   <span className="inline-flex items-center gap-1.5">
@@ -3586,40 +4346,85 @@ export function GodsTrumpClashBoard({
                       const powerTag = getRelicTileTag(rid, state.trait);
 
                       return (
-                        <motion.button
-                          key={rid}
-                          type="button"
-                          disabled={state.myLocked || Boolean(state.winner)}
-                          whileHover={reducedMotion ? undefined : { y: -4, scale: 1.05 }}
-                          whileTap={reducedMotion ? undefined : { scale: 0.95 }}
-                          transition={SPRING_HAND}
-                          onMouseEnter={() => setHoveredRelicId(rid)}
-                          onMouseLeave={() =>
-                            setHoveredRelicId((cur) => (cur === rid ? null : cur))
-                          }
-                          onFocus={() => setHoveredRelicId(rid)}
-                          onBlur={() =>
-                            setHoveredRelicId((cur) => (cur === rid ? null : cur))
-                          }
-                          onClick={() => handleToggleRelic(rid)}
-                          aria-pressed={active}
-                          aria-label={`${relic.name}: ${relic.description}`}
-                          className={`will-change-transform relative w-full rounded-xl overflow-hidden cursor-pointer disabled:opacity-45 ${
-                            active
-                              ? 'ring-2 ring-[#32E6C5] -translate-y-1'
-                              : 'ring-1 ring-[#E8A838]/40 hover:ring-[#E8A838]'
-                          }`}
-                        >
-                          <RelicArt relic={relic} />
-                          <span className="absolute inset-x-0 bottom-0 bg-[#0D1110]/90 py-0.5 text-center text-[8px] font-black tracking-tight text-[#E8A838] truncate px-0.5">
-                            {powerTag}
-                          </span>
-                          {active && (
-                            <span className="absolute top-1 right-1 px-1 rounded bg-[#32E6C5] text-[#0D1110] text-[7px] font-black">
-                              ON
-                            </span>
+                        <div key={rid} className="relative">
+                          {/* Soft pulsing gold outer ring on equipped Relic (GPU opacity only) */}
+                          {active && !reducedMotion && (
+                            <motion.div
+                              aria-hidden="true"
+                              animate={{ opacity: [0.45, 0.9, 0.45] }}
+                              transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+                              className="pointer-events-none absolute -inset-1 rounded-2xl border-2 border-[#E8A838]"
+                            />
                           )}
-                        </motion.button>
+
+                          <motion.button
+                            type="button"
+                            disabled={stage !== 'play' || state.myLocked || Boolean(state.winner)}
+                            whileHover={reducedMotion ? undefined : { y: -4, scale: 1.05 }}
+                            whileTap={reducedMotion ? undefined : { scale: 0.95 }}
+                            transition={CARD_SPRING}
+                            onMouseEnter={() => setHoveredRelicId(rid)}
+                            onMouseLeave={() =>
+                              setHoveredRelicId((cur) => (cur === rid ? null : cur))
+                            }
+                            onFocus={() => setHoveredRelicId(rid)}
+                            onBlur={() =>
+                              setHoveredRelicId((cur) => (cur === rid ? null : cur))
+                            }
+                            onPointerDown={() => {
+                              longPressTriggeredRef.current = false;
+                              if (longPressTimerRef.current !== null) {
+                                window.clearTimeout(longPressTimerRef.current);
+                              }
+                              longPressTimerRef.current = window.setTimeout(() => {
+                                longPressTriggeredRef.current = true;
+                                setHoveredRelicId(rid);
+                              }, 350);
+                            }}
+                            onPointerUp={() => {
+                              if (longPressTimerRef.current !== null) {
+                                window.clearTimeout(longPressTimerRef.current);
+                                longPressTimerRef.current = null;
+                              }
+                              if (longPressTriggeredRef.current) {
+                                window.setTimeout(() => {
+                                  setHoveredRelicId((cur) => (cur === rid ? null : cur));
+                                }, 1400);
+                              }
+                            }}
+                            onPointerCancel={() => {
+                              if (longPressTimerRef.current !== null) {
+                                window.clearTimeout(longPressTimerRef.current);
+                                longPressTimerRef.current = null;
+                              }
+                              setHoveredRelicId((cur) => (cur === rid ? null : cur));
+                            }}
+                            onClick={() => {
+                              if (longPressTriggeredRef.current) {
+                                longPressTriggeredRef.current = false;
+                                return;
+                              }
+                              handleToggleRelic(rid);
+                            }}
+                            aria-pressed={active}
+                            aria-label={`${relic.name}: ${relic.description}`}
+                            className={`will-change-transform relative w-full rounded-xl overflow-hidden cursor-pointer disabled:opacity-45 ${
+                              active
+                                ? 'ring-2 ring-[#32E6C5] -translate-y-1'
+                                : 'ring-1 ring-[#E8A838]/40 hover:ring-[#E8A838]'
+                            }`}
+                          >
+                            <RelicArt relic={relic} />
+                            <span className="absolute inset-x-0 bottom-0 bg-[#0D1110]/90 py-0.5 text-center text-[8px] font-black tracking-tight text-[#E8A838] truncate px-0.5">
+                              {powerTag}
+                            </span>
+                            {active && (
+                              <span className="absolute top-1 right-1 px-1 rounded bg-[#32E6C5] text-[#0D1110] text-[7px] font-black">
+                                ON
+                              </span>
+                            )}
+                          </motion.button>
+                        </div>
                       );
                     })
                   )}
@@ -3643,53 +4448,340 @@ export function GodsTrumpClashBoard({
         )}
       </motion.div>
 
-      {/* Class Wheel (+8) Modal */}
+      {/* Interactive Class Help (+8) Modal — SVG Class Advantage Diagram + Text Cheat Sheet */}
       <AnimatePresence>
-        {showWheel && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowWheel(false)}
-            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          >
-            <motion.div
-              initial={{ scale: 0.92, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.94, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="max-w-sm w-full rounded-[20px] bg-[#141918] border-2 border-[#E8A838]/55 p-5 space-y-3 text-center shadow-2xl"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-grotesk font-extrabold text-sm uppercase tracking-wider text-[#E8A838]">
-                  6-Class Advantage (+8)
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowWheel(false)}
-                  aria-label="Close wheel"
-                  className="text-[#8C9895] hover:text-[#F3F6F5] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+        {showWheel && (() => {
+          const highlightedClass = hoveredHelpClass ?? pinnedHelpClass ?? null;
+          const highlightedMatchup = highlightedClass
+            ? CLASS_MATCHUPS.find((m) => m.id === highlightedClass) ?? null
+            : null;
+          const cx = 160;
+          const cy = 160;
+          const radius = 104;
 
-              <div className="space-y-1.5 text-xs">
-                {CLASS_WHEEL.map((c) => (
-                  <div
-                    key={c.id}
-                    className="flex items-center justify-between rounded-xl bg-[#0D1110] border border-[#252D2B] px-3 py-2"
-                  >
-                    <span className="font-extrabold" style={{ color: c.color }}>
-                      {c.name}
-                    </span>
-                    <span className="text-[#32E6C5] font-bold">+8 vs {c.beats}</span>
+          return (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2, ease: CINEMATIC_EASE }}
+              onClick={() => setShowWheel(false)}
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+            >
+              <motion.div
+                initial={reducedMotion ? false : { scale: 0.94, y: 8, opacity: 0 }}
+                animate={{ scale: 1, y: 0, opacity: 1 }}
+                exit={reducedMotion ? { opacity: 0 } : { scale: 0.95, y: 8, opacity: 0 }}
+                transition={{ duration: 0.24, ease: CINEMATIC_EASE }}
+                onClick={(e) => e.stopPropagation()}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Class Help (+8)"
+                className="will-change-transform max-w-3xl w-full rounded-[24px] bg-[#101615]/95 border-2 border-[#E8A838]/55 p-5 sm:p-6 shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto"
+              >
+                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+                  <div>
+                    <h3 className="font-grotesk font-black text-base sm:text-lg uppercase tracking-wider text-[#E8A838]">
+                      Class Help (+8)
+                    </h3>
+                    <p className="text-xs text-[#8C9895]">
+                      Hover or tap any class node to inspect its +8 advantage and weakness
+                    </p>
                   </div>
-                ))}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowWheel(false)}
+                    aria-label="Close Class Help"
+                    className="w-8 h-8 rounded-full bg-[#18201E] hover:bg-[#232D2A] border border-white/10 flex items-center justify-center text-[#8C9895] hover:text-[#F3F6F5] transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                  {/* LEFT SIDE: Interactive SVG Class Advantage Diagram */}
+                  <div className="relative mx-auto w-[280px] sm:w-[320px] aspect-square select-none">
+                    <svg viewBox="0 0 320 320" className="w-full h-full overflow-visible">
+                      <defs>
+                        <marker
+                          id="help-arrow-muted"
+                          viewBox="0 0 10 10"
+                          refX="8"
+                          refY="5"
+                          markerWidth="5.5"
+                          markerHeight="5.5"
+                          orient="auto-start-reverse"
+                        >
+                          <path d="M0 1.5 L9 5 L0 8.5 z" fill="rgba(140,152,149,0.55)" />
+                        </marker>
+                        <marker
+                          id="help-arrow-mint"
+                          viewBox="0 0 10 10"
+                          refX="8"
+                          refY="5"
+                          markerWidth="6.5"
+                          markerHeight="6.5"
+                          orient="auto-start-reverse"
+                        >
+                          <path d="M0 1.2 L9.5 5 L0 8.8 z" fill="#32E6C5" />
+                        </marker>
+                        <marker
+                          id="help-arrow-coral"
+                          viewBox="0 0 10 10"
+                          refX="8"
+                          refY="5"
+                          markerWidth="6.5"
+                          markerHeight="6.5"
+                          orient="auto-start-reverse"
+                        >
+                          <path d="M0 1.2 L9.5 5 L0 8.8 z" fill="#F26457" />
+                        </marker>
+                      </defs>
+
+                      {/* Outer subtle ring */}
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={radius}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.06)"
+                        strokeWidth="1.5"
+                        strokeDasharray="4 6"
+                      />
+
+                      {/* Curved directional arrows pointing from attacker -> target (+8) */}
+                      {CLASS_MATCHUPS.map((entry, idx) => {
+                        const targetIdx = CLASS_MATCHUPS.findIndex((m) => m.id === entry.beats);
+                        const a1 = -Math.PI / 2 + (idx * 2 * Math.PI) / 6;
+                        const a2 = -Math.PI / 2 + (targetIdx * 2 * Math.PI) / 6;
+                        let delta = a2 - a1;
+                        if (delta <= 0) delta += 2 * Math.PI;
+                        const pad = 0.29;
+                        const startA = a1 + pad;
+                        const endA = a1 + delta - pad;
+                        const midA = a1 + delta / 2;
+
+                        const sx = cx + radius * Math.cos(startA);
+                        const sy = cy + radius * Math.sin(startA);
+                        const ex = cx + radius * Math.cos(endA);
+                        const ey = cy + radius * Math.sin(endA);
+                        const ctrlR = radius + 16;
+                        const qx = cx + ctrlR * Math.cos(midA);
+                        const qy = cy + ctrlR * Math.sin(midA);
+
+                        const isOutgoingMint = highlightedClass === entry.id;
+                        const isIncomingCoral = highlightedClass === entry.beats;
+                        const stroke = isOutgoingMint
+                          ? '#32E6C5'
+                          : isIncomingCoral
+                            ? '#F26457'
+                            : 'rgba(140, 152, 149, 0.35)';
+                        const markerUrl = isOutgoingMint
+                          ? 'url(#help-arrow-mint)'
+                          : isIncomingCoral
+                            ? 'url(#help-arrow-coral)'
+                            : 'url(#help-arrow-muted)';
+
+                        return (
+                          <path
+                            key={`arrow-${entry.id}`}
+                            d={`M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${qx.toFixed(1)} ${qy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`}
+                            fill="none"
+                            stroke={stroke}
+                            strokeWidth={isOutgoingMint || isIncomingCoral ? 3 : 1.75}
+                            markerEnd={markerUrl}
+                            opacity={
+                              highlightedClass && !isOutgoingMint && !isIncomingCoral ? 0.28 : 1
+                            }
+                          />
+                        );
+                      })}
+                    </svg>
+
+                    {/* Center Matchup Readout inside Ring */}
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div className="w-32 text-center space-y-1 px-2">
+                        {highlightedMatchup ? (
+                          <>
+                            <div
+                              className="font-grotesk text-sm font-black uppercase tracking-wide"
+                              style={{ color: CLASS_META[highlightedMatchup.id].accent }}
+                            >
+                              {CLASS_META[highlightedMatchup.id].label}
+                            </div>
+                            <div className="text-[11px] font-extrabold text-[#32E6C5]">
+                              ⚡ Beats {CLASS_META[highlightedMatchup.beats].label} (+8)
+                            </div>
+                            <div className="text-[10px] font-bold text-[#F26457]">
+                              ⚠ Weak to {CLASS_META[highlightedMatchup.weakTo].label}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="font-grotesk text-sm font-black text-[#E8A838]">
+                              +8 CLASS
+                            </div>
+                            <div className="text-[11px] font-semibold text-[#8C9895]">
+                              Hover or tap a class node
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 6 Interactive Class Nodes */}
+                    {CLASS_MATCHUPS.map((entry, idx) => {
+                      const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / 6;
+                      const nx = cx + radius * Math.cos(angle);
+                      const ny = cy + radius * Math.sin(angle);
+                      const leftPct = (nx / 320) * 100;
+                      const topPct = (ny / 320) * 100;
+                      const meta = CLASS_META[entry.id];
+
+                      const isSelectedNode = highlightedClass === entry.id;
+                      const isTargetBeat = highlightedMatchup?.beats === entry.id;
+                      const isThreatAttacker = highlightedMatchup?.weakTo === entry.id;
+                      const dimmed =
+                        Boolean(highlightedClass) &&
+                        !isSelectedNode &&
+                        !isTargetBeat &&
+                        !isThreatAttacker;
+
+                      return (
+                        <motion.button
+                          key={`node-${entry.id}`}
+                          type="button"
+                          onMouseEnter={() => setHoveredHelpClass(entry.id)}
+                          onMouseLeave={() =>
+                            setHoveredHelpClass((cur) => (cur === entry.id ? null : cur))
+                          }
+                          onFocus={() => setHoveredHelpClass(entry.id)}
+                          onBlur={() =>
+                            setHoveredHelpClass((cur) => (cur === entry.id ? null : cur))
+                          }
+                          onClick={() =>
+                            setPinnedHelpClass((cur) => (cur === entry.id ? null : entry.id))
+                          }
+                          whileHover={reducedMotion ? undefined : { scale: 1.08 }}
+                          whileTap={reducedMotion ? undefined : { scale: 0.95 }}
+                          transition={CARD_SPRING}
+                          style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                          className={`will-change-transform -translate-x-1/2 -translate-y-1/2 absolute flex flex-col items-center cursor-pointer transition-opacity duration-150 ${
+                            dimmed ? 'opacity-45' : 'opacity-100'
+                          }`}
+                        >
+                          <div
+                            className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0D1110] border-2 flex items-center justify-center shadow-lg ${
+                              isTargetBeat
+                                ? 'border-[#32E6C5] ring-2 ring-[#32E6C5]/40'
+                                : isThreatAttacker
+                                  ? 'border-[#F26457] ring-2 ring-[#F26457]/40'
+                                  : isSelectedNode
+                                    ? 'border-[#E8A838] ring-2 ring-[#E8A838]/40'
+                                    : 'border-white/20'
+                            }`}
+                          >
+                            <ClassSymbolSvg
+                              godClass={entry.id}
+                              color={meta.accent}
+                              className="w-7 h-7 sm:w-8 sm:h-8"
+                            />
+                          </div>
+
+                          <span
+                            className="mt-1 px-2 py-0.5 rounded-full bg-[#0B100F]/95 border border-white/10 text-[10px] font-black tracking-wide leading-none whitespace-nowrap"
+                            style={{ color: meta.accent }}
+                          >
+                            {meta.label}
+                          </span>
+
+                          {isTargetBeat && (
+                            <span className="mt-0.5 px-1.5 py-0.5 rounded bg-[#102320] border border-[#32E6C5] text-[8px] font-black text-[#32E6C5] leading-none whitespace-nowrap">
+                              BEATS +8
+                            </span>
+                          )}
+                          {isThreatAttacker && (
+                            <span className="mt-0.5 px-1.5 py-0.5 rounded bg-[#251312] border border-[#F26457] text-[8px] font-black text-[#F26457] leading-none whitespace-nowrap">
+                              WEAK TO
+                            </span>
+                          )}
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+
+                  {/* RIGHT SIDE: Scannable Plain-Text Matchup List + Summary + Class Relics */}
+                  <div className="space-y-3">
+                    <div className="space-y-1.5 text-xs sm:text-sm">
+                      {CLASS_MATCHUPS.map((row) => {
+                        const attackerMeta = CLASS_META[row.id];
+                        const defenderMeta = CLASS_META[row.beats];
+                        const isActiveRow = highlightedClass === row.id;
+
+                        return (
+                          <button
+                            key={`list-${row.id}`}
+                            type="button"
+                            onMouseEnter={() => setHoveredHelpClass(row.id)}
+                            onMouseLeave={() =>
+                              setHoveredHelpClass((cur) => (cur === row.id ? null : cur))
+                            }
+                            onClick={() =>
+                              setPinnedHelpClass((cur) => (cur === row.id ? null : row.id))
+                            }
+                            className={`w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer ${
+                              isActiveRow
+                                ? 'bg-[#17211F] border-[#32E6C5]/75'
+                                : 'bg-[#0D1110] border-[#252D2B] hover:border-white/25'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 font-bold">
+                              <span
+                                className="px-2 py-0.5 rounded-md bg-[#141918] border border-white/10 font-black"
+                                style={{ color: attackerMeta.accent }}
+                              >
+                                {attackerMeta.label}
+                              </span>
+                              <span className="text-[#8C9895] text-xs font-semibold">beats</span>
+                              <span
+                                className="px-2 py-0.5 rounded-md bg-[#141918] border border-white/10 font-black"
+                                style={{ color: defenderMeta.accent }}
+                              >
+                                {defenderMeta.label}
+                              </span>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full bg-[#102320] border border-[#32E6C5]/50 text-[#32E6C5] font-mono font-black text-xs shrink-0">
+                              +8
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="rounded-xl bg-[#0D1110] border border-[#E8A838]/35 p-3 space-y-1.5 text-xs">
+                      <p className="font-semibold text-[#DCE5E2] leading-snug">
+                        Winning a class matchup adds{' '}
+                        <span className="font-black text-[#32E6C5]">+8</span> to your Deity&apos;s
+                        called trait stat before Relic bonuses.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#8C9895]">
+                        <span>
+                          <strong className="text-[#E8A838]">Gungnir Spear</strong> (guarantees{' '}
+                          <span className="text-[#32E6C5] font-bold">+8</span>)
+                        </span>
+                        <span>·</span>
+                        <span>
+                          <strong className="text-[#E8A838]">Anubis&apos;s Scales</strong> (nullifies
+                          enemy <span className="text-[#F26457] font-bold">+8</span>)
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
             </motion.div>
-          </motion.div>
-        )}
+          );
+        })()}
       </AnimatePresence>
 
       {/* Double-Click Card Inspect Modal */}

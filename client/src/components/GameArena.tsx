@@ -415,7 +415,8 @@ export function GameArena({
         rem !== lastTickSecRef.current &&
         publicState?.turn === yourRole &&
         gameId !== 'chess' &&
-        gameId !== 'wordle_race'
+        gameId !== 'wordle_race' &&
+        gameId !== 'rps'
       ) {
         lastTickSecRef.current = rem;
         sound.lowTimeTick();
@@ -566,6 +567,100 @@ export function GameArena({
         )}
       </AnimatePresence>
 
+      {gameId === 'rps' ? (
+        <RpsBoard
+          state={publicState}
+          yourRole={yourRole}
+          opponentName={opponentName}
+          seriesScores={seriesScores}
+          seriesProgress={seriesProgress}
+          seriesWinner={seriesWinner}
+          lastGameWinner={lastGameWinner}
+          turnDeadlineMs={turnDeadlineMs}
+          opponentStatus={opponentStatus}
+          isBot={isBot}
+          muted={muted}
+          onToggleMute={toggleMute}
+          showRules={showTutorial}
+          onToggleRules={() => (showTutorial ? dismissTutorial() : setShowTutorial(true))}
+          onDismissRules={dismissTutorial}
+          tutorialSteps={GAME_TUTORIAL_STEPS.rps}
+          testControlsOpen={testControlsOpen}
+          onToggleTestControls={
+            isBot && seriesProgress?.isDraftSeries && onSimOutcome
+              ? () => setTestControlsOpen((v) => !v)
+              : undefined
+          }
+          onSimOutcome={onSimOutcome}
+          sentReaction={sentReaction}
+          lastReaction={lastReaction}
+          floatingYouBubble={floatingYouBubble}
+          floatingRivalBubble={floatingRivalBubble}
+          messages={messages}
+          chatMuted={chatMuted}
+          onToggleChatMute={toggleChatMute}
+          onSendChat={handleSendChat}
+          onSendEmote={(label) => {
+            const found = REACTIONS.find((r) => r.label === label);
+            handleReactionClick(found?.id ?? 'gg', label);
+          }}
+          quickEmotes={REACTIONS.map((r, idx) => ({ id: `${r.id}-${idx}`, label: r.label }))}
+          emoteCooldown={reactionCooldown}
+          onNextSeriesGame={onNextSeriesGame}
+          onLeave={handleLeaveClick}
+          confirmLeave={confirmLeave}
+          onRevealComplete={onRevealComplete}
+          onMove={handleMove}
+        />
+      ) : gameId === 'tic_tac_toe' ? (
+        <TicTacToeBoard
+          state={publicState}
+          yourRole={yourRole}
+          opponentName={opponentName}
+          seriesScores={seriesScores}
+          seriesProgress={seriesProgress}
+          seriesWinner={seriesWinner}
+          lastGameWinner={lastGameWinner}
+          turnSecLeft={turnSecLeft}
+          turnDeadlineMs={turnDeadlineMs}
+          opponentStatus={opponentStatus}
+          isBot={isBot}
+          muted={muted}
+          onToggleMute={toggleMute}
+          showRules={showTutorial}
+          onToggleRules={() => (showTutorial ? dismissTutorial() : setShowTutorial(true))}
+          onDismissRules={dismissTutorial}
+          tutorialSteps={GAME_TUTORIAL_STEPS.tic_tac_toe}
+          testControlsOpen={testControlsOpen}
+          onToggleTestControls={
+            isBot && seriesProgress?.isDraftSeries && onSimOutcome
+              ? () => setTestControlsOpen((v) => !v)
+              : undefined
+          }
+          onSimOutcome={onSimOutcome}
+          floatingYouBubble={floatingYouBubble}
+          floatingRivalBubble={floatingRivalBubble}
+          messages={messages}
+          chatMuted={chatMuted}
+          onToggleChatMute={toggleChatMute}
+          onSendChat={handleSendChat}
+          onSendEmote={(label) => {
+            const found = REACTIONS.find((r) => r.label === label);
+            handleReactionClick(found?.id ?? 'gg', label);
+          }}
+          quickEmotes={REACTIONS.map((r, idx) => ({ id: `${r.id}-${idx}`, label: r.label }))}
+          emoteCooldown={reactionCooldown}
+          onNextSeriesGame={onNextSeriesGame}
+          onLeave={handleLeaveClick}
+          confirmLeave={confirmLeave}
+          onRevealComplete={onRevealComplete}
+          onMove={(m) =>
+            m && typeof m === 'object' && 'action' in (m as Record<string, unknown>) && (m as { action: string }).action === 'restart' && !isBot
+              ? handleHumanOrBotRematch(m)
+              : handleMove(m)
+          }
+        />
+      ) : (
       <div
         className={`relative z-10 w-full text-[#F3F6F5] font-inter ${
           gameId === 'gods_trump_clash'
@@ -843,39 +938,12 @@ export function GameArena({
               onMove={handleMove}
             />
           )}
-          {gameId === 'tic_tac_toe' && (
-            <TicTacToeBoard
-              state={publicState}
-              yourRole={yourRole}
-              opponentName={opponentName}
-              onLeave={onLeave}
-              onRevealComplete={onRevealComplete}
-              onMove={(m) =>
-                m && typeof m === 'object' && 'action' in (m as Record<string, unknown>) && (m as { action: string }).action === 'restart' && !isBot
-                  ? handleHumanOrBotRematch(m)
-                  : handleMove(m)
-              }
-            />
-          )}
           {gameId === 'connect_4' && (
             <Connect4Board
               state={publicState}
               yourRole={yourRole}
               opponentName={opponentName}
               seriesScores={seriesScores}
-              onLeave={onLeave}
-              onRevealComplete={onRevealComplete}
-              onMove={handleMove}
-            />
-          )}
-          {gameId === 'rps' && (
-            <RpsBoard
-              state={publicState}
-              yourRole={yourRole}
-              opponentName={opponentName}
-              seriesScores={seriesScores}
-              sentReaction={sentReaction}
-              lastReaction={lastReaction}
               onLeave={onLeave}
               onRevealComplete={onRevealComplete}
               onMove={handleMove}
@@ -969,6 +1037,7 @@ export function GameArena({
           />
         )}
       </div>
+      )}
     </GameUiProvider>
   );
 }

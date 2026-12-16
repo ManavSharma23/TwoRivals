@@ -308,7 +308,13 @@ export default function App() {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -10, scale: 0.985 }}
           transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-          className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-[#0D1110] text-[#F3F6F5] font-inter"
+          className={
+            (!activeGame && draft && draft.phase !== 'format_vote') ||
+            activeGame?.gameId === 'rps' ||
+            activeGame?.gameId === 'tic_tac_toe'
+              ? 'min-h-[100dvh] w-full bg-[#0D1110] text-[#F3F6F5] font-inter'
+              : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-[#0D1110] text-[#F3F6F5] font-inter'
+          }
           style={{
             backgroundImage: 'radial-gradient(rgba(243, 246, 245, 0.04) 1px, transparent 1px)',
             backgroundSize: '24px 24px',

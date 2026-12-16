@@ -848,17 +848,30 @@ export function DraftBoard({
     }
   }
 
+  const phaseWatermark = (() => {
+    if (visualDraft.phase === 'complete') return 'SERIES LOCKED';
+    if (!currentStep) return '';
+    const act = currentStep.action === 'ban' ? 'BAN PHASE' : 'PICK PHASE';
+    return `${act} · ${visualDraft.currentStepIndex + 1} OF ${visualDraft.steps.length}`;
+  })();
+
+  const defaultBotLine = (() => {
+    if (visualDraft.phase === 'complete') return 'Lineup locked. See you in the arena.';
+    if (isBotTurn) return currentStep?.action === 'ban' ? 'Evaluating threats...' : 'Scanning my comfort picks...';
+    if (currentStep?.action === 'ban') return 'Ban wisely. I adapt fast.';
+    return 'My comfort pick.';
+  })();
+
   return (
     <div
       data-tone={activeTone}
-      className="relative w-full max-w-[1100px] mx-auto flex flex-col gap-3.5 font-tactical select-none"
+      className="relative w-full min-h-[100dvh] min-[900px]:h-[100dvh] min-[900px]:overflow-hidden flex flex-col font-tactical select-none"
     >
       {/* 1. Ambient Tactical Fixed Background Layers */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
       >
-        {/* Masked radial dot-grid (24px spacing) */}
         <div
           className="absolute inset-0"
           style={{
@@ -868,10 +881,8 @@ export function DraftBoard({
             WebkitMaskImage: 'radial-gradient(ellipse at 50% 45%, black 35%, transparent 82%)',
           }}
         />
-        {/* Two blurred ambient glow orbs (teal top-left 22s, amber bottom-right 26s) */}
         <div className="animate-orb-a absolute -top-28 -left-28 w-[520px] h-[520px] rounded-full bg-[#2EE6C5]/[0.09] blur-[120px]" />
         <div className="animate-orb-b absolute -bottom-32 -right-28 w-[560px] h-[560px] rounded-full bg-[#F6B02C]/[0.08] blur-[130px]" />
-        {/* Diagonal light beam sweeping left-to-right every 14s */}
         <div className="animate-diag-beam absolute inset-y-0 left-0 w-72 bg-gradient-to-r from-transparent via-white to-transparent opacity-0" />
       </div>
 
@@ -887,56 +898,46 @@ export function DraftBoard({
         />
       )}
 
-      {/* Top Tactical Header */}
-      <header className="relative z-10 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2 pr-1">
-            <span className="w-7 h-7 rounded-md bg-[#102320] border border-[#2EE6C5]/40 flex items-center justify-center text-[#2EE6C5]">
-              <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4">
-                <path
-                  d="M6 14L14 6M14 6H9M14 6v5M4 9l2-2M11 16l2-2"
-                  stroke="currentColor"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </span>
-            <span className="font-display font-extrabold text-xl uppercase tracking-wider text-[#EAF3F1]">
-              TwoRivals <span className="text-[#2EE6C5]">// Veto</span>
-            </span>
-          </div>
-
+      {/* 1. Full-Width Header with Centered Score */}
+      <header className="relative z-10 w-full px-3 sm:px-5 h-12 border-b border-white/[0.08] bg-[#0D1110]/70 backdrop-blur-sm shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[#2EE6C5] text-sm font-black shrink-0" aria-hidden="true">
+            ↗
+          </span>
+          <span className="font-display font-extrabold text-base sm:text-lg uppercase tracking-wider text-[#EAF3F1] truncate">
+            TwoRivals <span className="text-[#2EE6C5]">// Veto</span>
+          </span>
           <motion.div
             layoutId="draft-format-pill"
             transition={SPRING_SNAPPY}
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#141918]/90 border border-[#252D2B] font-mono-tech text-[11px] font-bold text-[#EAF3F1]"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#141918] border border-white/10 font-mono-tech text-[10px] font-bold text-[#EAF3F1] shrink-0"
           >
-            <span className="w-2 h-2 rounded-full bg-[#F6B02C]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#F6B02C]" />
             <span>{formatLabel} PROTOCOL</span>
           </motion.div>
-
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#141918]/90 border border-[#252D2B] font-mono-tech text-[11px] font-bold tabular-nums">
-            <span className="text-[#2EE6C5]">YOU {yourScore}</span>
-            <span className="text-[#252D2B]">|</span>
-            <span className="text-[#F6B02C]">
-              {oppScore} {opponentName.toUpperCase()}
-            </span>
-          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Centered Series Score */}
+        <div className="flex items-center justify-center gap-2.5 font-display text-lg sm:text-xl font-black tracking-wide tabular-nums">
+          <span className="text-[#2EE6C5]">YOU {yourScore}</span>
+          <span className="font-mono-tech text-[11px] font-bold text-[#8C9895]">vs</span>
+          <span className="text-[#F6B02C]">
+            {oppScore} {opponentName.toUpperCase()}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-end gap-1.5 sm:gap-2">
           {onDraftControl && visualDraft.phase === 'veto' && (
             <button
               type="button"
               onClick={() => onDraftControl('toggle_pause')}
-              className={`px-3 h-9 rounded-lg border font-mono-tech text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+              className={`px-2.5 sm:px-3 h-8 rounded-full border font-mono-tech text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                 visualDraft.paused
                   ? 'bg-[#2EE6C5] border-[#2EE6C5] text-[#0D1110]'
-                  : 'bg-[#141918] border-[#252D2B] hover:border-[#2EE6C5]/60 text-[#EAF3F1]'
+                  : 'bg-[#141918] border-white/15 hover:border-[#2EE6C5]/60 text-[#EAF3F1]'
               }`}
             >
-              {visualDraft.paused ? '▶ Resume [P]' : '❚❚ Pause [P]'}
+              {visualDraft.paused ? '▶ RESUME [P]' : '❚❚ PAUSE [P]'}
             </button>
           )}
 
@@ -944,211 +945,193 @@ export function DraftBoard({
             type="button"
             onClick={toggleMute}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className="w-9 h-9 rounded-lg bg-[#141918] border border-[#252D2B] hover:border-[#3A4744] flex items-center justify-center text-[#EAF3F1] transition-colors cursor-pointer"
+            className="px-2.5 sm:px-3 h-8 rounded-full bg-[#141918] border border-white/15 hover:border-white/30 font-mono-tech text-[10px] font-bold uppercase text-[#EAF3F1] transition-colors cursor-pointer"
           >
-            {muted ? '🔇' : '🔊'}
+            {muted ? 'MUTED' : 'SOUND'}
           </button>
 
           {onLeave && (
             <button
               type="button"
               onClick={() => setConfirmLeave(true)}
-              className="px-3 h-9 rounded-lg bg-[#141918] border border-[#252D2B] hover:border-[#FF4757]/60 font-mono-tech text-[11px] font-bold uppercase text-[#F6B02C] hover:text-[#FF4757] transition-colors cursor-pointer"
+              className="px-2.5 sm:px-3 h-8 rounded-full bg-[#141918] border border-[#F6B02C]/40 hover:border-[#FF4757] font-mono-tech text-[10px] font-bold uppercase text-[#F6B02C] hover:text-[#FF4757] transition-colors cursor-pointer"
             >
-              Exit
+              EXIT
             </button>
           )}
         </div>
       </header>
 
-      {/* 7. Top Step Rail (Segmented BAN / PICK progress bar) */}
-      <div className="relative z-10 grid grid-cols-6 gap-1.5">
+      {/* 2. Six Ban/Pick Steps Across Full Width (Current is Solid & Glowing) */}
+      <div className="relative z-10 w-full px-3 sm:px-5 py-2 grid grid-cols-3 min-[900px]:grid-cols-6 gap-1.5 sm:gap-2 shrink-0 bg-[#0D1110]/55">
         {visualDraft.steps.map((s, idx) => {
           const done = Boolean(s.gameId);
           const isCurrent =
             visualDraft.phase === 'veto' && idx === visualDraft.currentStepIndex;
+          const isNext =
+            visualDraft.phase === 'veto' && idx === visualDraft.currentStepIndex + 1;
 
-          let barBg = 'rgba(255,255,255,0.06)';
-          let barBorder = 'rgba(255,255,255,0.1)';
+          let barBg = 'rgba(20, 25, 24, 0.85)';
+          let barBorder = 'rgba(255, 255, 255, 0.1)';
           let textColor = '#8C9895';
 
           if (done) {
             if (s.action === 'ban') {
-              barBg = 'rgba(255, 71, 87, 0.22)';
-              barBorder = '#FF4757';
-              textColor = '#FF4757';
+              barBg = 'rgba(255, 71, 87, 0.14)';
+              barBorder = 'rgba(255, 71, 87, 0.65)';
+              textColor = '#FF7B87';
             } else if (s.actor === yourRole) {
-              barBg = 'rgba(46, 230, 197, 0.22)';
-              barBorder = '#2EE6C5';
+              barBg = 'rgba(46, 230, 197, 0.14)';
+              barBorder = 'rgba(46, 230, 197, 0.7)';
               textColor = '#2EE6C5';
             } else {
-              barBg = 'rgba(246, 176, 44, 0.22)';
-              barBorder = '#F6B02C';
+              barBg = 'rgba(246, 176, 44, 0.14)';
+              barBorder = 'rgba(246, 176, 44, 0.7)';
               textColor = '#F6B02C';
             }
           } else if (isCurrent) {
-            barBg = 'rgba(var(--tone-rgb), 0.16)';
+            barBg = 'var(--tone)';
             barBorder = 'var(--tone)';
-            textColor = 'var(--tone)';
+            textColor = activeTone === 'ban' ? '#FFFFFF' : '#0D1110';
           }
 
           return (
             <div
               key={idx}
-              style={{ backgroundColor: barBg, borderColor: barBorder, color: textColor }}
-              className={`h-7 rounded-md border px-2 flex items-center justify-between font-mono-tech text-[10px] font-bold uppercase tracking-wider transition-all ${
-                isCurrent && !visualDraft.paused ? 'animate-pulse shadow-[0_0_14px_-4px_var(--tone)]' : ''
-              }`}
+              style={{
+                backgroundColor: barBg,
+                borderColor: barBorder,
+                color: textColor,
+                boxShadow: isCurrent ? '0 0 22px -2px var(--tone)' : undefined,
+              }}
+              className="h-7 sm:h-8 rounded-md border px-2.5 flex items-center justify-between font-mono-tech text-[10px] font-extrabold uppercase tracking-wider transition-all"
             >
               <span>
                 {s.action === 'ban' ? 'BAN' : 'PICK'} {idx + 1}
               </span>
-              <span className="opacity-75 text-[9px]">
-                {done ? (s.actor === yourRole ? 'YOU' : 'BOT') : isCurrent ? 'NOW' : '·'}
+              <span className="opacity-90 text-[9px] tabular-nums">
+                {done
+                  ? `${s.actor === yourRole ? 'YOU' : 'BOT'} ✓`
+                  : isCurrent
+                    ? '• NOW'
+                    : isNext
+                      ? 'NEXT'
+                      : '·'}
               </span>
             </div>
           );
         })}
       </div>
 
-      {/* 2. Skewed Esports Turn Banner + SVG Countdown Ring */}
-      <div className="relative z-10 flex justify-center">
+      {/* 3. Edge-to-Edge Phase Banner with Watermark & Countdown on the Right */}
+      <div
+        key={bannerKey}
+        className="relative z-10 w-full shrink-0 border-y px-4 sm:px-6 py-2 flex items-center justify-between gap-4 overflow-hidden"
+        style={{
+          borderColor: 'rgba(var(--tone-rgb), 0.55)',
+          background:
+            'linear-gradient(90deg, rgba(var(--tone-rgb), 0.24) 0%, rgba(16, 20, 19, 0.92) 45%, rgba(16, 20, 19, 0.96) 100%)',
+        }}
+      >
         <div
-          key={bannerKey}
-          className="draft-skew-banner relative w-full max-w-2xl p-[1.5px] shadow-2xl"
-          style={{ backgroundColor: 'var(--tone)' }}
-        >
+          aria-hidden="true"
+          className="animate-banner-sweep pointer-events-none absolute inset-y-0 w-56 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+        />
+
+        <div className="animate-banner-slide relative z-10 min-w-0">
           <div
-            className="draft-skew-banner relative px-7 py-2.5 flex items-center justify-between gap-4 overflow-hidden"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(13,17,16,0.96) 0%, rgba(var(--tone-rgb), 0.16) 50%, rgba(13,17,16,0.96) 100%)',
-            }}
+            className="font-display text-2xl sm:text-3xl font-black uppercase tracking-wider leading-none"
+            style={{ color: '#EAF3F1' }}
           >
-            {/* Skewed translucent sweep on turn swap */}
-            <div
-              aria-hidden="true"
-              className="animate-banner-sweep pointer-events-none absolute inset-y-0 w-40 bg-gradient-to-r from-transparent via-white/25 to-transparent"
-            />
-
-            <div className="animate-banner-slide relative z-10 min-w-0">
-              <div
-                className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wider leading-none"
-                style={{ color: 'var(--tone)' }}
-              >
-                {bannerConfig.title}
-              </div>
-              <div className="flex items-center gap-1.5 text-xs font-medium text-[#EAF3F1]/80 mt-0.5">
-                <span>{bannerConfig.sub}</span>
-                {isBotTurn && !visualDraft.paused && (
-                  <span className="inline-flex items-center gap-1 ml-1" aria-hidden="true">
-                    <span
-                      className="animate-ai-dot w-1.5 h-1.5 rounded-full bg-[#F6B02C]"
-                      style={{ animationDelay: '0ms' }}
-                    />
-                    <span
-                      className="animate-ai-dot w-1.5 h-1.5 rounded-full bg-[#F6B02C]"
-                      style={{ animationDelay: '200ms' }}
-                    />
-                    <span
-                      className="animate-ai-dot w-1.5 h-1.5 rounded-full bg-[#F6B02C]"
-                      style={{ animationDelay: '400ms' }}
-                    />
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* SVG Circular Countdown Ring (stroke-dasharray: 113.1) */}
-            {visualDraft.phase === 'veto' && (
-              <div
-                className={`relative z-10 w-12 h-12 shrink-0 flex items-center justify-center ${
-                  isUrgent ? 'animate-ring-urgent' : ''
-                }`}
-              >
-                <svg
-                  viewBox="0 0 44 44"
-                  className={`w-12 h-12 ${
-                    isBotTurn && !visualDraft.paused ? 'animate-ai-spin' : '-rotate-90'
-                  }`}
-                >
-                  <circle
-                    cx="22"
-                    cy="22"
-                    r="18"
-                    fill="none"
-                    stroke="rgba(255,255,255,0.12)"
-                    strokeWidth="3"
-                  />
-                  <circle
-                    cx="22"
-                    cy="22"
-                    r="18"
-                    fill="none"
-                    stroke={isUrgent ? '#FF4757' : 'var(--tone)'}
-                    strokeWidth="3.2"
-                    strokeLinecap="round"
-                    strokeDasharray={RING_CIRCUMFERENCE}
-                    strokeDashoffset={
-                      isBotTurn ? 78 : visualDraft.paused ? 0 : ringOffset
-                    }
-                    style={{ transition: isBotTurn ? undefined : 'stroke-dashoffset 90ms linear' }}
-                  />
-                </svg>
+            {bannerConfig.title}
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#EAF3F1]/75 mt-0.5">
+            <span>{bannerConfig.sub}</span>
+            {isBotTurn && !visualDraft.paused && (
+              <span className="inline-flex items-center gap-1 ml-1" aria-hidden="true">
                 <span
-                  className={`absolute font-mono-tech text-xs font-extrabold tabular-nums ${
-                    isUrgent ? 'text-[#FF4757]' : 'text-[#EAF3F1]'
-                  }`}
-                >
-                  {visualDraft.paused ? '||' : isBotTurn ? 'AI' : secondsLeft}
-                </span>
-              </div>
-            )}
-
-            {visualDraft.phase === 'complete' && (
-              <div className="relative z-10 px-3 py-1 rounded border border-[#EAF3F1]/60 bg-[#EAF3F1]/10 font-mono-tech text-xs font-extrabold text-[#EAF3F1]">
-                READY
-              </div>
+                  className="animate-ai-dot w-1.5 h-1.5 rounded-full bg-[#F6B02C]"
+                  style={{ animationDelay: '0ms' }}
+                />
+                <span
+                  className="animate-ai-dot w-1.5 h-1.5 rounded-full bg-[#F6B02C]"
+                  style={{ animationDelay: '200ms' }}
+                />
+                <span
+                  className="animate-ai-dot w-1.5 h-1.5 rounded-full bg-[#F6B02C]"
+                  style={{ animationDelay: '400ms' }}
+                />
+              </span>
             )}
           </div>
         </div>
+
+        {/* Center Watermark */}
+        {phaseWatermark && (
+          <div className="hidden md:block pointer-events-none font-display text-2xl lg:text-3xl font-black uppercase tracking-[0.22em] text-white/[0.14] select-none">
+            {phaseWatermark}
+          </div>
+        )}
+
+        {/* Right: SVG Circular Countdown Ring (pulses <= 5s) */}
+        {visualDraft.phase === 'veto' ? (
+          <div
+            className={`relative z-10 w-11 h-11 shrink-0 flex items-center justify-center ${
+              isUrgent ? 'animate-ring-urgent' : ''
+            }`}
+          >
+            <svg
+              viewBox="0 0 44 44"
+              className={`w-11 h-11 ${
+                isBotTurn && !visualDraft.paused ? 'animate-ai-spin' : '-rotate-90'
+              }`}
+            >
+              <circle
+                cx="22"
+                cy="22"
+                r="18"
+                fill="none"
+                stroke="rgba(255,255,255,0.14)"
+                strokeWidth="3"
+              />
+              <circle
+                cx="22"
+                cy="22"
+                r="18"
+                fill="none"
+                stroke={isUrgent ? '#FF4757' : '#EAF3F1'}
+                strokeWidth="3.2"
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                strokeDashoffset={isBotTurn ? 78 : visualDraft.paused ? 0 : ringOffset}
+                style={{ transition: isBotTurn ? undefined : 'stroke-dashoffset 90ms linear' }}
+              />
+            </svg>
+            <span
+              className={`absolute font-mono-tech text-xs font-extrabold tabular-nums ${
+                isUrgent ? 'text-[#FF4757]' : 'text-[#EAF3F1]'
+              }`}
+            >
+              {visualDraft.paused ? '||' : isBotTurn ? 'AI' : secondsLeft}
+            </span>
+          </div>
+        ) : (
+          <div className="relative z-10 px-3 py-1 rounded border border-[#EAF3F1]/60 bg-[#EAF3F1]/10 font-mono-tech text-xs font-extrabold text-[#EAF3F1]">
+            READY
+          </div>
+        )}
       </div>
 
-      {/* Main 2-Column Arena */}
-      <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start">
-        {/* Left Panel: 7-Game Pool + Draft Log */}
+      {/* 4. Main Area Filling Remaining Viewport Height: 4x2 Card Grid + 310px Sidebar */}
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col min-[900px]:flex-row">
+        {/* Left Area: 4x2 Grid (7 Games + Action Tile) */}
         <section
-          className={`relative bg-[#141918]/90 backdrop-blur-md border border-[#252D2B] rounded-[18px] p-4 sm:p-5 overflow-hidden ${
+          className={`relative flex-1 min-h-0 flex flex-col justify-between p-3 sm:p-4 lg:p-5 overflow-hidden ${
             panelShake && !reducedMotion ? 'animate-panel-shake' : ''
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-2.5">
-              <h2 className="font-display text-sm font-extrabold uppercase tracking-[0.16em] text-[#EAF3F1]">
-                7-Game Draft Pool
-              </h2>
-              {onDraftControl &&
-                visualDraft.phase === 'veto' &&
-                visualDraft.currentStepIndex === 0 &&
-                !visualDraft.rerolled && (
-                  <button
-                    type="button"
-                    disabled={Boolean(visualDraft.paused) || rerollPhase === 'exiting'}
-                    onClick={handleReroll}
-                    className="px-2.5 py-0.5 rounded-full bg-[#101413] border border-[#252D2B] hover:border-[#2EE6C5]/75 font-mono-tech text-[10px] font-bold text-[#2EE6C5] transition-colors cursor-pointer disabled:opacity-40"
-                  >
-                    ↻ Reroll 1× [R]
-                  </button>
-                )}
-            </div>
-
-            <span className="font-mono-tech text-[10px] text-[#8C9895]">
-              [1–7] Select · [Enter] Lock · [A] Auto
-            </span>
-          </div>
-
-          {/* 3. 3D Perspective Card Pool Grid */}
-          <div className="draft-perspective relative grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+          {/* 4x2 Perspective Grid (2 columns under 900px, 4 columns x 2 rows on >=900px) */}
+          <div className="draft-perspective relative flex-1 min-h-0 grid grid-cols-2 min-[900px]:grid-cols-4 min-[900px]:grid-rows-2 gap-3 sm:gap-3.5">
             {visualDraft.pool.map((gameId, idx) => {
               const meta = GAME_METADATA[gameId];
               const stepForGame = visualDraft.steps.find((s) => s.gameId === gameId);
@@ -1168,39 +1151,44 @@ export function DraftBoard({
               const isSelectedCard = isPreviewed || isBotLocked;
               const isJustBanned = recentBanId === gameId;
               const isJustPicked = recentPickId === gameId;
-              const interactive = isAvailable && isYourTurn && !visualDraft.paused && rerollPhase !== 'exiting';
+              const interactive =
+                isAvailable && isYourTurn && !visualDraft.paused && rerollPhase !== 'exiting';
               const activeBurst = shardBursts.find((b) => b.gameId === gameId);
               const gameNum = pickOrderMap.get(gameId);
 
               const dealClass =
-                rerollPhase === 'exiting'
-                  ? 'animate-draft-dealout'
-                  : 'animate-draft-deal';
-              const dealDelayMs =
-                rerollPhase === 'exiting' ? idx * 30 : idx * 75;
+                rerollPhase === 'exiting' ? 'animate-draft-dealout' : 'animate-draft-deal';
+              const dealDelayMs = rerollPhase === 'exiting' ? idx * 30 : idx * 75;
 
-              let cardBorder = 'border-[#252D2B] bg-[#101413]';
+              let cardBorder = 'border-white/10 bg-[#141918]/80';
               if (isDecider) {
                 cardBorder = 'border-[#EAF3F1] bg-[#192120] animate-decider-breathe';
               } else if (pickedByYou) {
-                cardBorder = 'border-[#2EE6C5] bg-[#102320]/85 shadow-[0_0_24px_-6px_rgba(46,230,197,0.45)]';
+                cardBorder =
+                  'border-[#2EE6C5] bg-[#102320]/85 shadow-[0_0_26px_-6px_rgba(46,230,197,0.5)]';
               } else if (pickedByBot) {
-                cardBorder = 'border-[#F6B02C] bg-[#1E190E] shadow-[0_0_24px_-6px_rgba(246,176,44,0.45)]';
+                cardBorder =
+                  'border-[#F6B02C] bg-[#1E190E]/90 shadow-[0_0_26px_-6px_rgba(246,176,44,0.5)]';
               } else if (isBotLocked) {
-                cardBorder = 'border-[#F6B02C] bg-[#1E190E] shadow-[0_0_28px_-4px_rgba(246,176,44,0.6)]';
+                cardBorder =
+                  'border-[#F6B02C] bg-[#1E190E] shadow-[0_0_28px_-4px_rgba(246,176,44,0.65)]';
               } else if (isPreviewed) {
-                cardBorder = 'border-[var(--tone)] bg-[#141A19] shadow-[0_0_28px_-4px_var(--tone)]';
+                cardBorder =
+                  activeTone === 'ban'
+                    ? 'border-[#FF4757] bg-[#1D1214] shadow-[0_0_32px_-4px_rgba(255,71,87,0.72)]'
+                    : 'border-[var(--tone)] bg-[#141A19] shadow-[0_0_30px_-4px_var(--tone)]';
               } else if (isBotScanned) {
-                cardBorder = 'border-[#F6B02C] bg-[#1D180E] shadow-[0_0_22px_-4px_rgba(246,176,44,0.5)]';
+                cardBorder =
+                  'border-[#F6B02C] bg-[#1D180E] shadow-[0_0_22px_-4px_rgba(246,176,44,0.55)]';
               } else if (isBanned) {
-                cardBorder = 'border-[#FF4757]/35 bg-[#101212]';
+                cardBorder = 'border-[#FF4757]/25 bg-[#101212]/90 opacity-65';
               }
 
               return (
                 <div
                   key={`${gameId}-${dealEpoch}`}
                   style={{ animationDelay: `${dealDelayMs}ms` }}
-                  className={`${dealClass} relative`}
+                  className={`${dealClass} relative h-full min-h-[130px]`}
                 >
                   <button
                     type="button"
@@ -1209,17 +1197,17 @@ export function DraftBoard({
                     onDoubleClick={() => handleTileDoubleClick(gameId, isAvailable)}
                     onMouseMove={(e) => handleCardPointerMove(e, interactive)}
                     onMouseLeave={handleCardPointerLeave}
-                    className={`draft-card group relative w-full rounded-[12px] border p-4 min-h-[128px] flex flex-col items-center justify-center text-center ${cardBorder} ${
+                    className={`draft-card group relative w-full h-full rounded-[12px] border p-4 flex flex-col items-center justify-center text-center ${cardBorder} ${
                       isSelectedCard ? 'is-sel' : isBotScanned ? 'is-scan' : ''
                     } ${interactive ? 'is-interactive cursor-pointer' : 'cursor-default'}`}
                   >
-                    {/* 4. Four 16px L-Shaped Corner Lock-On Brackets */}
+                    {/* Corner Lock-On Brackets */}
                     <span className="cn tl" aria-hidden="true" />
                     <span className="cn tr" aria-hidden="true" />
                     <span className="cn bl" aria-hidden="true" />
                     <span className="cn br" aria-hidden="true" />
 
-                    {/* 14-Shard Particle Burst (outside inner overflow-hidden so shards fly freely) */}
+                    {/* 14-Shard Particle Burst */}
                     {activeBurst && (
                       <div
                         aria-hidden="true"
@@ -1245,9 +1233,27 @@ export function DraftBoard({
                       </div>
                     )}
 
-                    {/* Inner Overflow-Hidden Artwork &FX Layer */}
+                    {/* Flying Card Token into Roadmap Slot on Pick */}
+                    {isJustPicked && !reducedMotion && (
+                      <div
+                        aria-hidden="true"
+                        className="animate-pick-fly pointer-events-none absolute z-50 px-3 py-1 rounded-lg border font-mono-tech text-[10px] font-black uppercase shadow-2xl"
+                        style={{
+                          backgroundColor: pickedByYou ? '#2EE6C5' : '#F6B02C',
+                          borderColor: '#FFFFFF',
+                          color: '#0D1110',
+                        }}
+                      >
+                        GAME {gameNum} →
+                      </div>
+                    )}
+
+                    {/* Inner Striped / Sheen / Spotlight FX Layer */}
                     <div className="absolute inset-0 rounded-[12px] overflow-hidden pointer-events-none">
-                      {/* Pointer Radial 220px Glare Spotlight */}
+                      {isBanned && (
+                        <div className="draft-banned-stripes absolute inset-0" />
+                      )}
+
                       {interactive && (
                         <div
                           className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
@@ -1258,19 +1264,18 @@ export function DraftBoard({
                         />
                       )}
 
-                      {/* Vertical Scanline Sweep on Selected / Scanned */}
                       {(isSelectedCard || isBotScanned) && (
                         <div
                           className="animate-scanline absolute inset-x-0 h-8"
                           style={{
-                            background: isBotScanned || isBotLocked
-                              ? 'linear-gradient(180deg, transparent, rgba(246,176,44,0.35), transparent)'
-                              : 'linear-gradient(180deg, transparent, rgba(var(--tone-rgb), 0.35), transparent)',
+                            background:
+                              isBotScanned || isBotLocked
+                                ? 'linear-gradient(180deg, transparent, rgba(246,176,44,0.35), transparent)'
+                                : 'linear-gradient(180deg, transparent, rgba(var(--tone-rgb), 0.35), transparent)',
                           }}
                         />
                       )}
 
-                      {/* Pick Sheen Sweep */}
                       {isJustPicked && (
                         <div
                           className={`animate-pick-sheen absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent ${
@@ -1278,32 +1283,29 @@ export function DraftBoard({
                           } to-transparent`}
                         />
                       )}
-
-                      {/* Diagonal #FF4757 Laser Slash on Ban */}
-                      {isBanned && (
-                        <div
-                          className={`absolute inset-0 flex items-center justify-center ${
-                            isJustBanned ? 'animate-ban-laser' : ''
-                          }`}
-                        >
-                          <div
-                            className="w-[140%] h-[3px] bg-[#FF4757] shadow-[0_0_16px_#FF4757] -rotate-[26deg]"
-                          />
-                        </div>
-                      )}
                     </div>
 
-                    {/* Card Keybind Number [1..7] */}
-                    <span className="absolute top-2 left-2.5 font-mono-tech text-[10px] font-bold text-[#8C9895]/70">
+                    {/* Top-Left Index [1..7] */}
+                    <span className="absolute top-2.5 left-3 font-mono-tech text-[10px] font-bold text-[#8C9895]/75">
                       {idx + 1}
                     </span>
 
-                    {/* Top-Right Status Tag */}
+                    {/* Top-Right Status Badge */}
+                    {isPreviewed && (
+                      <span
+                        style={{ backgroundColor: activeTone === 'ban' ? '#FF4757' : 'var(--tone)' }}
+                        className={`absolute top-2.5 right-3 px-2 py-0.5 rounded font-mono-tech text-[9px] font-extrabold uppercase tracking-wider shadow ${
+                          activeTone === 'ban' ? 'text-white' : 'text-[#0D1110]'
+                        }`}
+                      >
+                        ◎ TARGETED
+                      </span>
+                    )}
                     {pickedByYou && (
                       <span
                         className={`${
                           isJustPicked ? 'animate-pick-tag-pop' : ''
-                        } absolute top-2 right-2.5 px-2 py-0.5 rounded bg-[#2EE6C5] text-[#0D1110] font-mono-tech text-[9px] font-extrabold uppercase tracking-wider shadow`}
+                        } absolute top-2.5 right-3 px-2 py-0.5 rounded bg-[#2EE6C5] text-[#0D1110] font-mono-tech text-[9px] font-extrabold uppercase tracking-wider shadow`}
                       >
                         GAME {gameNum}
                       </span>
@@ -1312,43 +1314,24 @@ export function DraftBoard({
                       <span
                         className={`${
                           isJustPicked ? 'animate-pick-tag-pop' : ''
-                        } absolute top-2 right-2.5 px-2 py-0.5 rounded bg-[#F6B02C] text-[#0D1110] font-mono-tech text-[9px] font-extrabold uppercase tracking-wider shadow`}
+                        } absolute top-2.5 right-3 px-2 py-0.5 rounded bg-[#F6B02C] text-[#0D1110] font-mono-tech text-[9px] font-extrabold uppercase tracking-wider shadow`}
                       >
                         GAME {gameNum}
                       </span>
                     )}
                     {isDecider && (
-                      <span className="animate-pick-tag-pop absolute top-2 right-2.5 px-2 py-0.5 rounded bg-[#EAF3F1] text-[#0D1110] font-mono-tech text-[9px] font-extrabold uppercase tracking-wider shadow">
+                      <span className="animate-pick-tag-pop absolute top-2.5 right-3 px-2 py-0.5 rounded bg-[#EAF3F1] text-[#0D1110] font-mono-tech text-[9px] font-extrabold uppercase tracking-wider shadow">
                         DECIDER
                       </span>
                     )}
 
-                    {/* Overshoot BANNED Stamp Slam */}
-                    {isBanned && (
-                      <div
-                        className={`${
-                          isJustBanned ? 'animate-ban-stamp-slam' : '-rotate-[11deg]'
-                        } pointer-events-none absolute inset-0 z-30 flex items-center justify-center`}
-                      >
-                        <div className="px-3 py-1 rounded border-2 border-[#FF4757] bg-[#0D1110]/90 text-center shadow-[0_0_24px_rgba(255,71,87,0.45)]">
-                          <div className="font-display text-base font-extrabold tracking-widest text-[#FF4757] leading-none">
-                            BANNED
-                          </div>
-                          <div className="font-mono-tech text-[8px] font-bold uppercase text-[#EAF3F1]/80 mt-0.5">
-                            BY {stepForGame?.actor === yourRole ? 'YOU' : opponentName.toUpperCase()}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Card Content (Desaturates when Banned) */}
+                    {/* Center Content */}
                     <div
                       className={`relative z-10 flex flex-col items-center transition-all duration-300 ${
-                        isBanned ? 'grayscale brightness-[0.42]' : ''
+                        isBanned ? 'grayscale opacity-75' : ''
                       }`}
                     >
                       <div className="relative mb-2 flex items-center justify-center">
-                        {/* Dashed spinning circular halo behind icon */}
                         <span
                           aria-hidden="true"
                           className={`animate-halo-spin absolute w-12 h-12 rounded-full border border-dashed transition-opacity duration-200 ${
@@ -1363,34 +1346,160 @@ export function DraftBoard({
                           className={`transition-transform duration-200 ${
                             interactive ? 'group-hover:scale-[1.12] group-hover:-rotate-3' : ''
                           } ${
-                            pickedByYou
-                              ? 'text-[#2EE6C5]'
-                              : isDecider
-                                ? 'text-[#EAF3F1]'
-                                : pickedByBot || isBotScanned || isBotLocked
-                                  ? 'text-[#F6B02C]'
-                                  : isPreviewed
-                                    ? 'text-[var(--tone)]'
-                                    : 'text-[#8C9895] group-hover:text-[#EAF3F1]'
+                            isBanned
+                              ? 'text-[#8C9895]'
+                              : pickedByYou
+                                ? 'text-[#2EE6C5]'
+                                : isDecider
+                                  ? 'text-[#EAF3F1]'
+                                  : pickedByBot || isBotScanned || isBotLocked
+                                    ? 'text-[#F6B02C]'
+                                    : isPreviewed
+                                      ? 'text-[var(--tone)]'
+                                      : 'text-[#8C9895] group-hover:text-[#EAF3F1]'
                           }`}
                         >
-                          <GameSvgIcon gameId={gameId} className="w-9 h-9" />
+                          <GameSvgIcon gameId={gameId} className="w-9 h-9 sm:w-10 sm:h-10" />
                         </div>
                       </div>
 
-                      <div className="font-display font-bold text-base tracking-wide uppercase text-[#EAF3F1] leading-tight">
+                      <div
+                        className={`font-display font-bold text-base sm:text-lg tracking-wide uppercase leading-tight ${
+                          isBanned
+                            ? 'line-through decoration-[#FF4757] decoration-2 text-[#8C9895]'
+                            : 'text-[#EAF3F1]'
+                        }`}
+                      >
                         {meta.name}
                       </div>
                       <div className="font-mono-tech text-[10px] text-[#8C9895] mt-0.5">
                         {MODE_SUBTITLE[gameId]}
                       </div>
+
+                      {/* Small Tilted Ban Stamp below title */}
+                      {isBanned && (
+                        <div
+                          className={`${
+                            isJustBanned ? 'animate-ban-stamp-slam' : '-rotate-[6deg]'
+                          } mt-2.5 px-2.5 py-0.5 rounded border border-[#FF4757]/75 bg-[#0D1110]/85 font-mono-tech text-[8px] font-extrabold uppercase tracking-wider text-[#FF4757]`}
+                        >
+                          BANNED · {stepForGame?.actor === yourRole ? 'YOU' : opponentName.toUpperCase()}
+                        </div>
+                      )}
                     </div>
                   </button>
                 </div>
               );
             })}
 
-            {/* 7. Pause Blur Overlay */}
+            {/* 8th Slot of 4x2 Grid: Action Tile (Lock Ban / Lock Pick + Auto-Draft) */}
+            <div className="relative h-full min-h-[130px] rounded-[12px] border-2 border-dashed border-[var(--tone)]/45 bg-[#101413]/75 p-4 flex flex-col items-center justify-center gap-2 text-center">
+              <div className="font-display font-bold text-base uppercase tracking-wide text-[#EAF3F1] leading-tight">
+                {visualDraft.phase === 'complete'
+                  ? 'SERIES READY'
+                  : previewGameId
+                    ? GAME_METADATA[previewGameId].name
+                    : isYourTurn
+                      ? currentStep?.action === 'ban'
+                        ? 'SELECT TO BAN'
+                        : 'SELECT TO PICK'
+                      : `${opponentName.toUpperCase()} TURN`}
+              </div>
+              <div className="font-mono-tech text-[10px] font-bold text-[var(--tone)]">
+                {visualDraft.phase === 'complete'
+                  ? 'all matchups locked'
+                  : visualDraft.paused
+                    ? 'draft paused [P]'
+                    : previewGameId
+                      ? currentStep?.action === 'ban'
+                        ? 'ready to ban'
+                        : 'ready to pick'
+                      : isYourTurn
+                        ? 'choose [1–7] or click a card'
+                        : 'scanning draft pool...'}
+              </div>
+
+              {visualDraft.phase === 'complete' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAutoLaunchSec(null);
+                    soundEngine.whoosh();
+                    onDraftControl?.('start_series');
+                  }}
+                  className="animate-cta-pulse relative overflow-hidden w-full h-10 rounded-[10px] bg-[#EAF3F1] hover:bg-white text-[#0D1110] font-display font-extrabold text-sm uppercase tracking-wider transition-colors cursor-pointer"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="animate-cta-shimmer pointer-events-none absolute inset-y-0 w-20 bg-gradient-to-r from-transparent via-white/70 to-transparent"
+                  />
+                  <span className="relative z-10">
+                    {autoLaunchSec !== null ? `Start Series (${autoLaunchSec}s) →` : 'Start Series →'}
+                  </span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={!isYourTurn || !previewGameId || Boolean(visualDraft.paused)}
+                    onClick={handleLockSelection}
+                    style={
+                      isYourTurn && previewGameId && !visualDraft.paused
+                        ? { backgroundColor: 'var(--tone)' }
+                        : undefined
+                    }
+                    className={`relative overflow-hidden w-full h-10 rounded-[10px] font-display font-extrabold text-sm uppercase tracking-wider transition-all ${
+                      isYourTurn && previewGameId && !visualDraft.paused
+                        ? `animate-cta-pulse cursor-pointer ${
+                            activeTone === 'ban' ? 'text-white' : 'text-[#0D1110]'
+                          }`
+                        : 'bg-[#141918] border border-white/10 text-[#8C9895] cursor-not-allowed'
+                    }`}
+                  >
+                    {isYourTurn && previewGameId && !visualDraft.paused && (
+                      <span
+                        aria-hidden="true"
+                        className="animate-cta-shimmer pointer-events-none absolute inset-y-0 w-20 bg-gradient-to-r from-transparent via-white/60 to-transparent"
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {currentStep?.action === 'ban' ? 'LOCK BAN ↵' : 'LOCK PICK ↵'}
+                    </span>
+                  </button>
+
+                  {onDraftControl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        autoFinishSnapRef.current = true;
+                        clearBotScan();
+                        draftAudio.deciderLock();
+                        onDraftControl('auto_finish');
+                      }}
+                      className="w-full h-8 rounded-[8px] bg-[#141918] border border-white/10 hover:border-white/25 font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#EAF3F1]/85 transition-colors cursor-pointer"
+                    >
+                      AUTO-DRAFT [A]
+                    </button>
+                  )}
+
+                  {onDraftControl &&
+                    visualDraft.phase === 'veto' &&
+                    visualDraft.currentStepIndex === 0 &&
+                    !visualDraft.rerolled && (
+                      <button
+                        type="button"
+                        disabled={Boolean(visualDraft.paused) || rerollPhase === 'exiting'}
+                        onClick={handleReroll}
+                        className="font-mono-tech text-[9px] font-bold uppercase text-[#2EE6C5] hover:underline cursor-pointer disabled:opacity-40"
+                      >
+                        ↻ Reroll Pool 1× [R]
+                      </button>
+                    )}
+                </>
+              )}
+            </div>
+
+            {/* Pause Blur Overlay */}
             {visualDraft.paused && (
               <div className="absolute inset-0 z-40 rounded-[12px] bg-[#0D1110]/70 backdrop-blur-sm flex flex-col items-center justify-center gap-2">
                 <div className="px-6 py-2.5 rounded-lg border-2 border-[#EAF3F1]/70 bg-[#141918]/90 font-display text-3xl font-extrabold uppercase tracking-[0.25em] text-[#EAF3F1] animate-pulse shadow-2xl">
@@ -1403,57 +1512,10 @@ export function DraftBoard({
             )}
           </div>
 
-          {/* 7. Tactical Draft Log (Bottom of Pool, max 4 visible lines with fading opacity) */}
-          <div className="mt-4 pt-3 border-t border-[#252D2B]">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="font-mono-tech text-[10px] font-bold uppercase tracking-widest text-[#8C9895]">
-                Tactical Feed
-              </span>
-              <span className="font-mono-tech text-[10px] text-[#8C9895]/65">
-                {visualDraft.steps.filter((s) => s.gameId).length}/{visualDraft.steps.length} Locked
-              </span>
-            </div>
-            <div className="space-y-1 min-h-[76px]">
-              {completedLogEntries.length === 0 ? (
-                <div className="font-mono-tech text-[11px] text-[#8C9895]/60">
-                  Awaiting first tactical action...
-                </div>
-              ) : (
-                completedLogEntries.map((entry, idx) => {
-                  const opacities = [1, 0.75, 0.55, 0.38];
-                  const isBan = entry.action === 'ban';
-                  const actorName =
-                    entry.actor === yourRole ? 'YOU' : opponentName.toUpperCase();
-                  const accent = isBan
-                    ? '#FF4757'
-                    : entry.actor === yourRole
-                      ? '#2EE6C5'
-                      : '#F6B02C';
-                  return (
-                    <div
-                      key={`${entry.stepIndex}-${entry.gameId}`}
-                      style={{ opacity: opacities[idx] ?? 0.38 }}
-                      className="animate-log-in flex items-center justify-between gap-2 font-mono-tech text-[11px]"
-                    >
-                      <span className="truncate">
-                        <span style={{ color: accent }} className="font-bold mr-1.5">
-                          [{actorName}]
-                        </span>
-                        <span className="text-[#8C9895]">
-                          {isBan ? 'BANNED' : 'PICKED'}
-                        </span>{' '}
-                        <strong className="text-[#EAF3F1]">
-                          {GAME_METADATA[entry.gameId].name}
-                        </strong>
-                      </span>
-                      <span className="text-[10px] text-[#8C9895] shrink-0">
-                        STEP {entry.stepIndex + 1}
-                      </span>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+          {/* Bottom Pool / Shortcut Footer */}
+          <div className="pt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono-tech text-[10px] text-[#8C9895]/75 shrink-0">
+            <span>7-GAME DRAFT POOL</span>
+            <span>[1–7] Select · [Enter] Lock · [A] Auto · [P] Pause</span>
           </div>
 
           {/* Pre-Draft Coin Toss (Online matches) */}
@@ -1494,86 +1556,65 @@ export function DraftBoard({
           </AnimatePresence>
         </section>
 
-        {/* Right Panel: Series Roadmap Sidebar + Shimmering CTA */}
-        <aside className="relative bg-[#141918]/90 backdrop-blur-md border border-[#252D2B] rounded-[18px] p-4 sm:p-5 flex flex-col gap-3.5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-extrabold uppercase tracking-[0.16em] text-[#EAF3F1]">
-              {formatLabel} Series Roadmap
-            </h2>
-            <span className="font-mono-tech text-[10px] font-bold text-[#2EE6C5]">
-              {roadmapSlots.filter((s) => s.gameId && !s.isPreview).length}/{roadmapSlots.length}
-            </span>
-          </div>
+        {/* ~310px Right Sidebar: Series Roadmap + AtlasBot Message + Tactical Feed */}
+        <aside className="relative w-full min-[900px]:w-[310px] min-[900px]:h-full min-[900px]:border-l border-t min-[900px]:border-t-0 border-white/[0.08] bg-[#0F1413]/90 backdrop-blur-md p-4 flex flex-col justify-between gap-3 shrink-0 min-h-0">
+          <div className="flex flex-col gap-2.5 min-h-0 overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-sm font-extrabold uppercase tracking-[0.16em] text-[#EAF3F1]">
+                {formatLabel} Series Roadmap
+              </h2>
+              <span className="font-mono-tech text-[11px] font-bold text-[#2EE6C5]">
+                {roadmapSlots.filter((s) => s.gameId && !s.isPreview).length}/{roadmapSlots.length}
+              </span>
+            </div>
 
-          <div className="flex flex-col gap-2">
-            {roadmapSlots.map((slot) => {
-              const slotName = slot.gameId ? GAME_METADATA[slot.gameId].name : null;
-              const isFilled = Boolean(slot.gameId && !slot.isPreview);
-              const isPopping = recentSlotNum === slot.gameNum && isFilled;
+            <div className="flex flex-col gap-2">
+              {roadmapSlots.map((slot) => {
+                const slotName = slot.gameId ? GAME_METADATA[slot.gameId].name : null;
+                const isFilled = Boolean(slot.gameId && !slot.isPreview);
+                const isPopping = recentSlotNum === slot.gameNum && isFilled;
 
-              let rowClasses = 'border-[#222A28] bg-[#101413]';
-              if (slot.isActiveTarget) {
-                rowClasses = 'border-[var(--tone)] bg-[#141B1A]';
-              } else if (isFilled) {
-                rowClasses =
+                let rowClasses = 'border-white/10 bg-[#141918]/75';
+                if (slot.isActiveTarget) {
+                  rowClasses = 'border-[var(--tone)] bg-[#141B1A]';
+                } else if (isFilled) {
+                  rowClasses =
+                    slot.ownerType === 'bot'
+                      ? 'border-[#F6B02C]/65 bg-[#1B170D]/90'
+                      : slot.ownerType === 'decider'
+                        ? 'border-[#EAF3F1]/75 bg-[#19201F]'
+                        : 'border-[#2EE6C5]/65 bg-[#102320]/75';
+                }
+
+                const accentBarColor =
                   slot.ownerType === 'bot'
-                    ? 'border-[#F6B02C]/60 bg-[#1B170D]'
+                    ? '#F6B02C'
                     : slot.ownerType === 'decider'
-                      ? 'border-[#EAF3F1]/75 bg-[#19201F]'
-                      : 'border-[#2EE6C5]/60 bg-[#102320]/70';
-              }
+                      ? '#EAF3F1'
+                      : '#2EE6C5';
 
-              const accentBarColor =
-                slot.ownerType === 'bot'
-                  ? '#F6B02C'
-                  : slot.ownerType === 'decider'
-                    ? '#EAF3F1'
-                    : '#2EE6C5';
+                return (
+                  <div
+                    key={slot.gameNum}
+                    className={`relative overflow-hidden rounded-[10px] border px-3 py-2 flex items-center justify-between gap-2 transition-colors ${rowClasses} ${
+                      isPopping ? 'animate-roadmap-slot-in' : ''
+                    }`}
+                  >
+                    {slot.isActiveTarget && (
+                      <span
+                        aria-hidden="true"
+                        style={{ backgroundColor: accentBarColor }}
+                        className="absolute left-0 top-0 bottom-0 w-[3px] animate-pulse"
+                      />
+                    )}
 
-              return (
-                <div
-                  key={slot.gameNum}
-                  className={`relative overflow-hidden rounded-[11px] border px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors ${rowClasses} ${
-                    isPopping ? 'animate-roadmap-slot-in' : ''
-                  }`}
-                >
-                  {/* Active 3px Left Accent Bar */}
-                  {slot.isActiveTarget && (
-                    <span
-                      aria-hidden="true"
-                      style={{ backgroundColor: accentBarColor }}
-                      className="absolute left-0 top-0 bottom-0 w-[3px] animate-pulse"
-                    />
-                  )}
+                    {isPopping && (
+                      <div
+                        aria-hidden="true"
+                        className="animate-pick-sheen pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent"
+                      />
+                    )}
 
-                  {/* Diagonal Light Gleam on Slot Fill */}
-                  {isPopping && (
-                    <div
-                      aria-hidden="true"
-                      className="animate-pick-sheen pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent"
-                    />
-                  )}
-
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border border-[#252D2B] bg-[#141918] ${
-                        slot.gameId
-                          ? slot.ownerType === 'bot'
-                            ? 'text-[#F6B02C]'
-                            : slot.ownerType === 'decider'
-                              ? 'text-[#EAF3F1]'
-                              : 'text-[#2EE6C5]'
-                          : 'text-[#8C9895]'
-                      }`}
-                    >
-                      {slot.gameId ? (
-                        <GameSvgIcon gameId={slot.gameId} className="w-4 h-4" />
-                      ) : (
-                        <span className="font-mono-tech text-[11px] font-bold tabular-nums">
-                          {slot.gameNum}
-                        </span>
-                      )}
-                    </div>
                     <div className="min-w-0">
                       <div
                         className="font-mono-tech text-[9px] font-bold uppercase tracking-wider"
@@ -1585,122 +1626,82 @@ export function DraftBoard({
                         {slotName ?? slot.statusText}
                       </div>
                     </div>
+
+                    {isFilled ? (
+                      <span
+                        style={{ color: accentBarColor }}
+                        className="shrink-0 font-mono-tech text-[9px] font-extrabold uppercase"
+                      >
+                        {slot.stampText}
+                      </span>
+                    ) : slot.isPreview ? (
+                      <span className="shrink-0 font-mono-tech text-[9px] font-bold text-[#2EE6C5] uppercase">
+                        PREVIEW
+                      </span>
+                    ) : (
+                      <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#8C9895]">
+                        ?
+                      </span>
+                    )}
                   </div>
+                );
+              })}
+            </div>
 
-                  {isFilled && (
-                    <span
-                      style={{
-                        borderColor: accentBarColor,
-                        color: accentBarColor,
-                      }}
-                      className="shrink-0 px-2 py-0.5 rounded border bg-[#0D1110]/80 font-mono-tech text-[9px] font-extrabold uppercase"
-                    >
-                      {slot.stampText}
-                    </span>
-                  )}
-
-                  {slot.isPreview && (
-                    <span className="shrink-0 px-2 py-0.5 rounded border border-[#2EE6C5]/50 bg-[#2EE6C5]/15 font-mono-tech text-[9px] font-bold text-[#2EE6C5] uppercase">
-                      PREVIEW
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* AtlasBot Banter */}
-          <AnimatePresence>
-            {botBanter && (
-              <motion.div
-                initial={{ opacity: 0, y: 6, scale: 0.94 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={SPRING_SNAPPY}
-                className="px-3 py-2 rounded-lg bg-[#241D11] border border-[#F6B02C]/65 text-xs font-medium text-[#EAF3F1] flex items-center gap-2 shadow-lg"
-              >
+            {/* Persistent AtlasBot Message */}
+            {isBot && (
+              <div className="px-3 py-2 rounded-lg bg-[#241D11]/90 border border-[#F6B02C]/45 text-xs font-medium text-[#EAF3F1] flex items-center gap-2">
                 <span className="font-mono-tech text-[10px] font-extrabold uppercase text-[#F6B02C] shrink-0">
                   {opponentName}:
                 </span>
-                <span className="truncate">{botBanter}</span>
-              </motion.div>
+                <span className="truncate">{botBanter ?? defaultBotLine}</span>
+              </div>
             )}
-          </AnimatePresence>
+          </div>
 
-          {/* 7. Shimmering Primary Lock CTA + Auto-Draft */}
-          <div className="flex flex-col gap-2 pt-2 border-t border-[#222A28]">
-            {visualDraft.phase === 'complete' ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setAutoLaunchSec(null);
-                  soundEngine.whoosh();
-                  onDraftControl?.('start_series');
-                }}
-                className="animate-cta-pulse relative overflow-hidden w-full h-11 rounded-[12px] bg-[#EAF3F1] hover:bg-white text-[#0D1110] font-display font-extrabold text-base uppercase tracking-wider transition-colors cursor-pointer"
-              >
-                <span
-                  aria-hidden="true"
-                  className="animate-cta-shimmer pointer-events-none absolute inset-y-0 w-24 bg-gradient-to-r from-transparent via-white/70 to-transparent"
-                />
-                <span className="relative z-10">
-                  {autoLaunchSec !== null
-                    ? `Start Series (${autoLaunchSec}s) →`
-                    : 'Start Series →'}
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={!isYourTurn || !previewGameId || Boolean(visualDraft.paused)}
-                onClick={handleLockSelection}
-                style={
-                  isYourTurn && previewGameId && !visualDraft.paused
-                    ? { backgroundColor: 'var(--tone)' }
-                    : undefined
-                }
-                className={`relative overflow-hidden w-full h-11 rounded-[12px] font-display font-extrabold text-base uppercase tracking-wider transition-all ${
-                  isYourTurn && previewGameId && !visualDraft.paused
-                    ? 'animate-cta-pulse text-[#0D1110] cursor-pointer'
-                    : 'bg-[#101413] border border-[#252D2B] text-[#8C9895] cursor-not-allowed'
-                }`}
-              >
-                {isYourTurn && previewGameId && !visualDraft.paused && (
-                  <span
-                    aria-hidden="true"
-                    className="animate-cta-shimmer pointer-events-none absolute inset-y-0 w-24 bg-gradient-to-r from-transparent via-white/60 to-transparent"
-                  />
-                )}
-                <span className="relative z-10">
-                  {visualDraft.paused
-                    ? 'Draft Paused'
-                    : isYourTurn
-                      ? previewGameId
-                        ? currentStep?.action === 'ban'
-                          ? `Lock Ban · ${GAME_METADATA[previewGameId].name}`
-                          : `Lock Pick · ${GAME_METADATA[previewGameId].name}`
-                        : currentStep?.action === 'ban'
-                          ? 'Select Game to Ban'
-                          : 'Select Game to Pick'
-                      : `${opponentName} Scanning...`}
-                </span>
-              </button>
-            )}
-
-            {visualDraft.phase !== 'complete' && onDraftControl && (
-              <button
-                type="button"
-                onClick={() => {
-                  autoFinishSnapRef.current = true;
-                  clearBotScan();
-                  draftAudio.deciderLock();
-                  onDraftControl('auto_finish');
-                }}
-                className="w-full h-9 rounded-[10px] bg-[#101413] border border-[#252D2B] hover:border-[#3A4744] font-mono-tech text-[11px] font-bold uppercase text-[#EAF3F1] transition-colors cursor-pointer"
-              >
-                Auto-Draft [A]
-              </button>
-            )}
+          {/* Bottom Tactical Feed */}
+          <div className="pt-3 border-t border-white/[0.08] shrink-0">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="font-mono-tech text-[10px] font-bold uppercase tracking-widest text-[#8C9895]">
+                Tactical Feed · {visualDraft.steps.filter((s) => s.gameId).length}/{visualDraft.steps.length}
+              </span>
+            </div>
+            <div className="space-y-1 min-h-[76px]">
+              {completedLogEntries.length === 0 ? (
+                <div className="font-mono-tech text-[11px] text-[#8C9895]/60">
+                  Awaiting first tactical action...
+                </div>
+              ) : (
+                completedLogEntries.map((entry, idx) => {
+                  const opacities = [1, 0.78, 0.58, 0.4];
+                  const isBan = entry.action === 'ban';
+                  const actorName =
+                    entry.actor === yourRole ? 'YOU' : opponentName === 'AtlasBot' ? 'BOT' : opponentName.toUpperCase();
+                  const accent = isBan
+                    ? '#FF4757'
+                    : entry.actor === yourRole
+                      ? '#2EE6C5'
+                      : '#F6B02C';
+                  return (
+                    <div
+                      key={`${entry.stepIndex}-${entry.gameId}`}
+                      style={{ opacity: opacities[idx] ?? 0.4 }}
+                      className="animate-log-in flex items-center gap-1.5 font-mono-tech text-[11px] truncate"
+                    >
+                      <span style={{ color: accent }} className="font-bold shrink-0">
+                        [{actorName}]
+                      </span>
+                      <span className="text-[#8C9895] shrink-0">
+                        {isBan ? 'BANNED' : 'PICKED'}
+                      </span>
+                      <strong className="text-[#EAF3F1] truncate">
+                        {GAME_METADATA[entry.gameId].name}
+                      </strong>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         </aside>
       </div>

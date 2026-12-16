@@ -149,11 +149,17 @@ export function DraftChoreography({
     setMuted(sound.muted);
   };
 
+  const isFullViewportVeto = stage === 'veto' && Boolean(draft) && draft?.phase !== 'format_vote';
+
   return (
     <LayoutGroup>
       {/* Living Obsidian Canvas Background */}
       <div
-        className="relative w-full min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-[#0D1110] text-[#F3F6F5] font-inter overflow-hidden"
+        className={`relative w-full bg-[#0D1110] text-[#F3F6F5] font-inter ${
+          isFullViewportVeto
+            ? 'min-h-[100dvh] min-[900px]:h-[100dvh] min-[900px]:overflow-hidden flex flex-col'
+            : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 overflow-hidden'
+        }`}
         style={{
           backgroundImage: 'radial-gradient(rgba(243, 246, 245, 0.045) 1px, transparent 1px)',
           backgroundSize: '24px 24px',
@@ -167,7 +173,13 @@ export function DraftChoreography({
           className="pointer-events-none absolute w-[540px] h-[540px] rounded-full bg-[#32E6C5]/[0.035] blur-[110px]"
         />
 
-        <div className="relative z-10 w-full max-w-[1080px] mx-auto">
+        <div
+          className={
+            isFullViewportVeto
+              ? 'relative z-10 w-full flex-1 min-h-0 flex flex-col'
+              : 'relative z-10 w-full max-w-[1080px] mx-auto'
+          }
+        >
           {/* STAGE 1: Animated Format Selection */}
           {stage === 'format_select' && (
             <motion.div

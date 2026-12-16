@@ -78,9 +78,17 @@ const FALLBACK_TEXT_ACCENT: Record<GodClass, string> = {
   elemental: '#B34712',
 };
 
-function ClassSymbolSvg({ godClass, color }: { godClass: GodClass; color: string }) {
+export function ClassSymbolSvg({
+  godClass,
+  color,
+  className = 'w-16 h-16',
+}: {
+  godClass: GodClass;
+  color: string;
+  className?: string;
+}) {
   return (
-    <svg viewBox="0 0 64 64" className="w-16 h-16" fill="none">
+    <svg viewBox="0 0 64 64" className={className} fill="none">
       <circle cx="32" cy="32" r="24" stroke={color} strokeWidth="3" fill="#ffffff" fillOpacity="0.45" />
       {godClass === 'cosmic' && (
         <>
@@ -268,23 +276,25 @@ export const GodArt = memo(function GodArt({
   activeTrait?: GodTrait;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
-    setFailed(false);
+    setHasError(false);
   }, [card.imageUrl]);
 
   return (
     <div className={`aspect-[2/3] w-full rounded-xl overflow-hidden shadow-lg bg-[#141918] ${className}`}>
-      {failed ? (
+      {hasError ? (
         <IndieComicGodFallback card={card} activeTrait={activeTrait} />
       ) : (
         <img
+          key={card.imageUrl}
           src={card.imageUrl}
           alt={card.name}
           loading="eager"
+          decoding="async"
           draggable={false}
-          onError={() => setFailed(true)}
+          onError={() => setHasError(true)}
           className="w-full h-full object-cover rounded-xl select-none"
         />
       )}
@@ -300,15 +310,15 @@ export const RelicArt = memo(function RelicArt({
   relic: RelicCard;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
-    setFailed(false);
+    setHasError(false);
   }, [relic.imageUrl]);
 
   return (
     <div className={`aspect-[2/3] w-full rounded-xl overflow-hidden shadow-md bg-[#141918] ${className}`}>
-      {failed ? (
+      {hasError ? (
         <div className="w-full h-full rounded-xl border-2 border-[#E8A838] bg-[#141918] p-1.5 flex flex-col items-center justify-between text-center text-[#F3F6F5] select-none">
           <span className="text-[7px] font-bold uppercase text-[#E8A838]">Relic</span>
           <span className="text-lg text-[#E8A838]">✦</span>
@@ -316,11 +326,13 @@ export const RelicArt = memo(function RelicArt({
         </div>
       ) : (
         <img
+          key={relic.imageUrl}
           src={relic.imageUrl}
           alt={relic.name}
           loading="eager"
+          decoding="async"
           draggable={false}
-          onError={() => setFailed(true)}
+          onError={() => setHasError(true)}
           className="w-full h-full object-cover rounded-xl select-none"
         />
       )}

@@ -277,6 +277,7 @@ describe('All 10 Game Engines & Bot AI', () => {
     expect(s.lastRound?.winner).toBe('draw');
     expect(s.scores).toEqual({ A: 0, B: 0 });
     expect(s.history).toEqual(['draw']);
+    expect(s.roundLog).toEqual([{ round: 1, A: 'rock', B: 'rock', winner: 'draw' }]);
 
     // A wins round 1 and round 2 -> reaches 2 wins (needed for Bo3)
     s = eng.validateAndApplyMove(s, 'A', { choice: 'paper' }, 1000).state;
@@ -297,6 +298,7 @@ describe('All 10 Game Engines & Bot AI', () => {
     expect((restartRes.state as any).round).toBe(1);
     expect((restartRes.state as any).scores).toEqual({ A: 0, B: 0 });
     expect((restartRes.state as any).history).toEqual([]);
+    expect((restartRes.state as any).roundLog).toEqual([]);
   });
 
   it('Connect 4 & Tic-Tac-Toe win checks return winning cells and reason, and reject post-win moves', () => {
@@ -443,6 +445,14 @@ describe('All 10 Game Engines & Bot AI', () => {
     expect(s.board[0]).toBeNull();
     expect(s.board[8]).toBe('A');
     expect(s.moveOrder.A).toEqual([2, 7, 8]);
+
+    // Queueing set_variant mid-round does not change active round variant, applies on restart
+    s = ttt.validateAndApplyMove(s, 'A', { action: 'set_variant', variant: 'classic' }, 1000).state;
+    expect(s.variant).toBe('fading');
+    expect(s.pendingVariant).toBe('classic');
+    s = ttt.validateAndApplyMove(s, 'A', { action: 'restart' }, 1000).state;
+    expect(s.variant).toBe('classic');
+    expect(s.pendingVariant).toBeNull();
   });
 
   it('Matching Fruit supports 1s peek power-up before first move', () => {

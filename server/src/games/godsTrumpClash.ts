@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
+  CLASS_BEATS,
   GOD_CARDS,
   RELIC_CARDS,
   GameEngine,
@@ -20,15 +21,6 @@ export type { GodsTrumpMove, GodsTrumpPublicState, RoundResolution };
 const TRAITS: GodTrait[] = ['atk', 'def', 'int', 'pwr'];
 
 export const TOTAL_ROUNDS = Math.floor(GOD_CARDS.length / 2);
-
-const CLASS_BEATS: Record<GodClass, GodClass> = {
-  cosmic: 'mystic',
-  mystic: 'villain',
-  villain: 'warrior',
-  warrior: 'beast',
-  beast: 'elemental',
-  elemental: 'cosmic',
-};
 
 export function hasClassAdvantage(attacker: GodClass, defender: GodClass): boolean {
   return CLASS_BEATS[attacker] === defender;

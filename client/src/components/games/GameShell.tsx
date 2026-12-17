@@ -11,7 +11,10 @@ interface GameUiContextValue {
   seriesWinner?: PlayerRole | null;
   lastGameWinner?: PlayerRole | 'draw' | null;
   yourRole?: PlayerRole;
+  isBot?: boolean;
+  rematchVotes?: PlayerRole[];
   onNextSeriesGame?: () => void;
+  onSeriesRematch?: () => void;
 }
 
 const GameUiContext = createContext<GameUiContextValue>({});
@@ -29,7 +32,10 @@ export function GameUiProvider({
   seriesWinner,
   lastGameWinner,
   yourRole,
+  isBot,
+  rematchVotes,
   onNextSeriesGame,
+  onSeriesRematch,
   children,
 }: {
   sentReaction?: string | null;
@@ -40,7 +46,10 @@ export function GameUiProvider({
   seriesWinner?: PlayerRole | null;
   lastGameWinner?: PlayerRole | 'draw' | null;
   yourRole?: PlayerRole;
+  isBot?: boolean;
+  rematchVotes?: PlayerRole[];
   onNextSeriesGame?: () => void;
+  onSeriesRematch?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -54,7 +63,10 @@ export function GameUiProvider({
         seriesWinner,
         lastGameWinner,
         yourRole,
+        isBot,
+        rematchVotes,
         onNextSeriesGame,
+        onSeriesRematch,
       }}
     >
       {children}

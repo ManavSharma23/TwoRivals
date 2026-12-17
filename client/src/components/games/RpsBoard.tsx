@@ -251,6 +251,20 @@ export function RpsBoard({
   const lastLowTickRef = useRef<number | null>(null);
   const prevScoresOnRevealRef = useRef<{ my: number; opp: number }>({ my: myScore, opp: oppScore });
   const revealCompletedSentRef = useRef<boolean>(false);
+  const countdownTimersRef = useRef<number[]>([]);
+  const latestScoresRef = useRef<{ my: number; opp: number }>({ my: myScore, opp: oppScore });
+  latestScoresRef.current = { my: myScore, opp: oppScore };
+  const latestLastRoundWinnerRef = useRef<PlayerRole | 'draw' | null>(state.lastRound?.winner ?? null);
+  latestLastRoundWinnerRef.current = state.lastRound?.winner ?? null;
+
+  const clearCountdownTimers = useCallback(() => {
+    for (const id of countdownTimersRef.current) window.clearTimeout(id);
+    countdownTimersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => clearCountdownTimers();
+  }, [clearCountdownTimers]);
 
   // Sync unread count & auto-scroll in Rival Chat drawer
   useEffect(() => {
@@ -317,6 +331,7 @@ export function RpsBoard({
 
     // Reset case (new match / rematch / Bo toggle)
     if (state.history.length === 0 && state.lastRound === null && !state.winner) {
+      clearCountdownTimers();
       prevHistoryLenRef.current = 0;
       prevLastRoundRef.current = null;
       prevWinnerRef.current = null;
@@ -333,6 +348,7 @@ export function RpsBoard({
 
     // Immediate result without lastRound (e.g., Dev Test Controls Sim Win/Loss/Draw)
     if (winnerAppeared && !state.lastRound) {
+      clearCountdownTimers();
       prevWinnerRef.current = state.winner;
       setRevealKey((k) => k + 1);
       setPhase('reveal');
@@ -346,6 +362,7 @@ export function RpsBoard({
 
     // Normal round resolve -> 3-2-1 countdown -> flip & slide clash reveal
     if ((historyGrew || roundChanged || winnerAppeared) && state.lastRound && state.myChoice === null) {
+      clearCountdownTimers();
       const beforeScores = { ...prevScoresOnRevealRef.current };
       prevHistoryLenRef.current = state.history.length;
       prevLastRoundRef.current = state.lastRound;
@@ -381,26 +398,22 @@ export function RpsBoard({
       const t3 = window.setTimeout(() => {
         setRevealKey((k) => k + 1);
         setPhase('reveal');
-        const rw = state.lastRound?.winner;
+        const rw = latestLastRoundWinnerRef.current;
         if (rw === yourRole) sound.win();
         else if (rw === 'draw') sound.draw();
         else sound.lose();
       }, 740);
       const t4 = window.setTimeout(() => {
-        setDisplayMyScore(myScore);
-        setDisplayOppScore(oppScore);
-        if (myScore !== beforeScores.my || oppScore !== beforeScores.opp) {
+        const latest = latestScoresRef.current;
+        setDisplayMyScore(latest.my);
+        setDisplayOppScore(latest.opp);
+        if (latest.my !== beforeScores.my || latest.opp !== beforeScores.opp) {
           soundEngine.odometerDing();
         }
-        prevScoresOnRevealRef.current = { my: myScore, opp: oppScore };
+        prevScoresOnRevealRef.current = { my: latest.my, opp: latest.opp };
       }, 1020);
 
-      return () => {
-        window.clearTimeout(t1);
-        window.clearTimeout(t2);
-        window.clearTimeout(t3);
-        window.clearTimeout(t4);
-      };
+      countdownTimersRef.current = [t1, t2, t3, t4];
     }
   }, [
     state.history.length,
@@ -411,6 +424,7 @@ export function RpsBoard({
     myScore,
     oppScore,
     reducedMotion,
+    clearCountdownTimers,
   ]);
 
   // Series status checks (ONLY show "Series won!" & confetti if the actual draft series was won)
@@ -442,18 +456,22 @@ export function RpsBoard({
     }
   }, [phase, state.winner, isActualSeriesWon, isActualSeriesEnded, reducedMotion, onRevealComplete]);
 
+  const turnDeadlineMsRef = useRef(turnDeadlineMs);
+  turnDeadlineMsRef.current = turnDeadlineMs;
+
   // Round key for 10s pick timer
   const roundKey = `${state.round}-${state.history.length}`;
   useEffect(() => {
     if (phase === 'choose' && !state.myChoice && !state.winner) {
+      const td = turnDeadlineMsRef.current;
       const deadlineRem =
-        typeof turnDeadlineMs === 'number'
-          ? Math.max(1, Math.min(TURN_SECONDS, Math.ceil((turnDeadlineMs - Date.now()) / 1000)))
+        typeof td === 'number'
+          ? Math.max(1, Math.min(TURN_SECONDS, Math.ceil((td - Date.now()) / 1000)))
           : TURN_SECONDS;
       setTimeLeft(deadlineRem);
       lastLowTickRef.current = null;
     }
-  }, [phase, roundKey, state.myChoice, state.winner, turnDeadlineMs]);
+  }, [phase, roundKey, state.myChoice, state.winner]);
 
   const handleLock = useCallback(
     (explicitChoice?: RpsChoice) => {
@@ -720,7 +738,7 @@ export function RpsBoard({
     ? `Game ${seriesProgress.currentGameIndex + 1} · Best of ${state.bestOf} · ${state.history.length} round${state.history.length === 1 ? '' : 's'}`
     : `Best of ${state.bestOf} · ${state.history.length} round${state.history.length === 1 ? '' : 's'}`;
 
-  const showResultScreen = phase === 'reveal' || Boolean(state.winner);
+  const showResultScreen = phase !== 'counting' && (phase === 'reveal' || Boolean(state.winner));
   const canChangeBestOf = isBot && !isDraftSeries && state.history.length === 0 && !state.myChoice;
 
   const handleChatSubmit = (e: React.FormEvent) => {

@@ -504,7 +504,16 @@ export function GameArena({
   const isChess = gameId === 'chess';
   const isWordle = gameId === 'wordle_race';
   const isPantheon = gameId === 'gods_trump_clash';
-  const showGlobalTurnClock = !isChess && !isWordle && !isPantheon && !publicState?.winner && turnSecLeft !== null;
+  const isBattleship = gameId === 'mini_battleship';
+  const isConnect4NoTimer = gameId === 'connect_4' && !publicState?.turnTimerSec;
+  const showGlobalTurnClock =
+    !isChess &&
+    !isWordle &&
+    !isPantheon &&
+    !isBattleship &&
+    !isConnect4NoTimer &&
+    !publicState?.winner &&
+    turnSecLeft !== null;
   const clockWarning = turnSecLeft !== null && turnSecLeft <= 10;
 
   let modeLabel = GAME_METADATA[gameId].name;
@@ -661,6 +670,46 @@ export function GameArena({
           onRevealComplete={onRevealComplete}
           onMove={(m) =>
             m && typeof m === 'object' && 'action' in (m as Record<string, unknown>) && (m as { action: string }).action === 'restart' && !isBot
+              ? handleHumanOrBotRematch(m)
+              : handleMove(m)
+          }
+        />
+      ) : gameId === 'chess' ? (
+        <ChessBoard
+          state={publicState}
+          yourRole={yourRole}
+          opponentName={opponentName}
+          seriesScores={seriesScores}
+          seriesProgress={seriesProgress}
+          opponentStatus={opponentStatus}
+          isBot={isBot}
+          muted={muted}
+          onToggleMute={toggleMute}
+          showRules={showTutorial}
+          onToggleRules={() => (showTutorial ? dismissTutorial() : setShowTutorial(true))}
+          onDismissRules={dismissTutorial}
+          tutorialSteps={GAME_TUTORIAL_STEPS.chess}
+          lastReaction={lastReaction}
+          messages={messages}
+          chatMuted={chatMuted}
+          onToggleChatMute={toggleChatMute}
+          onSendChat={handleSendChat}
+          onSendEmote={(label) => {
+            const found = REACTIONS.find((r) => r.label === label);
+            handleReactionClick(found?.id ?? 'gg', label);
+          }}
+          quickEmotes={REACTIONS.map((r, idx) => ({ id: `${r.id}-${idx}`, label: r.label }))}
+          emoteCooldown={reactionCooldown}
+          onReaction={onReaction}
+          onLeave={handleLeaveClick}
+          confirmLeave={confirmLeave}
+          onRevealComplete={onRevealComplete}
+          onMove={(m) =>
+            m &&
+            typeof m === 'object' &&
+            'action' in (m as Record<string, unknown>) &&
+            (m as { action: string }).action === 'restart' &&
+            !isBot
               ? handleHumanOrBotRematch(m)
               : handleMove(m)
           }
@@ -969,21 +1018,6 @@ export function GameArena({
               state={publicState}
               yourRole={yourRole}
               opponentName={opponentName}
-              onLeave={onLeave}
-              onRevealComplete={onRevealComplete}
-              onMove={handleMove}
-            />
-          )}
-          {gameId === 'chess' && (
-            <ChessBoard
-              state={publicState}
-              yourRole={yourRole}
-              opponentName={opponentName}
-              seriesScores={seriesScores}
-              lastReaction={lastReaction}
-              muted={muted}
-              onToggleMute={toggleMute}
-              onReaction={onReaction}
               onLeave={onLeave}
               onRevealComplete={onRevealComplete}
               onMove={handleMove}

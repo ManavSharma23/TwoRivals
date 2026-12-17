@@ -150,9 +150,9 @@ export function WordleRaceBoard({
       if (
         state.matchDeadlineMs &&
         now >= state.matchDeadlineMs &&
-        timeoutSentRef.current !== state.matchDeadlineMs
+        (timeoutSentRef.current === null || now - timeoutSentRef.current >= 1000)
       ) {
-        timeoutSentRef.current = state.matchDeadlineMs;
+        timeoutSentRef.current = now;
         onMove({ action: 'timeout' });
       }
     }, 250);

@@ -136,7 +136,13 @@ export function SeriesModal({
             {isDraftSeries ? `${seriesProgress!.format.toUpperCase()} Series Complete` : 'Match Complete'}
           </span>
           <h2 className={`font-grotesk text-2xl font-extrabold mt-0.5 ${won ? 'text-[#32E6C5]' : 'text-[#F26457]'}`}>
-            {won ? 'Series Victory!' : 'Series Defeat'}
+            {isDraftSeries
+              ? won
+                ? 'Series Victory!'
+                : 'Series Defeat'
+              : won
+                ? 'Victory!'
+                : 'Defeat'}
           </h2>
           <p className="text-xs text-[#8C9895] mt-1 tabular-nums">
             Final Series Score:{' '}

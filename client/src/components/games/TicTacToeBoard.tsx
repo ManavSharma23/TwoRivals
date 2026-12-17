@@ -219,6 +219,9 @@ export function TicTacToeBoard({
   const gridRef = useRef<HTMLDivElement | null>(null);
   const prevWinnerRef = useRef<typeof state.winner>(state.winner);
   const revealFiredRef = useRef<boolean>(false);
+  const revealTimerRef = useRef<number | null>(null);
+  const onRevealCompleteRef = useRef(onRevealComplete);
+  onRevealCompleteRef.current = onRevealComplete;
 
   // Quick Chat Drawer state
   const [chatOpen, setChatOpen] = useState<boolean>(false);
@@ -253,21 +256,31 @@ export function TicTacToeBoard({
       else sound.lose();
 
       revealFiredRef.current = false;
+      if (revealTimerRef.current !== null) window.clearTimeout(revealTimerRef.current);
       const delay = reducedMotion ? 900 : 1900;
-      const t = window.setTimeout(() => {
+      revealTimerRef.current = window.setTimeout(() => {
+        revealTimerRef.current = null;
         if (!revealFiredRef.current) {
           revealFiredRef.current = true;
-          onRevealComplete?.();
+          onRevealCompleteRef.current?.();
         }
       }, delay);
-      prevWinnerRef.current = state.winner;
-      return () => window.clearTimeout(t);
     }
     if (!state.winner) {
       revealFiredRef.current = false;
+      if (revealTimerRef.current !== null) {
+        window.clearTimeout(revealTimerRef.current);
+        revealTimerRef.current = null;
+      }
     }
     prevWinnerRef.current = state.winner;
-  }, [state.winner, yourRole, reducedMotion, onRevealComplete]);
+  }, [state.winner, yourRole, reducedMotion]);
+
+  useEffect(() => {
+    return () => {
+      if (revealTimerRef.current !== null) window.clearTimeout(revealTimerRef.current);
+    };
+  }, []);
 
   const isMyTurn = state.turn === yourRole && !state.winner;
   const myMark: 'X' | 'O' = yourRole === xPlayer ? 'X' : 'O';

@@ -193,7 +193,10 @@ export function MiniBattleshipBoard({
       setHoverCell(null);
       setPlaceTimeLeft(PLACE_SECONDS);
       autoPlacedRef.current = false;
+      autoFiredTurnKeyRef.current = null;
       setSonarMode(false);
+      setSalvoMode(false);
+      setSalvoTargets([]);
       setReviewingBoard(false);
     }
   }, [state.phase, state.myPlaced]);
@@ -249,7 +252,7 @@ export function MiniBattleshipBoard({
   const isMyTurn = state.phase === 'battle' && state.turn === yourRole && !state.winner && !isRevealing;
 
   // Reset & tick 15s turn timer on every turn / bonus shot
-  const turnKey = `${state.phase}-${state.turn}-${state.myShots.length}-${oppShots.length}-${state.mySonarUsed ? 1 : 0}`;
+  const turnKey = `${state.phase}-${state.turn}-${state.myShots.length}-${oppShots.length}-${state.mySonarUsed ? 1 : 0}-${state.mySalvoUsed ? 1 : 0}`;
   useEffect(() => {
     if (isMyTurn) {
       setTurnTimeLeft(TURN_SECONDS);

@@ -1412,23 +1412,76 @@ export function GodsTrumpClashBoard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeShowdown?.roundId]);
 
-  // Step 3 -> Step 4: when state.lastResolution advances during 'play', enter 'clash'
+  // Reset all match-scoped refs cleanly when a fresh rematch starts without unmounting
   useEffect(() => {
-    if (stage !== 'play') return;
+    if (
+      state.round === 1 &&
+      !state.lastResolution &&
+      !state.winner &&
+      lastResolvedRoundRef.current > 0
+    ) {
+      clearChoreoTimers();
+      clearIntroTimers();
+      clearSdTimers();
+      lastResolvedRoundRef.current = 0;
+      lastShownSdRoundRef.current = 0;
+      demolitionOppHandledRoundRef.current = 0;
+      prevRoundRef.current = 1;
+      timerRoundRef.current = null;
+      prevScoresRef.current = { ...state.scores };
+      prevWinnerRef.current = null;
+      prevOppLockedRef.current = false;
+      setActiveShowdown(null);
+      setActiveSdRound(null);
+      setShowdownStage('reveal');
+      setClashFadingOut(false);
+      setTableShake(false);
+      setFlyScorePop(null);
+      setScorePop(null);
+      setSelectedCard(null);
+      setSelectedRelic(undefined);
+      setHoveredRelicId(null);
+      setHoveredChoiceTrait(null);
+      setLockedChoiceTrait(null);
+      setReviewingBoard(false);
+      if (reducedMotionRef.current) {
+        setIntroStage('done');
+        setStage(state.pendingTraitChooser ? 'domination_pick' : 'splash');
+      } else {
+        setIntroStage('deity_cascade');
+        setStage('intro');
+      }
+    }
+  }, [
+    state.round,
+    state.lastResolution,
+    state.winner,
+    state.pendingTraitChooser,
+    state.scores,
+    clearChoreoTimers,
+    clearIntroTimers,
+    clearSdTimers,
+  ]);
+
+  // Step 3 -> Step 4: when state.lastResolution advances during 'play' (or final winner arrives), enter 'clash'
+  useEffect(() => {
     const r = state.lastResolution;
     if (!r || r.round <= lastResolvedRoundRef.current) return;
+    if (stage !== 'play' && !state.winner) return;
     lastResolvedRoundRef.current = r.round;
     startBattleSequence(r);
-  }, [stage, state.lastResolution, startBattleSequence]);
+  }, [stage, state.lastResolution, state.winner, startBattleSequence]);
 
   useEffect(() => {
-    if (state.winner && state.winner !== prevWinnerRef.current) {
+    if (isResult && state.winner && prevWinnerRef.current !== state.winner) {
+      prevWinnerRef.current = state.winner;
       if (state.winner === yourRole) sound.win();
       else if (state.winner === 'draw') sound.draw();
       else sound.lose();
+    } else if (!state.winner) {
+      prevWinnerRef.current = null;
     }
-    prevWinnerRef.current = state.winner;
-  }, [state.winner, yourRole]);
+  }, [isResult, state.winner, yourRole]);
 
   const handleContinueFromClash = () => {
     if (stage !== 'clash') return;
@@ -1457,11 +1510,6 @@ export function GodsTrumpClashBoard({
     }
     setShowdownStage('result');
     setTableShake(false);
-
-    if (state.winner && !reviewingBoard) {
-      skipRevRef.current();
-      finishClashToNextStage();
-    }
   };
 
   const selectedCardObj = state.myHand.find((c) => c.id === selectedCard) ?? null;
@@ -3610,7 +3658,7 @@ export function GodsTrumpClashBoard({
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {state.winner && (
+              {state.winner && (isResult || showdownStage === 'result') && (
                 <span
                   className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full border text-[11px] font-black tracking-wider ${
                     state.winner === yourRole

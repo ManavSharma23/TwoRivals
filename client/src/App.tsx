@@ -129,6 +129,13 @@ export default function App() {
     });
 
     socket.on('draft_update', (data: DraftState) => {
+      if (seriesFallbackTimerRef.current !== null) {
+        window.clearTimeout(seriesFallbackTimerRef.current);
+        seriesFallbackTimerRef.current = null;
+      }
+      pendingSeriesWinnerRef.current = null;
+      setSeriesWinner(null);
+      setRematchVotes([]);
       setActiveGame(null);
       setSeriesTransition(null);
       setDraft(data);
@@ -200,14 +207,16 @@ export default function App() {
               }
             : null
         );
-        if (data.seriesWinner) {
+        if (data.seriesWinner && (data.gameId !== 'gods_trump_clash' || data.seriesProgress?.isDraftSeries)) {
           pendingSeriesWinnerRef.current = data.seriesWinner;
-          if (seriesFallbackTimerRef.current !== null) {
-            window.clearTimeout(seriesFallbackTimerRef.current);
+          if (data.gameId !== 'gods_trump_clash') {
+            if (seriesFallbackTimerRef.current !== null) {
+              window.clearTimeout(seriesFallbackTimerRef.current);
+            }
+            seriesFallbackTimerRef.current = window.setTimeout(() => {
+              flushPendingSeriesWinner();
+            }, 5000);
           }
-          seriesFallbackTimerRef.current = window.setTimeout(() => {
-            flushPendingSeriesWinner();
-          }, 5000);
         }
       }
     );
@@ -330,6 +339,7 @@ export default function App() {
               seriesProgress={activeGame.seriesProgress}
               seriesWinner={seriesWinner}
               lastGameWinner={activeGame.lastWinner}
+              rematchVotes={rematchVotes}
               lastReaction={lastReaction}
               incomingChat={incomingChat}
               incomingEmote={incomingEmote}

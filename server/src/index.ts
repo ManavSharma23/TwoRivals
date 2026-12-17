@@ -1,5 +1,8 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -15,6 +18,16 @@ import { MatchOrchestrator } from './matchmaking/orchestrator.js';
 
 const app = express();
 app.disable('x-powered-by');
+const applyNoCacheHeaders = (res: express.Response) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('Surrogate-Control', 'no-store');
+};
+app.use('/api', (_req, res, next) => {
+  applyNoCacheHeaders(res);
+  next();
+});
 app.use(
   helmet({
     frameguard: { action: 'deny' },
@@ -34,24 +47,55 @@ app.use(cors({ origin: env.CORS_ORIGIN, methods: ['GET', 'POST'] }));
 app.use(express.json({ limit: '16kb' }));
 
 app.get('/healthz', (_req, res) => {
+  applyNoCacheHeaders(res);
   res.status(200).json({ status: 'ok', uptime: process.uptime() });
 });
+
+const serverDir = path.dirname(fileURLToPath(import.meta.url));
+const clientDistDir = path.resolve(serverDir, '../../client/dist');
+const clientIndexHtml = path.join(clientDistDir, 'index.html');
+if (env.NODE_ENV === 'production' && fs.existsSync(clientIndexHtml)) {
+  app.use(
+    express.static(clientDistDir, {
+      etag: true,
+      lastModified: true,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+          applyNoCacheHeaders(res);
+        }
+      },
+    })
+  );
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/socket.io') || req.path.startsWith('/api')) {
+      next();
+      return;
+    }
+    applyNoCacheHeaders(res);
+    res.sendFile(clientIndexHtml);
+  });
+} else if (env.NODE_ENV === 'development') {
+  app.get('/', (_req, res) => {
+    applyNoCacheHeaders(res);
+    res.redirect(env.CORS_ORIGIN || 'http://localhost:5173');
+  });
+}
 
 const httpServer = http.createServer(app);
 
 const io = new Server(httpServer, {
   maxHttpBufferSize: 16384,
-  pingInterval: 10000,
-  pingTimeout: 5000,
+  pingInterval: 15000,
+  pingTimeout: 15000,
   cors: {
     origin: env.CORS_ORIGIN,
     methods: ['GET', 'POST'],
   },
 });
 
-const ipTracker = new IpConnectionTracker(5);
-const moveLimiter = new TokenBucketLimiter(6, 2000);
-const queueLimiter = new TokenBucketLimiter(3, 10000);
+const ipTracker = new IpConnectionTracker(8);
+const moveLimiter = new TokenBucketLimiter(12, 2000);
+const queueLimiter = new TokenBucketLimiter(4, 10000);
 const queue = new MatchmakingQueue();
 const rooms = new RoomManager();
 const playerSockets = new Map<string, string>();

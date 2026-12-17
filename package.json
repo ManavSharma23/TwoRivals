@@ -8,9 +8,11 @@
     "client"
   ],
   "scripts": {
+    "clean": "rm -rf shared/dist server/dist client/dist client/node_modules/.vite",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w client",
-    "build": "npm run build -w shared && npm run build -w server && npm run build -w client",
+    "build": "npm run clean && npm run build -w shared && npm run build -w client && npm run build -w server",
     "test": "npm run test -w server",
+    "dev": "node scripts/dev.mjs",
     "dev:server": "npm run dev -w server",
     "dev:client": "npm run dev -w client"
   }

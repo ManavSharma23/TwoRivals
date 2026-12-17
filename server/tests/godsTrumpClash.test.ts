@@ -168,16 +168,47 @@ describe('Gods Trump Clash', () => {
     expect(rEarly.scores.A).toBe(4);
     expect(rEarly.winner).toBeNull();
 
-    // Round 14 at 13-0 (remaining 13, pot 0) -> winning reaches 14 > 0 + 13 -> uncatchable majority
+    // Round 14 at 13-0 (remaining 13, pot 0, no Amrit Kalash) -> winning reaches 14 > 0 + 13 -> clinched
     const sClinch = makeTestState({
       round: 14,
       trait: 'atk',
       scores: { A: 13, B: 0 },
       hands: { A: [zeus], B: [hecate] },
+      relics: { A: [], B: [] },
     });
     const rClinch = resolveGodsRound(sClinch, { cardId: zeus.id }, { cardId: hecate.id });
     expect(rClinch.scores.A).toBe(14);
     expect(rClinch.winner).toBe('A');
+    expect(rClinch.winReason).toBe('clinched');
+
+    // If trailing player B still holds unused Amrit Kalash, 14-0 at Round 14 does NOT clinch (maxGainForB = 2*(13+0) = 26)
+    const sHoldAmrit = makeTestState({
+      round: 14,
+      trait: 'atk',
+      scores: { A: 13, B: 0 },
+      hands: { A: [zeus], B: [hecate] },
+      relics: { A: [], B: ['amrit_kalash'] },
+    });
+    const rNotClinched = resolveGodsRound(sHoldAmrit, { cardId: zeus.id }, { cardId: hecate.id });
+    expect(rNotClinched.scores.A).toBe(14);
+    expect(rNotClinched.winner).toBeNull();
+
+    // At Round 19 (remaining 8, pot 0, B holds Amrit Kalash -> maxGainForB = 16), reaching 17 clinches
+    const sClinchWithAmrit = makeTestState({
+      round: 19,
+      trait: 'atk',
+      scores: { A: 16, B: 0 },
+      hands: { A: [zeus], B: [hecate] },
+      relics: { A: [], B: ['amrit_kalash'] },
+    });
+    const rClinchedWithAmrit = resolveGodsRound(
+      sClinchWithAmrit,
+      { cardId: zeus.id },
+      { cardId: hecate.id }
+    );
+    expect(rClinchedWithAmrit.scores.A).toBe(17);
+    expect(rClinchedWithAmrit.winner).toBe('A');
+    expect(rClinchedWithAmrit.winReason).toBe('clinched');
 
     // End of deck (Round 27) tied -> stays null and enters Sudden Death, where next win ends it
     const sFinalTie = makeTestState({
@@ -185,6 +216,7 @@ describe('Gods Trump Clash', () => {
       trait: 'atk',
       scores: { A: 13, B: 13 },
       hands: { A: [zeus], B: [hecate] },
+      relics: { A: [], B: ['isis_ankh'] },
     });
     const rTie = resolveGodsRound(sFinalTie, { cardId: zeus.id }, { cardId: hecate.id, relicId: 'isis_ankh' });
     expect(rTie.winner).toBeNull();
@@ -195,9 +227,11 @@ describe('Gods Trump Clash', () => {
       trait: 'atk',
       scores: { A: 13, B: 13 },
       hands: { A: [zeus], B: [hecate] },
+      relics: { A: [], B: [] },
     });
     const rSudden = resolveGodsRound(sSudden, { cardId: zeus.id }, { cardId: hecate.id });
     expect(rSudden.winner).toBe('A');
+    expect(rSudden.winReason).toBe('sudden_death');
   });
 
   it('triggers +18 Demolition trait-pick, blocks card play until chosen, and lets bot pick highest stat', () => {
@@ -282,5 +316,178 @@ describe('Gods Trump Clash', () => {
       action: 'choose_trait',
       trait: bestBotTrait,
     });
+  });
+
+  it('reveals and persists an opponent card with Eye of Horus unless cancelled, and tracks potBefore', () => {
+    let state = godsTrumpClashEngine.init();
+    state = {
+      ...state,
+      trait: 'atk',
+      pot: 1,
+      relics: {
+        A: [...state.relics.A.filter((r) => r !== 'horus_eye'), 'horus_eye'],
+        B: [...state.relics.B],
+      },
+    };
+
+    const cardA1 = state.hands.A[0];
+    const cardB1 = state.hands.B[0];
+    const afterA1 = godsTrumpClashEngine.validateAndApplyMove(
+      state,
+      'A',
+      { cardId: cardA1.id, relicId: 'horus_eye' },
+      1000
+    );
+    const afterB1 = godsTrumpClashEngine.validateAndApplyMove(
+      afterA1.state,
+      'B',
+      { cardId: cardB1.id },
+      1001
+    );
+    state = afterB1.state;
+
+    // potBefore preserved even if A or B won/reset pot
+    expect(state.lastResolution?.potBefore).toBe(1);
+
+    const viewA1 = godsTrumpClashEngine.maskStateForPlayer(state, 'A');
+    const viewB1 = godsTrumpClashEngine.maskStateForPlayer(state, 'B');
+    expect(viewA1.revealedOppCard).not.toBeNull();
+    expect(viewA1.revealedOppCard?.id).not.toBe(cardB1.id);
+    expect(state.hands.B.some((c) => c.id === viewA1.revealedOppCard!.id)).toBe(true);
+    expect(viewB1.revealedOppCard).toBeNull();
+
+    // Clear pendingTraitChooser if a +18 domination occurred
+    if (state.pendingTraitChooser) {
+      state = godsTrumpClashEngine.validateAndApplyMove(
+        state,
+        state.pendingTraitChooser,
+        { action: 'choose_trait', trait: 'atk' },
+        1002
+      ).state;
+    }
+
+    // Play a round where B does NOT play the revealed card -> should persist
+    const revealedId = viewA1.revealedOppCard!.id;
+    const unrevealedB = state.hands.B.find((c) => c.id !== revealedId)!;
+    const r2A = godsTrumpClashEngine.validateAndApplyMove(
+      state,
+      'A',
+      { cardId: state.hands.A[0].id },
+      1003
+    );
+    const r2B = godsTrumpClashEngine.validateAndApplyMove(
+      r2A.state,
+      'B',
+      { cardId: unrevealedB.id },
+      1004
+    );
+    state = r2B.state;
+    expect(godsTrumpClashEngine.maskStateForPlayer(state, 'A').revealedOppCard?.id).toBe(
+      revealedId
+    );
+
+    if (state.pendingTraitChooser) {
+      state = godsTrumpClashEngine.validateAndApplyMove(
+        state,
+        state.pendingTraitChooser,
+        { action: 'choose_trait', trait: 'atk' },
+        1005
+      ).state;
+    }
+
+    // Play a round where B DOES play the revealed card -> should clear
+    const r3A = godsTrumpClashEngine.validateAndApplyMove(
+      state,
+      'A',
+      { cardId: state.hands.A[0].id },
+      1006
+    );
+    const r3B = godsTrumpClashEngine.validateAndApplyMove(
+      r3A.state,
+      'B',
+      { cardId: revealedId },
+      1007
+    );
+    state = r3B.state;
+    expect(godsTrumpClashEngine.maskStateForPlayer(state, 'A').revealedOppCard).toBeNull();
+
+    // Blocked by Aegis Shield -> does NOT reveal
+    const sBlocked = makeTestState({
+      trait: 'atk',
+      relics: { A: ['horus_eye'], B: ['aegis_shield'] },
+    });
+    const b1 = godsTrumpClashEngine.validateAndApplyMove(
+      sBlocked,
+      'A',
+      { cardId: sBlocked.hands.A[0].id, relicId: 'horus_eye' },
+      1008
+    );
+    const b2 = godsTrumpClashEngine.validateAndApplyMove(
+      b1.state,
+      'B',
+      { cardId: b1.state.hands.B[0].id, relicId: 'aegis_shield' },
+      1009
+    );
+    expect(godsTrumpClashEngine.maskStateForPlayer(b2.state, 'A').revealedOppCard).toBeNull();
+  });
+
+  it('triggers interactive Sudden Death with incremented suddenDeathRound and 1 fresh card each on tied Round 27 and tied Sudden Death', () => {
+    const zeus = GOD_CARDS.find((g) => g.id === 'zeus')!;
+    const hecate = GOD_CARDS.find((g) => g.id === 'hecate')!;
+
+    let state = makeTestState({
+      round: 27,
+      trait: 'atk',
+      scores: { A: 14, B: 14 },
+      hands: { A: [zeus], B: [hecate] },
+      decks: { A: [], B: [] },
+      relics: { A: ['zeus_bolt'], B: ['isis_ankh', 'amrit_kalash'] },
+    });
+
+    const lockA = godsTrumpClashEngine.validateAndApplyMove(state, 'A', { cardId: zeus.id }, 1000);
+    const lockB = godsTrumpClashEngine.validateAndApplyMove(
+      lockA.state,
+      'B',
+      { cardId: hecate.id, relicId: 'isis_ankh' },
+      1001
+    );
+    state = lockB.state;
+
+    // Tied Round 27 -> enters Sudden Death round 1, deals 1 fresh card each, keeps unused relics
+    expect(state.winner).toBeNull();
+    expect(state.suddenDeath).toBe(true);
+    expect(state.suddenDeathRound).toBe(1);
+    expect(state.hands.A).toHaveLength(1);
+    expect(state.hands.B).toHaveLength(1);
+    expect(state.relics.A).toEqual(['zeus_bolt']);
+    expect(state.relics.B).toEqual(['amrit_kalash']);
+    expect(godsTrumpClashEngine.getCurrentTurn(state)).toBe('both');
+
+    // If Sudden Death round 1 ties again -> increments suddenDeathRound to 2 and deals 1 new card each
+    const tiedCardA = state.hands.A[0];
+    const tiedCardB = state.hands.B[0];
+    // Give A ankh so even if stats differ, A forces a tie
+    state = {
+      ...state,
+      relics: { A: ['isis_ankh'], B: [] },
+      hands: { A: [{ ...tiedCardA, atk: 10, def: 10, int: 10, pwr: 10 }], B: [{ ...tiedCardB, atk: 90, def: 90, int: 90, pwr: 90 }] },
+    };
+    const sd1A = godsTrumpClashEngine.validateAndApplyMove(
+      state,
+      'A',
+      { cardId: tiedCardA.id, relicId: 'isis_ankh' },
+      1002
+    );
+    const sd1B = godsTrumpClashEngine.validateAndApplyMove(
+      sd1A.state,
+      'B',
+      { cardId: tiedCardB.id },
+      1003
+    );
+    expect(sd1B.state.winner).toBeNull();
+    expect(sd1B.state.suddenDeath).toBe(true);
+    expect(sd1B.state.suddenDeathRound).toBe(2);
+    expect(sd1B.state.hands.A).toHaveLength(1);
+    expect(sd1B.state.hands.B).toHaveLength(1);
   });
 });

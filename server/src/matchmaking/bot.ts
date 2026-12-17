@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import { Chess } from 'chess.js';
-import { DraftState, GameId } from '@tworivals/shared';
+import { DraftState, GameId, PlayerRole } from '@tworivals/shared';
 import { getRemainingPool } from './draft.js';
+import { getBestChessMove } from '../bot/chessEngine.js';
 import { GodsTrumpState } from '../games/godsTrumpClash.js';
 import { TicTacToeState } from '../games/ticTacToe.js';
 import { Connect4State } from '../games/connect4.js';
@@ -21,7 +21,7 @@ export function pickBotDraftGame(draft: DraftState): GameId | null {
   return remaining[crypto.randomInt(0, remaining.length)];
 }
 
-export function pickBotMove(gameId: GameId, state: any): unknown {
+export function pickBotMove(gameId: GameId, state: any, asRole: PlayerRole = 'B'): unknown {
   switch (gameId) {
     case 'gods_trump_clash': {
       const s = state as GodsTrumpState;
@@ -76,37 +76,10 @@ export function pickBotMove(gameId: GameId, state: any): unknown {
       return relicId ? { cardId: chosenCard.id, relicId } : { cardId: chosenCard.id };
     }
     case 'chess': {
-      const chess = new Chess(state.fen);
-      const moves = chess.moves({ verbose: true });
-      if (moves.length === 0) return null;
-      const diff = (state.difficulty as 'easy' | 'medium' | 'hard' | undefined) ?? 'medium';
-      if (diff === 'easy') {
-        const m = moves[crypto.randomInt(0, moves.length)];
-        return { from: m.from, to: m.to, promotion: m.promotion };
-      }
-
-      const PIECE_VAL: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-      const scoreMove = (m: typeof moves[number]) => {
-        let s = 0;
-        if (m.captured) s += (PIECE_VAL[m.captured] ?? 1) * 10 - (PIECE_VAL[m.piece] ?? 1);
-        if (m.san.includes('#')) s += 10_000;
-        else if (m.san.includes('+')) s += 6;
-        if (m.promotion) s += 8;
-        if (['d4', 'd5', 'e4', 'e5'].includes(m.to)) s += 2;
-        return s;
-      };
-
-      const ranked = [...moves].sort((a, b) => scoreMove(b) - scoreMove(a));
-      if (diff === 'medium') {
-        const topPool = ranked.slice(0, Math.min(3, ranked.length));
-        const m = topPool[crypto.randomInt(0, topPool.length)];
-        return { from: m.from, to: m.to, promotion: m.promotion };
-      }
-      // hard: pick among tied best moves
-      const bestScore = scoreMove(ranked[0]);
-      const bestMoves = ranked.filter((m) => scoreMove(m) === bestScore);
-      const m = bestMoves[crypto.randomInt(0, bestMoves.length)];
-      return { from: m.from, to: m.to, promotion: m.promotion };
+      const elapsed = state.lastMoveAtMs ? Math.max(0, Date.now() - state.lastMoveAtMs) : 0;
+      const botTimeLeftMs = Math.max(0, (state.clocksMs?.B ?? 120_000) - elapsed);
+      const best = getBestChessMove(state.fen, botTimeLeftMs, { fenHistory: state.fenHistory });
+      return best ? { from: best.from, to: best.to, promotion: best.promotion } : null;
     }
     case 'tic_tac_toe': {
       const s = state as TicTacToeState;
@@ -116,7 +89,7 @@ export function pickBotMove(gameId: GameId, state: any): unknown {
     }
     case 'connect_4': {
       const s = state as Connect4State;
-      const col = pickConnect4Col(s.grid, 'B', s.difficulty ?? 'medium');
+      const col = pickConnect4Col(s.grid, asRole, s.difficulty ?? 'medium');
       return col === null ? null : { col };
     }
     case 'matching_fruit': {

@@ -318,6 +318,42 @@
   animation: ttt-fading-blink 1.05s ease-in-out infinite;
 }
 
+@keyframes pantheon-card-fall {
+  0% {
+    transform: translate3d(0, -20vh, 0) rotate(var(--r-start, -8deg));
+  }
+  100% {
+    transform: translate3d(0, 120vh, 0) rotate(var(--r-end, 14deg));
+  }
+}
+
+@keyframes pantheon-spark-fall {
+  0% {
+    transform: translate3d(0, -14vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--sx, 28px), 112vh, 0) rotate(var(--sr, 260deg));
+    opacity: 0;
+  }
+}
+
+.animate-pantheon-card-fall {
+  animation: pantheon-card-fall var(--fall-dur, 9s) linear var(--fall-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.animate-pantheon-spark {
+  animation: pantheon-spark-fall var(--sd, 7s) linear var(--sdel, 0s) infinite;
+  will-change: transform, opacity;
+}
+
 @keyframes coin-spin-3d {
   0% { transform: rotateY(0deg) scale(0.82); opacity: 0.7; }
   45% { transform: rotateY(540deg) scale(1.12); opacity: 1; }
@@ -791,6 +827,8 @@
   .animate-ttt-stroke-o,
   .animate-ttt-blink,
   .animate-button-sheen,
+  .animate-pantheon-card-fall,
+  .animate-pantheon-spark,
   .card-specular-gloss {
     animation: none !important;
     transition: none !important;

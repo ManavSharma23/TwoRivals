@@ -165,14 +165,18 @@ export interface RoundResolution {
   winner: PlayerRole | 'draw';
   tieBreakNote?: string;
   pointsAwarded: number;
+  potBefore?: number;
   potAfter?: number;
   margin: number;
   isDomination: boolean;
 }
 
+export type GodsWinReason = 'clinched' | 'end_of_deck' | 'sudden_death';
+
 export interface GodsTrumpPublicState {
   round: number;
   suddenDeath: boolean;
+  suddenDeathRound?: number;
   trait: GodTrait;
   pot: number;
   scores: { A: number; B: number };
@@ -188,6 +192,7 @@ export interface GodsTrumpPublicState {
   lastResolution: RoundResolution | null;
   roundLog?: RoundResolution[];
   winner: PlayerRole | 'draw' | null;
+  winReason?: GodsWinReason;
   pendingTraitChooser: PlayerRole | null;
   dominationMargin?: number;
 }

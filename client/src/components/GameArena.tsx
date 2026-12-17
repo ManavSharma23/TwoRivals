@@ -121,6 +121,7 @@ export function GameArena({
   seriesProgress,
   seriesWinner,
   lastGameWinner,
+  rematchVotes,
   lastReaction,
   incomingChat,
   incomingEmote,
@@ -145,6 +146,7 @@ export function GameArena({
   seriesProgress?: SeriesProgress | null;
   seriesWinner?: PlayerRole | null;
   lastGameWinner?: PlayerRole | 'draw' | null;
+  rematchVotes?: PlayerRole[];
   lastReaction: string | null;
   incomingChat?: { senderName: string; text: string; ts: number } | null;
   incomingEmote?: { emote: string; ts: number } | null;
@@ -545,7 +547,10 @@ export function GameArena({
       seriesWinner={seriesWinner}
       lastGameWinner={lastGameWinner}
       yourRole={yourRole}
+      isBot={isBot}
+      rematchVotes={rematchVotes}
       onNextSeriesGame={onNextSeriesGame}
+      onSeriesRematch={onSeriesRematch}
     >
       {/* Dynamic Ambient Vignette on Match Point or Low Clock */}
       <AnimatePresence>

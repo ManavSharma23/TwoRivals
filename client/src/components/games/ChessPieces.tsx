@@ -3,22 +3,48 @@ export type ChessPieceSet = 'staunton' | 'minimal';
 interface ChessPieceSvgProps {
   code: string; // e.g. 'wk', 'bp'
   pieceSet?: ChessPieceSet;
+  variant?: 'board' | 'tray';
   className?: string;
 }
 
 export function ChessPieceSvg({
   code,
   pieceSet = 'staunton',
+  variant = 'board',
   className = 'w-full h-full',
 }: ChessPieceSvgProps) {
   const isWhite = code.startsWith('w');
+  const isTray = variant === 'tray';
   const type = code[1];
-  const fill = isWhite ? '#FFFDF8' : '#20242C';
-  const stroke = isWhite ? '#181A1F' : '#111318';
-  const detailStroke = isWhite ? '#181A1F' : '#DCE2EC';
-  const contrastShadow = isWhite
-    ? 'drop-shadow-[0_2px_2px_rgba(0,0,0,0.4)]'
-    : 'drop-shadow-[0_0_1px_rgba(255,255,255,0.5)] drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)]';
+  const fill = isTray
+    ? isWhite
+      ? '#F4F7F6'
+      : '#1E2625'
+    : isWhite
+      ? '#FFFFFF'
+      : '#1E232B';
+  const stroke = isTray
+    ? isWhite
+      ? '#1A2220'
+      : '#CBD5E1'
+    : isWhite
+      ? '#0F1419'
+      : '#0B0E13';
+  const detailStroke = isTray
+    ? isWhite
+      ? '#1A2220'
+      : '#E2E8F0'
+    : isWhite
+      ? '#0F1419'
+      : '#DCE2EC';
+  const mainStrokeW = isTray ? '1.6' : '2.15';
+  const contrastShadow = isTray
+    ? isWhite
+      ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
+      : 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]'
+    : isWhite
+      ? 'drop-shadow-[0_0_1px_rgba(15,20,25,0.9)] drop-shadow-[0_2px_3px_rgba(0,0,0,0.55)]'
+      : 'drop-shadow-[0_0_1.2px_rgba(226,232,240,0.65)] drop-shadow-[0_2px_3px_rgba(0,0,0,0.5)]';
 
   if (pieceSet === 'minimal') {
     return (
@@ -28,39 +54,39 @@ export function ChessPieceSvg({
         aria-hidden="true"
       >
         {type === 'p' && (
-          <g fill={fill} stroke={stroke} strokeWidth="2" strokeLinejoin="round">
+          <g fill={fill} stroke={stroke} strokeWidth="2.35" strokeLinejoin="round">
             <circle cx="22.5" cy="15" r="5.5" />
             <path d="M14 36h17l-3.5-13h-10z" />
           </g>
         )}
         {type === 'r' && (
-          <g fill={fill} stroke={stroke} strokeWidth="2" strokeLinejoin="round">
+          <g fill={fill} stroke={stroke} strokeWidth="2.35" strokeLinejoin="round">
             <path d="M12 11h5v4h3.5v-4h4v4H28v-4h5v9l-3 3v10l3 3H12l3-3V23l-3-3z" />
           </g>
         )}
         {type === 'n' && (
-          <g fill={fill} stroke={stroke} strokeWidth="2" strokeLinejoin="round">
+          <g fill={fill} stroke={stroke} strokeWidth="2.35" strokeLinejoin="round">
             <path d="M14 36h19V22c0-7-5-12-12-13l-2 4-7 5 2 4 6-2-6 16z" />
-            <circle cx="19" cy="17" r="1.3" fill={detailStroke} stroke="none" />
+            <circle cx="19" cy="17" r="1.4" fill={detailStroke} stroke="none" />
           </g>
         )}
         {type === 'b' && (
-          <g fill={fill} stroke={stroke} strokeWidth="2" strokeLinejoin="round">
+          <g fill={fill} stroke={stroke} strokeWidth="2.35" strokeLinejoin="round">
             <circle cx="22.5" cy="9" r="2.5" />
             <path d="M22.5 12c-5 5-7 10-5 17h10c2-7 0-12-5-17z" />
             <path d="M13 36h19l-2-4H15z" />
-            <path d="M22.5 18v7M19 21.5h7" stroke={detailStroke} strokeWidth="1.6" />
+            <path d="M22.5 18v7M19 21.5h7" stroke={detailStroke} strokeWidth="1.8" />
           </g>
         )}
         {type === 'q' && (
-          <g fill={fill} stroke={stroke} strokeWidth="2" strokeLinejoin="round">
+          <g fill={fill} stroke={stroke} strokeWidth="2.35" strokeLinejoin="round">
             <path d="M10 14l6 10 6.5-12L29 24l6-10-3 18H13z" />
             <rect x="12" y="33" width="21" height="4" rx="1.5" />
           </g>
         )}
         {type === 'k' && (
-          <g fill={fill} stroke={stroke} strokeWidth="2" strokeLinejoin="round">
-            <path d="M22.5 6v7M19 9.5h7" stroke={isWhite ? stroke : '#E5E7EB'} strokeWidth="2.2" />
+          <g fill={fill} stroke={stroke} strokeWidth="2.35" strokeLinejoin="round">
+            <path d="M22.5 6v7M19 9.5h7" stroke={isWhite ? stroke : '#E5E7EB'} strokeWidth="2.4" />
             <path d="M13 18c0-3 3-5 6-5 1.8 0 3.5 1.5 3.5 1.5S24.2 13 26 13c3 0 6 2 6 5l-3 14H16z" />
             <rect x="13" y="33" width="19" height="4" rx="1.5" />
           </g>
@@ -80,7 +106,7 @@ export function ChessPieceSvg({
           d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z"
           fill={fill}
           stroke={stroke}
-          strokeWidth="1.6"
+          strokeWidth={mainStrokeW}
           strokeLinecap="round"
         />
       )}
@@ -89,7 +115,7 @@ export function ChessPieceSvg({
         <g
           fill={fill}
           stroke={stroke}
-          strokeWidth="1.6"
+          strokeWidth={mainStrokeW}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
@@ -97,7 +123,7 @@ export function ChessPieceSvg({
           <path d="M34 14l-3 3H14l-3-3" />
           <path d="M31 17v12.5H14V17" />
           <path d="M31 29.5l1.5 2.5h-20l1.5-2.5" />
-          <path d="M11 14h23" fill="none" stroke={detailStroke} strokeWidth="1.2" />
+          <path d="M11 14h23" fill="none" stroke={detailStroke} strokeWidth="1.5" />
         </g>
       )}
 
@@ -105,13 +131,13 @@ export function ChessPieceSvg({
         <g
           fill={fill}
           stroke={stroke}
-          strokeWidth="1.6"
+          strokeWidth={mainStrokeW}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
           <path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" />
           <path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" />
-          <circle cx="15" cy="15.5" r="1" fill={detailStroke} stroke={detailStroke} />
+          <circle cx="15" cy="15.5" r="1.1" fill={detailStroke} stroke={detailStroke} />
           <path
             d="M11.5 28.5c0 .5-.5 1-1 1s-.5-.5-.5-1 .5-1 1-1 .5.5.5 1z"
             fill={detailStroke}
@@ -122,7 +148,7 @@ export function ChessPieceSvg({
               d="M24 11c5 1.5 10.5 7 11.5 24"
               fill="none"
               stroke={detailStroke}
-              strokeWidth="1.1"
+              strokeWidth="1.2"
               opacity="0.7"
             />
           )}
@@ -133,7 +159,7 @@ export function ChessPieceSvg({
         <g
           fill={fill}
           stroke={stroke}
-          strokeWidth="1.6"
+          strokeWidth={mainStrokeW}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
@@ -144,7 +170,7 @@ export function ChessPieceSvg({
             d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5"
             fill="none"
             stroke={detailStroke}
-            strokeWidth="1.3"
+            strokeWidth="1.5"
           />
         </g>
       )}
@@ -153,7 +179,7 @@ export function ChessPieceSvg({
         <g
           fill={fill}
           stroke={stroke}
-          strokeWidth="1.6"
+          strokeWidth={mainStrokeW}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
@@ -168,7 +194,7 @@ export function ChessPieceSvg({
             d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0"
             fill="none"
             stroke={detailStroke}
-            strokeWidth="1.2"
+            strokeWidth="1.5"
           />
         </g>
       )}
@@ -177,18 +203,23 @@ export function ChessPieceSvg({
         <g
           fill={fill}
           stroke={stroke}
-          strokeWidth="1.6"
+          strokeWidth={mainStrokeW}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <path d="M22.5 11.63V6M20 8h5" fill="none" stroke={isWhite ? stroke : '#E5E7EB'} strokeWidth="1.8" />
+          <path
+            d="M22.5 11.63V6M20 8h5"
+            fill="none"
+            stroke={isWhite ? stroke : isTray ? '#CBD5E1' : '#E5E7EB'}
+            strokeWidth={isTray ? '1.8' : '2.1'}
+          />
           <path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" />
           <path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" />
           <path
             d="M11.5 30c5.5-3 15.5-3 21 0M11.5 33.5c5.5-3 15.5-3 21 0M11.5 37c5.5-3 15.5-3 21 0"
             fill="none"
             stroke={detailStroke}
-            strokeWidth="1.2"
+            strokeWidth="1.5"
           />
         </g>
       )}

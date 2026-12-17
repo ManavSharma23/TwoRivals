@@ -1,58 +1,80 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, Square } from 'chess.js';
-import { PlayerRole, ReactionId, SeriesScores } from '@tworivals/shared';
+import { PlayerRole, ReactionId, SeriesProgress, SeriesScores } from '@tworivals/shared';
 import {
-  Handshake,
   Flag,
-  RefreshCw,
   SlidersHorizontal,
-  Undo2,
-  Lightbulb,
-  BarChart2,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Copy,
   Check,
+  Send,
+  Volume2,
+  VolumeX,
+  WifiOff,
+  X,
+  Crown,
 } from 'lucide-react';
 import { ChessPieceSet, ChessPieceSvg } from './ChessPieces';
 import { sound } from '../../lib/sound';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
-import { ArenaResultCard, GameStatusPill, useGameUi } from './GameShell';
+import { ArenaResultCard, SeriesTrackerStrip, useGameUi } from './GameShell';
+import type { ChatMessage } from '../RivalChatDock';
 
-type BoardThemeId = 'sage' | 'slate' | 'emerald' | 'walnut';
+type BoardThemeId = 'obsidian' | 'walnut' | 'emerald' | 'slate';
 type DifficultyId = 'easy' | 'medium' | 'hard';
 
 const BOARD_THEMES: Record<
   BoardThemeId,
-  { label: string; dark: string; light: string; coordOnDark: string; coordOnLight: string }
+  {
+    label: string;
+    dark: string;
+    light: string;
+    darkHex: string;
+    lightHex: string;
+    coordOnDark: string;
+    coordOnLight: string;
+    hasGrain?: boolean;
+  }
 > = {
-  sage: {
-    label: 'Sage',
-    dark: 'bg-[#536B63]',
-    light: 'bg-[#E8ECEB]',
-    coordOnDark: 'text-[#E8ECEB]/85',
-    coordOnLight: 'text-[#536B63]/90',
-  },
-  slate: {
-    label: 'Slate',
-    dark: 'bg-[#4B647E]',
-    light: 'bg-[#EAE4D3]',
-    coordOnDark: 'text-[#EAE4D3]/85',
-    coordOnLight: 'text-[#4B647E]/90',
-  },
-  emerald: {
-    label: 'Green',
-    dark: 'bg-[#4F7A5A]',
-    light: 'bg-[#EEEED2]',
-    coordOnDark: 'text-[#EEEED2]/85',
-    coordOnLight: 'text-[#4F7A5A]/90',
+  obsidian: {
+    label: 'Obsidian',
+    dark: 'bg-[#1F2B2A]',
+    light: 'bg-[#364946]',
+    darkHex: '#1F2B2A',
+    lightHex: '#364946',
+    coordOnDark: 'text-[#C6D5D2]',
+    coordOnLight: 'text-[#E8F1EF]',
   },
   walnut: {
     label: 'Wood',
-    dark: 'bg-[#8C6239]',
-    light: 'bg-[#EAD7B7]',
-    coordOnDark: 'text-[#EAD7B7]/85',
-    coordOnLight: 'text-[#8C6239]/90',
+    dark: 'bg-[#7C5338]',
+    light: 'bg-[#D9C09B]',
+    darkHex: '#7C5338',
+    lightHex: '#D9C09B',
+    coordOnDark: 'text-[#F1DFC4]',
+    coordOnLight: 'text-[#5E3C26]',
+    hasGrain: true,
+  },
+  emerald: {
+    label: 'Emerald',
+    dark: 'bg-[#2E5B4E]',
+    light: 'bg-[#D6E2DC]',
+    darkHex: '#2E5B4E',
+    lightHex: '#D6E2DC',
+    coordOnDark: 'text-[#E2EFE8]',
+    coordOnLight: 'text-[#23483D]',
+  },
+  slate: {
+    label: 'Slate',
+    dark: 'bg-[#3B4754]',
+    light: 'bg-[#CBD4DF]',
+    darkHex: '#3B4754',
+    lightHex: '#CBD4DF',
+    coordOnDark: 'text-[#E2E8F0]',
+    coordOnLight: 'text-[#2B3540]',
   },
 };
 
@@ -64,9 +86,9 @@ const TIME_CONTROLS = [
 ];
 
 const DIFFICULTY_RATING: Record<DifficultyId, string> = {
-  easy: '800',
-  medium: '1200',
-  hard: '1600',
+  easy: '1800',
+  medium: '1800',
+  hard: '1900',
 };
 
 const PIECE_VALUES: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -81,12 +103,60 @@ const PIECE_NAMES: Record<string, string> = {
 const STARTING_COUNTS: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
 const CAPTURE_ORDER = ['q', 'r', 'b', 'n', 'p'] as const;
 
-const REACTIONS: { id: ReactionId; emoji: string; label: string }[] = [
-  { id: 'gg', emoji: '👏', label: 'GG' },
-  { id: 'nice', emoji: '🔥', label: 'Nice!' },
-  { id: 'close', emoji: '😬', label: 'Close!' },
-  { id: 'wow', emoji: '😮', label: 'Wow!' },
-];
+function CapturedMaterialTray({
+  captured,
+  advantage,
+  pieceSet,
+  tone,
+}: {
+  captured: string[];
+  advantage: number;
+  pieceSet: ChessPieceSet;
+  tone: 'mint' | 'amber';
+}) {
+  const groups = CAPTURE_ORDER.map((type) => ({
+    type,
+    codes: captured.filter((c) => c[1] === type),
+  })).filter((g) => g.codes.length > 0);
+
+  return (
+    <div className="bg-white/[0.03] border border-white/10 rounded-xl px-3 py-2.5 flex items-center justify-between gap-3 min-h-[56px]">
+      <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0">
+        {groups.length === 0 ? (
+          <span className="text-xs font-medium text-[#6E7A77] select-none">No captures</span>
+        ) : (
+          groups.map((group) => (
+            <div key={group.type} className="flex items-center -space-x-2">
+              {group.codes.map((code, idx) => (
+                <span key={`${group.type}-${idx}`} className="w-7 h-7 inline-block shrink-0">
+                  <ChessPieceSvg code={code} pieceSet={pieceSet} variant="tray" />
+                </span>
+              ))}
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="shrink-0 pl-3 border-l border-white/10 flex items-center justify-center min-w-[56px]">
+        {advantage > 0 ? (
+          <span
+            className={`text-base font-black tabular-nums px-2.5 py-1 rounded-lg leading-none ${
+              tone === 'mint'
+                ? 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/35'
+                : 'bg-amber-400/15 text-amber-300 border border-amber-400/35'
+            }`}
+          >
+            +{advantage}
+          </span>
+        ) : (
+          <span className="text-sm font-bold tabular-nums text-[#6E7A77] px-2.5 py-1 leading-none">
+            0
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 const OPENINGS: [string, string][] = [
   ['e4 e5 Nf3 Nc6 Bc4', 'Italian Game'],
@@ -118,7 +188,11 @@ function detectOpening(moves: string[]): string | null {
 }
 
 function formatClock(ms: number): string {
-  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const clamped = Math.max(0, ms);
+  if (clamped < 20_000) {
+    return (clamped / 1000).toFixed(1);
+  }
+  const totalSec = Math.ceil(clamped / 1000);
   const mins = Math.floor(totalSec / 60);
   const secs = totalSec % 60;
   return `${mins}:${secs.toString().padStart(2, '0')}`;
@@ -185,13 +259,36 @@ const END_REASON_LABELS: Record<string, string> = {
   fifty_move: 'by 50-Move Rule',
 };
 
+const DEFAULT_QUICK_EMOTES = [
+  { id: 'gg', label: 'GG' },
+  { id: 'nice', label: 'Nice!' },
+  { id: 'close', label: 'Close!' },
+  { id: 'wow', label: 'Wow!' },
+  { id: 'fire', label: '🔥' },
+  { id: 'eyes', label: '👀' },
+];
+
 export function ChessBoard({
   state,
   yourRole,
-  opponentName = 'Opponent',
+  opponentName = 'AtlasBot',
+  seriesProgress,
+  opponentStatus,
+  isBot = false,
+  muted = false,
+  onToggleMute,
+  tutorialSteps,
   lastReaction = null,
+  messages = [],
+  chatMuted = false,
+  onToggleChatMute,
+  onSendChat,
+  onSendEmote,
+  quickEmotes = DEFAULT_QUICK_EMOTES,
+  emoteCooldown = false,
   onReaction,
   onLeave,
+  confirmLeave = false,
   onRevealComplete,
   onMove,
 }: {
@@ -214,34 +311,49 @@ export function ChessBoard({
   yourRole: PlayerRole;
   opponentName?: string;
   seriesScores?: SeriesScores;
-  lastReaction?: string | null;
+  seriesProgress?: SeriesProgress | null;
+  opponentStatus?: { status: 'active' | 'reconnecting' | 'left'; graceSec?: number };
+  isBot?: boolean;
   muted?: boolean;
   onToggleMute?: () => void;
+  showRules?: boolean;
+  onToggleRules?: () => void;
+  onDismissRules?: () => void;
+  tutorialSteps?: [string, string, string];
+  lastReaction?: string | null;
+  messages?: ChatMessage[];
+  chatMuted?: boolean;
+  onToggleChatMute?: () => void;
+  onSendChat?: (text: string) => void;
+  onSendEmote?: (label: string) => void;
+  quickEmotes?: { id: string; label: string }[];
+  emoteCooldown?: boolean;
   onReaction?: (r: ReactionId) => void;
   onLeave?: () => void;
+  confirmLeave?: boolean;
   onRevealComplete?: () => void;
   onMove: (
     m:
       | { from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' }
       | {
-        action: 'resign' | 'offer_draw' | 'accept_draw' | 'takeback' | 'restart';
-        difficulty?: DifficultyId;
-        playerColor?: 'w' | 'b';
-        ranked?: boolean;
-        timeControl?: { baseMs: number; incMs: number; label: string };
-      }
+          action: 'resign' | 'offer_draw' | 'accept_draw' | 'restart';
+          difficulty?: DifficultyId;
+          playerColor?: 'w' | 'b';
+          ranked?: boolean;
+          timeControl?: { baseMs: number; incMs: number; label: string };
+        }
   ) => void;
 }) {
   const playerAColor = state.playerAColor ?? 'w';
   const myColor: 'w' | 'b' = yourRole === 'A' ? playerAColor : playerAColor === 'w' ? 'b' : 'w';
 
-  // Preferences persisted in localStorage
+  // Preferences persisted in localStorage (default 'obsidian' 2026 TwoRivals theme)
   const [boardTheme, setBoardTheme] = useState<BoardThemeId>(() => {
     try {
       const saved = localStorage.getItem('tworivals:chess_theme') as BoardThemeId | null;
-      return saved && BOARD_THEMES[saved] ? saved : 'sage';
+      return saved && BOARD_THEMES[saved] ? saved : 'obsidian';
     } catch {
-      return 'sage';
+      return 'obsidian';
     }
   });
   const [pieceSet, setPieceSet] = useState<ChessPieceSet>(() => {
@@ -255,20 +367,22 @@ export function ChessBoard({
   const [autoQueen, setAutoQueen] = useState(false);
   const [showEvalBar, setShowEvalBar] = useState(true);
   const [flipped, setFlipped] = useState(false);
+  const [activeTab, setActiveTab] = useState<'moves' | 'chat'>('moves');
+  const [chatInput, setChatInput] = useState('');
+  const [seenMsgCount, setSeenMsgCount] = useState(0);
 
-  // Interactive board state
+  // Interactive board & Move History navigation state (`viewPly: null` = Live)
   const [selected, setSelected] = useState<string | null>(null);
-  const [focusedSq, setFocusedSq] = useState<string | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
-  const [hintMove, setHintMove] = useState<{ from: string; to: string } | null>(null);
-  const [reviewPly, setReviewPly] = useState<number | null>(null);
+  const [viewPly, setViewPly] = useState<number | null>(null);
 
-  // Custom pointer drag-and-drop with ghost piece
+  // Custom pointer drag-and-drop with ghost piece + hover square tracking
   const [dragState, setDragState] = useState<{
     from: string;
     code: string;
     x: number;
     y: number;
+    hoverSq: string | null;
   } | null>(null);
   const boardGridRef = useRef<HTMLDivElement | null>(null);
 
@@ -276,15 +390,23 @@ export function ChessBoard({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [incFlash, setIncFlash] = useState<PlayerRole | null>(null);
 
-  // Confirmations, reactions, settings, end modal
+  // Confirmations, settings, modals, annotations
   const [confirmAction, setConfirmAction] = useState<'resign' | 'draw' | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [localReaction, setLocalReaction] = useState<string | null>(null);
-  const [reactionCooldown, setReactionCooldown] = useState(false);
+  const [rulesModalOpen, setRulesModalOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [dismissedEndModal, setDismissedEndModal] = useState(false);
-  const [glide, setGlide] = useState<{ sq: string; dxPct: number; dyPct: number; active: boolean } | null>(null);
-  const [premove, setPremove] = useState<{ from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' } | null>(null);
+  const [glide, setGlide] = useState<{
+    sq: string;
+    dxPct: number;
+    dyPct: number;
+    active: boolean;
+  } | null>(null);
+  const [premove, setPremove] = useState<{
+    from: string;
+    to: string;
+    promotion?: 'q' | 'r' | 'b' | 'n';
+  } | null>(null);
   const [userHighlights, setUserHighlights] = useState<string[]>([]);
   const [userArrows, setUserArrows] = useState<{ from: string; to: string }[]>([]);
   const [rightDragStart, setRightDragStart] = useState<string | null>(null);
@@ -292,19 +414,22 @@ export function ChessBoard({
   const lastLowTickSecRef = useRef<number | null>(null);
 
   const moveListRef = useRef<HTMLDivElement | null>(null);
+  const chatListRef = useRef<HTMLDivElement | null>(null);
   const prevMovesLenRef = useRef<number>(state.moves?.length ?? 0);
   const prevWinnerRef = useRef<PlayerRole | 'draw' | null | undefined>(state.winner);
 
-  const isBotMatch = opponentName === 'AtlasBot';
+  const isBotMatch = isBot || opponentName === 'AtlasBot';
   const moves = state.moves ?? [];
   const fenHistory = state.fenHistory ?? [state.fen];
   const hasStarted = moves.length > 0;
   const oppRole: PlayerRole = yourRole === 'A' ? 'B' : 'A';
-  const isReviewing = reviewPly !== null && reviewPly < moves.length;
+  const isHistorical = viewPly !== null && viewPly < moves.length;
 
   const winInfo: WinInfo | null = useMemo(() => {
     if (!state.winner) return null;
-    let reason = state.endReason ? END_REASON_LABELS[state.endReason] ?? 'Match Complete' : 'Match Complete';
+    let reason = state.endReason
+      ? END_REASON_LABELS[state.endReason] ?? 'Match Complete'
+      : 'Match Complete';
     if (state.endReason === 'resignation') {
       reason = state.winner === yourRole ? `${opponentName} resigned` : 'You resigned';
     } else if (state.endReason === 'timeout') {
@@ -316,11 +441,9 @@ export function ChessBoard({
     };
   }, [state.winner, state.endReason, yourRole, opponentName]);
 
-  const { isRevealing, isResult, reducedMotion, skip } = useRevealThenResult(
-    winInfo,
-    2500,
-    { onResult: onRevealComplete },
-  );
+  const { isRevealing, isResult, reducedMotion, skip } = useRevealThenResult(winInfo, 2500, {
+    onResult: onRevealComplete,
+  });
 
   const isMyTurn = state.turn === yourRole && !state.winner && !isRevealing;
 
@@ -341,22 +464,33 @@ export function ChessBoard({
     }
   }, [pieceSet]);
 
-  // Live clock tick (only drains after first move)
+  // Live clock tick (100ms for smooth tenths under 20s)
   useEffect(() => {
     setNowMs(Date.now());
     if (state.winner || !hasStarted) return;
-    const id = setInterval(() => setNowMs(Date.now()), 250);
+    const id = setInterval(() => setNowMs(Date.now()), 100);
     return () => clearInterval(id);
   }, [state.lastMoveAtMs, state.turn, state.winner, hasStarted]);
 
-  // Sound effects, increment flash, & screen-reader move announcement
+  // Track unread chat count
+  useEffect(() => {
+    if (activeTab === 'chat') {
+      setSeenMsgCount(messages.length);
+      if (chatListRef.current) {
+        chatListRef.current.scrollTop = chatListRef.current.scrollHeight;
+      }
+    }
+  }, [activeTab, messages.length]);
+
+  const unreadChatCount = activeTab === 'chat' ? 0 : Math.max(0, messages.length - seenMsgCount);
+
+  // Sound effects, increment flash, auto-snap to live on new move & 60fps glide
   useEffect(() => {
     const len = moves.length;
     if (len > prevMovesLenRef.current) {
       const lastSan = moves[len - 1];
       setAnnouncement(formatSanAnnouncement(lastSan));
-      setHintMove(null);
-      setReviewPly(null);
+      setViewPly(null);
 
       if (lastSan.includes('#')) {
         // handled by winner effect
@@ -397,13 +531,26 @@ export function ChessBoard({
           });
         }
       }
+    } else if (len === 0 && prevMovesLenRef.current > 0) {
+      setViewPly(null);
+      setGlide(null);
     }
     prevMovesLenRef.current = len;
-  }, [moves, state.turn, state.winner, state.timeControl?.incMs, state.lastMove, reducedMotion, myColor, flipped]);
+  }, [
+    moves,
+    state.turn,
+    state.winner,
+    state.timeControl?.incMs,
+    state.lastMove,
+    reducedMotion,
+    myColor,
+    flipped,
+  ]);
 
   useEffect(() => {
     if (state.winner && state.winner !== prevWinnerRef.current) {
       setDismissedEndModal(false);
+      setActiveTab('moves');
       if (state.winner === yourRole) sound.win();
       else if (state.winner === 'draw') sound.draw();
       else sound.lose();
@@ -413,6 +560,53 @@ export function ChessBoard({
     prevWinnerRef.current = state.winner;
   }, [state.winner, yourRole]);
 
+  // Global Keyboard Move History Navigation (ArrowLeft / ArrowRight / ArrowUp / Home / ArrowDown / End)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (rulesModalOpen || pendingPromo) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const total = moves.length;
+      if (total === 0) return;
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setViewPly((cur) => (cur === null ? Math.max(0, total - 1) : Math.max(0, cur - 1)));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setViewPly((cur) => {
+          if (cur === null) return null;
+          return cur + 1 >= total ? null : cur + 1;
+        });
+      } else if (e.key === 'ArrowUp' || e.key === 'Home') {
+        e.preventDefault();
+        setViewPly(0);
+      } else if (e.key === 'ArrowDown' || e.key === 'End') {
+        e.preventDefault();
+        setViewPly(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [moves.length, rulesModalOpen, pendingPromo]);
+
+  // Clear selection whenever entering historical review
+  useEffect(() => {
+    if (isHistorical) {
+      setSelected(null);
+      setDragState(null);
+      setPendingPromo(null);
+    }
+  }, [isHistorical]);
+
   // Auto-cancel resign/draw confirmation after 3.5s
   useEffect(() => {
     if (!confirmAction) return;
@@ -420,12 +614,12 @@ export function ChessBoard({
     return () => clearTimeout(t);
   }, [confirmAction]);
 
-  // Auto-scroll move list
+  // Auto-scroll move list when live
   useEffect(() => {
-    if (moveListRef.current && reviewPly === null) {
+    if (moveListRef.current && viewPly === null) {
       moveListRef.current.scrollTop = moveListRef.current.scrollHeight;
     }
-  }, [moves.length, reviewPly]);
+  }, [moves.length, viewPly, activeTab]);
 
   // Pointer drag tracking
   const submitMove = useCallback(
@@ -433,14 +627,13 @@ export function ChessBoard({
       onMove({ from, to, promotion });
       setSelected(null);
       setPendingPromo(null);
-      setHintMove(null);
     },
     [onMove]
   );
 
   const attemptMove = useCallback(
     (from: string, to: string) => {
-      if (!isMyTurn || isReviewing || from === to) return false;
+      if (!isMyTurn || isHistorical || from === to) return false;
       const liveChess = new Chess(state.fen);
       const legal = liveChess.moves({ square: from as Square, verbose: true });
       const matching = legal.filter((m) => m.to === to);
@@ -456,33 +649,43 @@ export function ChessBoard({
       submitMove(from, to, isPromo ? 'q' : undefined);
       return true;
     },
-    [isMyTurn, isReviewing, state.fen, autoQueen, submitMove]
+    [isMyTurn, isHistorical, state.fen, autoQueen, submitMove]
+  );
+
+  const clientPointToSq = useCallback(
+    (clientX: number, clientY: number): string | null => {
+      const gridEl = boardGridRef.current;
+      if (!gridEl) return null;
+      const rect = gridEl.getBoundingClientRect();
+      if (
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom
+      ) {
+        return null;
+      }
+      const colIdx = Math.min(7, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * 8)));
+      const rowIdx = Math.min(7, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * 8)));
+      const whiteBottom = (myColor === 'w') !== flipped;
+      const f = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+      const actualFile = whiteBottom ? f[colIdx] : f[7 - colIdx];
+      const actualRank = whiteBottom ? 8 - rowIdx : rowIdx + 1;
+      return `${actualFile}${actualRank}`;
+    },
+    [myColor, flipped]
   );
 
   useEffect(() => {
     if (!dragState) return;
     const onMovePtr = (e: PointerEvent) => {
-      setDragState((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : null));
+      const hoverSq = clientPointToSq(e.clientX, e.clientY);
+      setDragState((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY, hoverSq } : null));
     };
     const onUpPtr = (e: PointerEvent) => {
-      const gridEl = boardGridRef.current;
-      if (gridEl) {
-        const rect = gridEl.getBoundingClientRect();
-        if (
-          e.clientX >= rect.left &&
-          e.clientX <= rect.right &&
-          e.clientY >= rect.top &&
-          e.clientY <= rect.bottom
-        ) {
-          const colIdx = Math.min(7, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * 8)));
-          const rowIdx = Math.min(7, Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * 8)));
-          const whiteBottom = (myColor === 'w') !== flipped;
-          const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-          const actualFile = whiteBottom ? files[colIdx] : files[7 - colIdx];
-          const actualRank = whiteBottom ? 8 - rowIdx : rowIdx + 1;
-          const targetSq = `${actualFile}${actualRank}`;
-          attemptMove(dragState.from, targetSq);
-        }
+      const targetSq = clientPointToSq(e.clientX, e.clientY);
+      if (targetSq) {
+        attemptMove(dragState.from, targetSq);
       }
       setDragState(null);
     };
@@ -492,13 +695,30 @@ export function ChessBoard({
       window.removeEventListener('pointermove', onMovePtr);
       window.removeEventListener('pointerup', onUpPtr);
     };
-  }, [dragState, myColor, flipped, attemptMove]);
+  }, [dragState, clientPointToSq, attemptMove]);
 
-  const displayedFen =
-    isReviewing && fenHistory[reviewPly] ? fenHistory[reviewPly] : state.fen;
+  // Reconstruct historical position + lastMove cleanly via chess.js when viewPly !== null
+  const historicalSnapshot = useMemo(() => {
+    if (!isHistorical) return null;
+    const targetPly = Math.max(0, Math.min(moves.length, viewPly ?? moves.length));
+    const c = new Chess();
+    let histLastMove: { from: string; to: string } | undefined;
+    for (let i = 0; i < targetPly; i++) {
+      const played = c.move(moves[i]);
+      if (!played) break;
+      if (i === targetPly - 1) {
+        histLastMove = { from: played.from, to: played.to };
+      }
+    }
+    return { fen: c.fen(), lastMove: histLastMove };
+  }, [isHistorical, moves, viewPly]);
+
+  const displayedFen = historicalSnapshot?.fen ?? state.fen;
+  const displayedLastMove = isHistorical ? historicalSnapshot?.lastMove : state.lastMove;
   const chess = useMemo(() => new Chess(displayedFen), [displayedFen]);
   const board = chess.board();
 
+  const baseClockMs = state.timeControl?.baseMs ?? 120_000;
   const activeElapsed =
     hasStarted && !state.winner && state.lastMoveAtMs
       ? Math.max(0, nowMs - state.lastMoveAtMs)
@@ -511,6 +731,9 @@ export function ChessBoard({
     state.turn === oppRole
       ? Math.max(0, state.clocksMs[oppRole] - activeElapsed)
       : state.clocksMs[oppRole];
+
+  const myClockPct = Math.min(100, Math.max(0, (myClockMs / Math.max(1, baseClockMs)) * 100));
+  const oppClockPct = Math.min(100, Math.max(0, (oppClockMs / Math.max(1, baseClockMs)) * 100));
 
   // Low-time 10-second tick cue
   useEffect(() => {
@@ -527,23 +750,22 @@ export function ChessBoard({
 
   // Execute queued premove immediately when our turn arrives
   useEffect(() => {
-    if (!isMyTurn || !premove || isReviewing) return;
+    if (!isMyTurn || !premove || isHistorical) return;
     const queued = premove;
     setPremove(null);
     const live = new Chess(state.fen);
     const legal = live.moves({ square: queued.from as Square, verbose: true });
     const match = legal.find((m) => m.to === queued.to);
     if (match) {
-      const promo = match.promotion ? (queued.promotion ?? 'q') : undefined;
+      const promo = match.promotion ? queued.promotion ?? 'q' : undefined;
       onMove({ from: queued.from, to: queued.to, promotion: promo });
     }
-  }, [isMyTurn, premove, isReviewing, state.fen, onMove]);
+  }, [isMyTurn, premove, isHistorical, state.fen, onMove]);
 
-  // Clear premove, hints, selections, arrows, and highlights immediately on game over
+  // Clear premove, selections, arrows, and highlights immediately on game over
   useEffect(() => {
     if (state.winner) {
       setPremove(null);
-      setHintMove(null);
       setSelected(null);
       setDragState(null);
       setPendingPromo(null);
@@ -557,10 +779,10 @@ export function ChessBoard({
 
   const activeSource = selected ?? dragState?.from ?? null;
   const legalTargets = useMemo(() => {
-    if (!activeSource || !isMyTurn || isReviewing) return new Set<string>();
+    if (!activeSource || !isMyTurn || isHistorical) return new Set<string>();
     const legal = chess.moves({ square: activeSource as Square, verbose: true });
     return new Set(legal.map((m) => m.to));
-  }, [chess, activeSource, isMyTurn, isReviewing]);
+  }, [chess, activeSource, isMyTurn, isHistorical]);
 
   const checkedKingSquare = useMemo(() => {
     if (!chess.inCheck()) return null;
@@ -586,14 +808,11 @@ export function ChessBoard({
   const evalLabel = useMemo(() => {
     if (chess.isCheckmate()) return 'M#';
     const b = material.balance;
-    if (b === 0) return '0.0';
-    return `${b > 0 ? '+' : ''}${b.toFixed(1)}`;
+    if (b === 0) return '0';
+    return `${b > 0 ? '+' : ''}${Number.isInteger(b) ? b : b.toFixed(1)}`;
   }, [chess, material.balance]);
 
-  const { moveQualities, accuracyStats } = useMemo(() => {
-    const qualities: (string | null)[] = [];
-    let bestCount = 0;
-    let blunderCount = 0;
+  const { accuracyStats } = useMemo(() => {
     let totalMyMoves = 0;
     let accSum = 0;
 
@@ -602,26 +821,15 @@ export function ChessBoard({
       const curBal = computeMaterial(new Chess(fenHistory[i])).balance;
       const isWhiteMove = i % 2 === 1;
       const deltaForMover = isWhiteMove ? curBal - prevBal : prevBal - curBal;
-      let tag: string | null = null;
-      if (deltaForMover >= 2) tag = '!';
-      else if (deltaForMover <= -3) tag = '??';
-      else if (deltaForMover <= -1.5) tag = '?!';
-      qualities.push(tag);
-
       const isMine = (isWhiteMove && myColor === 'w') || (!isWhiteMove && myColor === 'b');
       if (isMine) {
         totalMyMoves++;
-        if (deltaForMover >= 1) bestCount++;
-        if (deltaForMover <= -3) blunderCount++;
         const penalty = Math.max(0, -deltaForMover) * 12;
         accSum += Math.max(25, 100 - penalty);
       }
     }
     const accuracy = totalMyMoves > 0 ? Math.round(accSum / totalMyMoves) : 100;
-    return {
-      moveQualities: qualities,
-      accuracyStats: { accuracy, bestCount, blunderCount },
-    };
+    return { accuracyStats: { accuracy } };
   }, [fenHistory, myColor]);
 
   const openingName = useMemo(() => detectOpening(moves), [moves]);
@@ -646,12 +854,11 @@ export function ChessBoard({
   const colIndices = whiteAtBottom ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
 
   const handleSquareClick = (sq: string) => {
-    setFocusedSq(sq);
     if (userHighlights.length > 0 || userArrows.length > 0) {
       setUserHighlights([]);
       setUserArrows([]);
     }
-    if (isReviewing || state.winner) return;
+    if (isHistorical || state.winner) return;
 
     const pieceAtSq = chess.get(sq as Square);
 
@@ -699,967 +906,1296 @@ export function ChessBoard({
     }
   };
 
-  // Keyboard navigation on the board
-  const handleBoardKeyDown = (e: React.KeyboardEvent) => {
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-      e.preventDefault();
-      const cur = focusedSq ?? selected ?? (whiteAtBottom ? 'e2' : 'e7');
-      const fIdx = files.indexOf(cur[0]);
-      const rankNum = parseInt(cur[1], 10);
-      const dir = whiteAtBottom ? 1 : -1;
-      let nextF = fIdx;
-      let nextR = rankNum;
-      if (e.key === 'ArrowRight') nextF = Math.min(7, Math.max(0, fIdx + dir));
-      if (e.key === 'ArrowLeft') nextF = Math.min(7, Math.max(0, fIdx - dir));
-      if (e.key === 'ArrowUp') nextR = Math.min(8, Math.max(1, rankNum + dir));
-      if (e.key === 'ArrowDown') nextR = Math.min(8, Math.max(1, rankNum - dir));
-      setFocusedSq(`${files[nextF]}${nextR}`);
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      if (focusedSq) {
-        e.preventDefault();
-        handleSquareClick(focusedSq);
-      }
+  const handleChatSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = chatInput.trim();
+    if (!trimmed) return;
+    onSendChat?.(trimmed);
+    setChatInput('');
+  };
+
+  const handleNewGame = () => {
+    if (isBotMatch && !seriesProgress?.isDraftSeries) {
+      onMove({ action: 'restart', playerColor: myColor === 'w' ? 'b' : 'w' });
+      return;
     }
-  };
-
-  const handleHint = () => {
-    if (!isMyTurn || state.ranked || isReviewing) return;
-    const legal = chess.moves({ verbose: true });
-    if (legal.length === 0) return;
-    const scored = [...legal].sort((a, b) => {
-      const sa = (a.captured ? PIECE_VALUES[a.captured] ?? 1 : 0) * 10 + (a.san.includes('+') ? 4 : 0);
-      const sb = (b.captured ? PIECE_VALUES[b.captured] ?? 1 : 0) * 10 + (b.san.includes('+') ? 4 : 0);
-      return sb - sa;
-    });
-    setHintMove({ from: scored[0].from, to: scored[0].to });
-    setSelected(scored[0].from);
-  };
-
-  const handleReactionClick = (id: ReactionId, emoji: string) => {
-    if (reactionCooldown) return;
-    onReaction?.(id);
-    setLocalReaction(emoji);
-    setReactionCooldown(true);
-    setTimeout(() => setLocalReaction(null), 1800);
-    setTimeout(() => setReactionCooldown(false), 2000);
+    onLeave?.();
   };
 
   const theme = BOARD_THEMES[boardTheme];
-  const oppLowTime = hasStarted && oppClockMs < 10_000;
-  const myLowTime = hasStarted && myClockMs < 10_000;
+  const oppLowTime = hasStarted && oppClockMs < 20_000;
+  const myLowTime = hasStarted && myClockMs < 20_000;
   const oppOfferedDraw = state.drawOfferFrom === oppRole;
   const iOfferedDraw = state.drawOfferFrom === yourRole;
-  const activeReviewPly = reviewPly ?? moves.length;
+  const activeViewPly = viewPly ?? moves.length;
   const incSec = Math.round((state.timeControl?.incMs ?? 1000) / 1000);
   const showInlineResult = Boolean(isResult && winInfo && !dismissedEndModal);
   const { sentReaction: arenaSentReaction } = useGameUi();
+  const timeControlLabel = `${state.timeControl?.label ?? '2+1'} Blitz`;
 
-  const statusPillTitle = state.winner
+  const topPillText = state.winner
     ? state.endReason === 'checkmate'
-      ? 'Checkmate'
+      ? `Checkmate · ${timeControlLabel}`
       : state.endReason === 'timeout'
-        ? 'Time Out'
-        : state.endReason === 'resignation'
-          ? 'Resignation'
-          : state.endReason === 'stalemate'
-            ? 'Stalemate'
-            : 'Match Complete'
+        ? `Time Out · ${timeControlLabel}`
+        : `${winInfo?.reason ?? 'Match Over'} · ${timeControlLabel}`
     : isMyTurn
-      ? 'Your turn'
-      : `${opponentName} is thinking`;
-  const statusPillDetail = state.winner
-    ? winInfo?.reason
-    : isMyTurn
-      ? `${state.timeControl?.label ?? '2+1'} Blitz`
-      : 'Waiting for move…';
+      ? `Your turn · ${timeControlLabel}`
+      : `${opponentName} · ${timeControlLabel}`;
 
   return (
-    <div className="w-full flex flex-col items-center gap-4">
-      <GameStatusPill
-        title={statusPillTitle}
-        detail={statusPillDetail}
-        danger={Boolean(state.winner && state.winner !== yourRole && state.winner !== 'draw')}
-        canSkip={isRevealing}
-        onSkip={skip}
-      />
-
-      <div className="w-full relative flex flex-col lg:grid lg:grid-cols-[auto_300px] items-center lg:items-start justify-center gap-5">
+    <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full bg-[#0A0E0D] text-[#F3F6F5] font-inter flex flex-col">
       {/* Screen-reader live move announcer */}
       <div className="sr-only" aria-live="polite">
         {announcement}
       </div>
 
-      {/* Left Column: HUD + Eval Bar + Board + Player HUD inside #141918 surface */}
-      <div className="flex flex-col items-center gap-3 w-full max-w-[492px]">
-        {/* Opponent HUD Bar */}
-        <div
-          className={`relative w-full rounded-[14px] bg-[#141918] border px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors duration-150 ${!isMyTurn && !state.winner
-              ? 'border-[#E8A838]'
-              : 'border-[#252D2B]'
-            }`}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-[10px] bg-[#101413] border border-[#222A28] flex items-center justify-center text-xs font-bold text-[#E8A838] shrink-0">
-              {opponentName[0]?.toUpperCase() ?? 'A'}
+      {/* FULL-WIDTH TOP HEADER BAR */}
+      <header className="shrink-0 w-full px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+          <button
+            type="button"
+            onClick={onLeave}
+            title={confirmLeave ? 'Click again to leave match' : 'Back to lobby'}
+            className="font-grotesk text-lg sm:text-xl font-black tracking-tight cursor-pointer shrink-0 flex items-center gap-1.5"
+          >
+            <span>
+              <span className="text-[#F5A623]">Two</span>
+              <span className="text-[#32E6C5]">Rivals</span>
             </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm font-bold text-[#F3F6F5] truncate">
-                  {opponentName}
-                  {isBotMatch ? ` · ${DIFFICULTY_RATING[state.difficulty ?? 'medium']}` : ''}
-                </span>
-                {!isMyTurn && !state.winner && isBotMatch && (
-                  <span className="text-[11px] font-semibold text-[#E8A838] animate-pulse">
-                    thinking…
-                  </span>
-                )}
-                {lastReaction && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#101413] border border-[#252D2B] text-[#E8A838] text-[10px] font-bold uppercase">
-                    {lastReaction}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-0.5 min-h-[16px]">
-                {oppCaptured.map((c, idx) => (
-                  <span key={idx} className="w-3.5 h-3.5 inline-block">
-                    <ChessPieceSvg code={c} pieceSet={pieceSet} />
-                  </span>
-                ))}
-                {oppAdv > 0 && (
-                  <span className="text-[11px] font-bold text-[#8C9895] ml-1 tabular-nums">+{oppAdv}</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {incFlash === oppRole && incSec > 0 && (
-              <span className="text-[11px] font-mono font-bold text-[#32E6C5]">+{incSec}s</span>
+            {confirmLeave && (
+              <span className="px-2 py-0.5 rounded-full bg-[#251312] border border-[#F26457] text-[10px] font-bold text-[#F26457]">
+                Leave?
+              </span>
             )}
-            <div
-              className={`px-3 py-1.5 rounded-[10px] font-mono font-bold text-base tabular-nums border transition-colors duration-150 ${!isMyTurn && !state.winner
-                  ? oppLowTime
-                    ? 'bg-[#251312] border-[#F26457] text-[#F26457] motion-safe:animate-pulse'
-                    : 'bg-[#101413] border-[#E8A838]/70 text-[#E8A838]'
-                  : 'bg-[#101413] border-[#222A28] text-[#8C9895]'
-                }`}
-            >
-              {formatClock(oppClockMs)}
-            </div>
+          </button>
+
+          <div
+            className={`px-3.5 sm:px-4 py-1.5 rounded-full border text-xs sm:text-sm font-bold tracking-tight truncate transition-colors ${
+              state.winner && state.winner !== yourRole && state.winner !== 'draw'
+                ? 'bg-[#211212] border-[#F26457]/70 text-[#F26457]'
+                : isMyTurn || state.winner === yourRole
+                  ? 'bg-[#0F1B19] border-[#32E6C5]/65 text-[#F3F6F5]'
+                  : 'bg-[#181611] border-[#E8A838]/60 text-[#F3F6F5]'
+            }`}
+          >
+            {topPillText}
           </div>
         </div>
 
-        {/* Board Row (+ Optional Eval Bar) */}
-        <div className="w-full flex items-stretch gap-2">
-          {showEvalBar && (
-            <div
-              className="relative w-6 rounded-[10px] bg-[#101413] border border-[#252D2B] overflow-hidden flex flex-col shrink-0"
-              title={`Evaluation: ${evalLabel}`}
-              aria-label={`Evaluation bar ${evalLabel}`}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {tutorialSteps && (
+            <button
+              type="button"
+              onClick={() => setRulesModalOpen((v) => !v)}
+              className={`hidden sm:inline-flex items-center h-9 px-3.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                rulesModalOpen
+                  ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
+                  : 'bg-[#121817] hover:bg-[#1A2220] border-white/10 text-[#DCE5E2]'
+              }`}
             >
-              <div
-                className="w-full bg-[#141918] transition-all duration-300"
-                style={{ height: `${whiteAtBottom ? 100 - evalPercent : evalPercent}%` }}
-              />
-              <div className="w-full flex-1 bg-[#E8ECEB]" />
-              <span
-                className={`pointer-events-none absolute left-0 right-0 text-center text-[9px] font-mono font-bold leading-none px-0.5 tabular-nums ${
-                  (whiteAtBottom ? material.balance >= 0 : material.balance < 0)
-                    ? 'bottom-1.5 text-[#0D1110]'
-                    : 'top-1.5 text-[#F3F6F5]'
-                  }`}
-              >
-                {evalLabel}
-              </span>
-            </div>
+              How to play
+            </button>
           )}
-
-          <div className="relative flex-1 rounded-[20px] bg-[#141918] border border-[#252D2B] p-2.5 sm:p-3.5">
-            <div
-              ref={boardGridRef}
-              tabIndex={0}
-              onKeyDown={handleBoardKeyDown}
-              onContextMenu={(e) => e.preventDefault()}
-              aria-label="Chessboard. Use arrow keys to move focus and Enter to select or move."
-              className="relative grid grid-cols-8 rounded-lg overflow-hidden border border-black/40 aspect-square w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B82E]"
-            >
-              {!state.winner && userArrows.length > 0 && (
-                <svg
-                  viewBox="0 0 100 100"
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 w-full h-full z-20"
-                >
-                  <defs>
-                    <marker
-                      id="chess-tactical-arrow"
-                      markerWidth="5"
-                      markerHeight="5"
-                      refX="3.5"
-                      refY="2.5"
-                      orient="auto"
-                    >
-                      <polygon points="0 0, 5 2.5, 0 5" fill="#34D399" fillOpacity="0.9" />
-                    </marker>
-                  </defs>
-                  {userArrows.map((arr) => {
-                    const af = files.indexOf(arr.from[0]);
-                    const ar = 8 - Number(arr.from[1]);
-                    const tf = files.indexOf(arr.to[0]);
-                    const tr = 8 - Number(arr.to[1]);
-                    const avCol = colIndices.indexOf(af);
-                    const avRow = rowIndices.indexOf(ar);
-                    const tvCol = colIndices.indexOf(tf);
-                    const tvRow = rowIndices.indexOf(tr);
-                    if (avCol < 0 || avRow < 0 || tvCol < 0 || tvRow < 0) return null;
-                    return (
-                      <line
-                        key={`${arr.from}-${arr.to}`}
-                        x1={(avCol + 0.5) * 12.5}
-                        y1={(avRow + 0.5) * 12.5}
-                        x2={(tvCol + 0.5) * 12.5}
-                        y2={(tvRow + 0.5) * 12.5}
-                        stroke="#34D399"
-                        strokeWidth="1.8"
-                        strokeOpacity="0.85"
-                        markerEnd="url(#chess-tactical-arrow)"
-                      />
-                    );
-                  })}
-                </svg>
-              )}
-              {rowIndices.map((r, visualRow) =>
-                colIndices.map((c, visualCol) => {
-                  const piece = board[r][c];
-                  const sq = `${files[c]}${8 - r}`;
-                  const dark = (r + c) % 2 === 1;
-                  const isSel = selected === sq;
-                  const isKeyFocused = focusedSq === sq;
-                  const isLastMove =
-                    !isReviewing && (state.lastMove?.from === sq || state.lastMove?.to === sq);
-                  const isHint = hintMove?.from === sq || hintMove?.to === sq;
-                  const isPremoveSq = !isReviewing && (premove?.from === sq || premove?.to === sq);
-                  const isUserHighlighted = userHighlights.includes(sq);
-                  const isLegal = legalTargets.has(sq);
-                  const isCheckedKing = checkedKingSquare === sq;
-                  const canDrag = Boolean(
-                    isMyTurn && !isReviewing && piece && piece.color === myColor
-                  );
-                  const pieceCode = piece ? `${piece.color}${piece.type}` : null;
-                  const isBeingDragged = dragState?.from === sq;
-
-                  return (
-                    <button
-                      key={sq}
-                      type="button"
-                      tabIndex={-1}
-                      onClick={() => {
-                        if (isRevealing) {
-                          skip();
-                          return;
-                        }
-                        handleSquareClick(sq);
-                      }}
-                      onPointerDown={(e) => {
-                        if (e.button === 2) {
-                          e.preventDefault();
-                          setRightDragStart(sq);
-                          return;
-                        }
-                        if (!canDrag || !pieceCode) return;
-                        setSelected(sq);
-                        setDragState({
-                          from: sq,
-                          code: pieceCode,
-                          x: e.clientX,
-                          y: e.clientY,
-                        });
-                      }}
-                      onPointerUp={(e) => {
-                        if (e.button !== 2 || !rightDragStart) return;
-                        const start = rightDragStart;
-                        setRightDragStart(null);
-                        if (start === sq) {
-                          if (premove) {
-                            setPremove(null);
-                            return;
-                          }
-                          setUserHighlights((prev) =>
-                            prev.includes(sq) ? prev.filter((s) => s !== sq) : [...prev, sq],
-                          );
-                        } else {
-                          setUserArrows((prev) => {
-                            const exists = prev.some((a) => a.from === start && a.to === sq);
-                            return exists
-                              ? prev.filter((a) => !(a.from === start && a.to === sq))
-                              : [...prev, { from: start, to: sq }];
-                          });
-                        }
-                      }}
-                      aria-label={`Square ${sq}${piece ? `, ${piece.color === 'w' ? 'white' : 'black'} ${PIECE_NAMES[piece.type]}` : ''
-                        }`}
-                      className={`relative aspect-square flex items-center justify-center select-none ${dark ? theme.dark : theme.light
-                        }`}
-                    >
-                      {isLastMove && !isSel && (
-                        <span
-                          className="absolute inset-0 bg-[#32E6C5]/30 ring-1 ring-inset ring-[#32E6C5]/60 pointer-events-none"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {isPremoveSq && (
-                        <span
-                          className="absolute inset-0 bg-fuchsia-500/35 ring-2 ring-inset ring-rose-400/75 pointer-events-none"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {isUserHighlighted && (
-                        <span
-                          className="absolute inset-0 bg-emerald-500/45 pointer-events-none"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {isHint && (
-                        <span
-                          className="absolute inset-0 bg-emerald-400/35 pointer-events-none"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {isSel && (
-                        <span
-                          className="absolute inset-0 bg-[#32E6C5]/45 pointer-events-none"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {isKeyFocused && (
-                        <span
-                          className="absolute inset-0 ring-2 ring-inset ring-[#32E6C5] pointer-events-none z-20"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {isCheckedKing && (
-                        <span
-                          className="absolute inset-0 pointer-events-none"
-                          style={{
-                            background:
-                              'radial-gradient(circle, rgba(242,100,87,0.92) 0%, rgba(242,100,87,0.45) 55%, transparent 80%)',
-                          }}
-                          aria-hidden="true"
-                        />
-                      )}
-
-                      {visualCol === 0 && (
-                        <span
-                          className={`absolute top-0.5 left-1 text-[10px] sm:text-[11px] font-bold leading-none pointer-events-none ${dark ? theme.coordOnDark : theme.coordOnLight
-                            }`}
-                        >
-                          {8 - r}
-                        </span>
-                      )}
-                      {visualRow === 7 && (
-                        <span
-                          className={`absolute bottom-0.5 right-1 text-[10px] sm:text-[11px] font-bold leading-none pointer-events-none ${dark ? theme.coordOnDark : theme.coordOnLight
-                            }`}
-                        >
-                          {files[c]}
-                        </span>
-                      )}
-
-                      {isLegal && !piece && (
-                        <span
-                          className="relative z-10 w-3 h-3 rounded-full bg-[#181A1F]/30 pointer-events-none"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {isLegal && piece && (
-                        <span
-                          className="absolute inset-1 z-10 rounded-full ring-[3px] ring-inset ring-[#181A1F]/38 pointer-events-none"
-                          aria-hidden="true"
-                        />
-                      )}
-
-                      {pieceCode && !isBeingDragged && (() => {
-                        const isGliding = glide?.sq === sq;
-                        const style = isGliding
-                          ? {
-                            transform: glide.active ? 'translate(0%, 0%)' : `translate(${glide.dxPct}%, ${glide.dyPct}%)`,
-                            transition: glide.active ? 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
-                          }
-                          : undefined;
-                        return (
-                          <div
-                            style={style}
-                            className={`relative z-10 w-[84%] h-[84%] transition-transform duration-[160ms] ease-out ${canDrag ? 'cursor-grab active:cursor-grabbing hover:scale-[1.04]' : ''
-                              } ${isSel ? 'scale-105' : ''}`}
-                          >
-                            <ChessPieceSvg code={pieceCode} pieceSet={pieceSet} />
-                          </div>
-                        );
-                      })()}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Inline 4-Piece Promotion Picker Anchored Over Promotion Square */}
-            {pendingPromo && (() => {
-              const fIdx = files.indexOf(pendingPromo.to[0]);
-              const vCol = Math.max(0, Math.min(7, colIndices.indexOf(fIdx)));
-              const promoAtTop =
-                (pendingPromo.to[1] === '8' && whiteAtBottom) ||
-                (pendingPromo.to[1] === '1' && !whiteAtBottom);
-              return (
-                <div
-                  role="dialog"
-                  aria-label="Choose promotion piece"
-                  onClick={() => setPendingPromo(null)}
-                  className="absolute inset-0 z-30 bg-black/45 rounded-2xl"
-                >
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    style={{
-                      left: `${Math.min(75, Math.max(0, vCol * 12.5))}%`,
-                    }}
-                    className={`absolute ${promoAtTop ? 'top-2' : 'bottom-2'
-                      } bg-[#161B26] border border-[#F5B82E]/75 rounded-xl p-1.5 flex flex-col gap-1.5 shadow-2xl`}
-                  >
-                    {(['q', 'r', 'b', 'n'] as const).map((p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => submitMove(pendingPromo.from, pendingPromo.to, p)}
-                        aria-label={`Promote to ${PIECE_NAMES[p]}`}
-                        className="w-11 h-11 rounded-lg bg-[#222938] hover:bg-[#F5B82E]/25 border border-white/15 p-1.5 transition"
-                      >
-                        <ChessPieceSvg code={`${myColor}${p}`} pieceSet={pieceSet} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-
-        {/* Player HUD Bar */}
-        <div
-          className={`relative w-full rounded-[14px] bg-[#141918] border px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors duration-150 ${isMyTurn
-              ? 'border-[#32E6C5]'
-              : 'border-[#252D2B]'
+          <button
+            type="button"
+            onClick={() => setFlipped((f) => !f)}
+            className="inline-flex items-center h-9 px-3 sm:px-3.5 rounded-xl bg-[#121817] hover:bg-[#1A2220] border border-white/10 text-xs font-semibold text-[#DCE5E2] transition-colors cursor-pointer"
+          >
+            Flip board
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowEvalBar((v) => !v)}
+            className={`hidden md:inline-flex items-center h-9 px-3.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+              showEvalBar
+                ? 'bg-[#17211F] border-[#32E6C5]/40 text-[#F3F6F5]'
+                : 'bg-[#121817] hover:bg-[#1A2220] border-white/10 text-[#8C9895]'
             }`}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-[10px] bg-[#102320] border border-[#246E61] flex items-center justify-center text-xs font-bold text-[#32E6C5] shrink-0">
-              Y
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-[#F3F6F5]">You</span>
-                {isMyTurn && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#102320] border border-[#246E61] text-[10px] font-bold uppercase tracking-wider text-[#32E6C5]">
-                    Your Turn
-                  </span>
-                )}
-                {(arenaSentReaction || localReaction) && (
-                  <span className="animate-modal-card-in px-2 py-0.5 rounded-full bg-[#32E6C5] text-[#0B1210] text-[10px] font-extrabold uppercase">
-                    {arenaSentReaction || localReaction}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-0.5 min-h-[16px]">
-                {myCaptured.map((c, idx) => (
-                  <span key={idx} className="w-3.5 h-3.5 inline-block">
-                    <ChessPieceSvg code={c} pieceSet={pieceSet} />
-                  </span>
-                ))}
-                {myAdv > 0 && (
-                  <span className="text-[11px] font-bold text-[#32E6C5] ml-1 tabular-nums">+{myAdv}</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {incFlash === yourRole && incSec > 0 && (
-              <span className="text-[11px] font-mono font-bold text-[#32E6C5]">+{incSec}s</span>
-            )}
-            <div
-              className={`px-3 py-1.5 rounded-[10px] font-mono font-bold text-base tabular-nums border transition-colors duration-150 ${isMyTurn
-                  ? myLowTime
-                    ? 'bg-[#251312] border-[#F26457] text-[#F26457] motion-safe:animate-pulse'
-                    : 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
-                  : 'bg-[#101413] border-[#222A28] text-[#8C9895]'
-                }`}
+          >
+            Eval bar
+          </button>
+          {onToggleMute && (
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className="inline-flex items-center h-9 px-3 sm:px-3.5 rounded-xl bg-[#121817] hover:bg-[#1A2220] border border-white/10 text-xs font-semibold text-[#DCE5E2] transition-colors cursor-pointer"
             >
-              {formatClock(myClockMs)}
-            </div>
-          </div>
+              {muted ? 'Sound off' : 'Sound on'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setSettingsOpen((o) => !o)}
+            title="Board & match settings"
+            aria-label="Board and match settings"
+            className={`inline-flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer ${
+              settingsOpen
+                ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
+                : 'bg-[#121817] hover:bg-[#1A2220] border-white/10 text-[#8C9895] hover:text-[#F3F6F5]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={handleNewGame}
+            className="inline-flex items-center h-9 px-3.5 sm:px-4 rounded-xl bg-[#32E6C5] hover:bg-[#49ebd0] text-[#081311] text-xs sm:text-sm font-extrabold transition-colors cursor-pointer"
+          >
+            New game
+          </button>
         </div>
-      </div>
+      </header>
 
-      {/* Right Column: Compact Match Sidebar (transitions to Result Card on Game Over) */}
-      <aside className="w-full max-w-[492px] lg:w-[300px] rounded-[20px] bg-[#141918] border border-[#252D2B] p-5 flex flex-col gap-3.5">
-        {showInlineResult ? (() => {
-          const iWon = state.winner === yourRole;
-          const isDraw = state.winner === 'draw';
-          const myColorLabel = myColor === 'w' ? 'White' : 'Black';
-          const oppColorLabel = myColor === 'w' ? 'Black' : 'White';
-          const headline =
-            state.endReason === 'checkmate'
-              ? 'Checkmate!'
-              : iWon
-                ? 'You Win!'
-                : isDraw
-                  ? 'Draw'
-                  : 'You Lose';
-          const subtitle = isDraw
-            ? winInfo?.reason || 'Game drawn'
-            : iWon
-              ? `You win as ${myColorLabel} · Accuracy ${accuracyStats.accuracy}%`
-              : `${opponentName} wins as ${oppColorLabel}`;
-          const lastSan = moves[moves.length - 1] ?? '—';
-          const moveNum = Math.ceil(moves.length / 2);
-          const finalMoveText = moves.length > 0 ? `${moveNum}. ${lastSan}` : (winInfo?.reason ?? 'Match complete');
-
-          return (
-            <ArenaResultCard
-              headline={headline}
-              outcome={isDraw ? 'draw' : iWon ? 'win' : 'loss'}
-              subtitle={subtitle}
-              statLabel="Final move"
-              statValue={finalMoveText}
-              yourValue={formatClock(myClockMs)}
-              oppValue={formatClock(oppClockMs)}
-              opponentName={opponentName}
-              canRematch={isBotMatch}
-              onRematch={() => onMove({ action: 'restart', playerColor: myColor === 'w' ? 'b' : 'w' })}
-              onReview={() => {
-                setDismissedEndModal(true);
-                setShowEvalBar(true);
-                if (moves.length > 0) setReviewPly(moves.length);
-              }}
-              onNewGame={onLeave}
-              extra={
-                <button
-                  type="button"
-                  onClick={() => {
-                    const pgnMoves = movePairs
-                      .map((p) => `${p.num}. ${p.white ?? ''}${p.black ? ` ${p.black}` : ''}`)
-                      .join(' ');
-                    const pgn = `[Event "TwoRivals ${state.timeControl?.label ?? '2+1'} Blitz"]\n[Result "${isDraw ? '1/2-1/2' : iWon ? (myColor === 'w' ? '1-0' : '0-1') : (myColor === 'w' ? '0-1' : '1-0')}"]\n\n${pgnMoves}`;
-                    navigator.clipboard?.writeText(pgn);
-                    setCopiedPgn(true);
-                    setTimeout(() => setCopiedPgn(false), 2000);
-                  }}
-                  className="w-full py-1.5 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#222A28] text-[11px] font-semibold text-[#8C9895] hover:text-[#F3F6F5] flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
-                >
-                  {copiedPgn ? <Check className="w-3.5 h-3.5 text-[#32E6C5]" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedPgn ? 'Copied PGN' : 'Copy PGN'}
-                </button>
-              }
-            />
-          );
-        })() : (
-        <>
-        {/* Top Row: Opening Name + Board Tools */}
-        <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-          <div className="min-w-0">
-            <h3 className="text-xs font-black uppercase tracking-wider text-white/85">
-              Move History
-            </h3>
-            {openingName && (
-              <p className="text-[11px] text-[#F5B82E] font-medium truncate">{openingName}</p>
-            )}
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setFlipped((f) => !f)}
-              title="Flip board"
-              aria-label="Flip board"
-              className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] text-white/75 hover:text-white transition"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowEvalBar((v) => !v)}
-              title="Toggle eval bar"
-              aria-label="Toggle evaluation bar"
-              className={`p-1.5 rounded-lg transition ${showEvalBar
-                ? 'bg-[#F5B82E]/20 text-[#F5B82E]'
-                : 'bg-white/[0.04] text-white/60 hover:text-white'
-                }`}
-            >
-              <BarChart2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen((o) => !o)}
-              title="Board & game settings"
-              aria-label="Board and game settings"
-              className={`p-1.5 rounded-lg transition ${settingsOpen
-                ? 'bg-[#F5B82E]/20 text-[#F5B82E]'
-                : 'bg-white/[0.04] text-white/75 hover:text-white'
-                }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-            </button>
-          </div>
+      {/* Optional Draft Series Strip */}
+      {seriesProgress?.isDraftSeries && (
+        <div className="shrink-0 px-4 sm:px-6">
+          <SeriesTrackerStrip
+            progress={seriesProgress}
+            yourRole={yourRole}
+            opponentName={opponentName}
+          />
         </div>
+      )}
 
-        {/* Settings Drawer (Themes, Piece Set, Auto-Queen, Bot Options) */}
-        {settingsOpen && (
-          <div className="rounded-xl bg-[#10141D] border border-white/10 p-3 space-y-3 text-xs">
-            <div className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
-                Board Theme
-              </span>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(Object.keys(BOARD_THEMES) as BoardThemeId[]).map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setBoardTheme(id)}
-                    className={`py-1 rounded-lg border font-semibold transition ${boardTheme === id
-                      ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
-                      : 'bg-white/[0.03] border-white/10 text-white/70'
-                      }`}
-                  >
-                    {BOARD_THEMES[id].label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
-                Piece Set
-              </span>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(['staunton', 'minimal'] as ChessPieceSet[]).map((ps) => (
-                  <button
-                    key={ps}
-                    type="button"
-                    onClick={() => setPieceSet(ps)}
-                    className={`py-1 rounded-lg border font-semibold capitalize transition ${pieceSet === ps
-                      ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
-                      : 'bg-white/[0.03] border-white/10 text-white/70'
-                      }`}
-                  >
-                    {ps}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <label className="flex items-center justify-between cursor-pointer">
-              <span className="text-white/80 font-medium">Auto-Queen promotion</span>
-              <input
-                type="checkbox"
-                checked={autoQueen}
-                onChange={(e) => setAutoQueen(e.target.checked)}
-                className="accent-[#F5B82E]"
-              />
-            </label>
-
-            {isBotMatch && (
-              <div className="border-t border-white/10 pt-2.5 space-y-2.5">
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
-                    Bot Rating (New Game)
-                  </span>
-                  <div className="grid grid-cols-4 gap-1">
-                    {(
-                      [
-                        { label: '800', diff: 'easy' },
-                        { label: '1200', diff: 'medium' },
-                        { label: '1600', diff: 'hard' },
-                        { label: '2000', diff: 'hard' },
-                      ] as { label: string; diff: DifficultyId }[]
-                    ).map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() => onMove({ action: 'restart', difficulty: opt.diff })}
-                        className={`py-1 rounded-lg border font-mono font-bold transition ${(opt.label === '800' && state.difficulty === 'easy') ||
-                            (opt.label === '1200' && (state.difficulty ?? 'medium') === 'medium') ||
-                            (opt.label === '1600' && state.difficulty === 'hard')
-                            ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
-                            : 'bg-white/[0.03] border-white/10 text-white/70'
-                          }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
-                    Time Control
-                  </span>
-                  <div className="grid grid-cols-4 gap-1">
-                    {TIME_CONTROLS.map((tc) => (
-                      <button
-                        key={tc.label}
-                        type="button"
-                        onClick={() => onMove({ action: 'restart', timeControl: tc })}
-                        className={`py-1 rounded-lg border font-mono font-bold transition ${(state.timeControl?.label ?? '2+1') === tc.label
-                          ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
-                          : 'bg-white/[0.03] border-white/10 text-white/70'
-                          }`}
-                      >
-                        {tc.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-white/75 font-medium">Play as</span>
-                  <div className="flex gap-1.5">
-                    {(['w', 'b'] as const).map((col) => (
-                      <button
-                        key={col}
-                        type="button"
-                        onClick={() => onMove({ action: 'restart', playerColor: col })}
-                        className={`px-2.5 py-1 rounded-lg border font-semibold transition ${myColor === col
-                          ? 'bg-[#F5B82E]/20 border-[#F5B82E] text-[#F5B82E]'
-                          : 'bg-white/[0.03] border-white/10 text-white/70'
-                          }`}
-                      >
-                        {col === 'w' ? 'White' : 'Black'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span className="text-white/80 font-medium">Ranked (no takeback/hint)</span>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(state.ranked)}
-                    onChange={(e) => onMove({ action: 'restart', ranked: e.target.checked })}
-                    className="accent-[#F5B82E]"
-                  />
-                </label>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Click-to-review Move History */}
+      {/* Opponent Reconnecting Notice */}
+      {opponentStatus?.status === 'reconnecting' && (
         <div
-          ref={moveListRef}
-          className="h-40 lg:h-52 overflow-y-auto pr-1 space-y-1 text-xs font-mono"
+          role="alert"
+          aria-live="assertive"
+          className="shrink-0 mx-4 sm:mx-6 mb-2 rounded-xl bg-[#241C0E] border border-[#E8A838]/60 px-4 py-1.5 text-xs font-semibold text-[#E8A838] flex items-center justify-center gap-2"
         >
-          {movePairs.length === 0 ? (
-            <p className="text-white/35 text-center py-10 font-sans text-xs">
-              Make a move to start the game.
-            </p>
-          ) : (
-            movePairs.map((pair) => (
-              <div
-                key={pair.num}
-                className="grid grid-cols-[26px_1fr_1fr] items-center gap-1 py-0.5"
+          <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            {opponentName} disconnected, {opponentStatus.graceSec ?? 20}s to return…
+          </span>
+        </div>
+      )}
+
+      {/* Floating How-To-Play Modal */}
+      {rulesModalOpen && tutorialSteps && (
+        <div
+          onClick={() => setRulesModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="How Chess works"
+            className="max-w-md w-full rounded-2xl bg-[#121817] border border-[#246E61] p-5 space-y-3.5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-grotesk text-base font-bold text-[#32E6C5]">
+                How Chess works
+              </span>
+              <button
+                type="button"
+                onClick={() => setRulesModalOpen(false)}
+                className="px-3 py-1 rounded-lg bg-[#32E6C5] text-[#0B1210] font-bold text-xs cursor-pointer"
               >
-                <span className="text-white/35">{pair.num}.</span>
-                <button
-                  type="button"
-                  onClick={() => setReviewPly(pair.wPly === moves.length ? null : pair.wPly)}
-                  className={`text-left px-2 py-0.5 rounded transition flex items-center gap-1 ${activeReviewPly === pair.wPly
-                    ? 'bg-[#282214] text-[#F5B82E] font-bold'
-                    : 'text-white/85 hover:bg-white/[0.06]'
-                    }`}
+                Got it
+              </button>
+            </div>
+            <div className="space-y-2 text-xs">
+              {tutorialSteps.map((stepText, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl bg-[#0D1211] border border-white/10 px-3 py-2.5 flex items-start gap-2.5"
                 >
-                  <span>{pair.white ?? ''}</span>
-                  {moveQualities[pair.wPly - 1] && (
-                    <span
-                      className={`text-[10px] font-black ${moveQualities[pair.wPly - 1] === '!'
-                          ? 'text-emerald-400'
-                          : moveQualities[pair.wPly - 1] === '?!'
-                            ? 'text-amber-400'
-                            : 'text-red-400'
-                        }`}
-                    >
-                      {moveQualities[pair.wPly - 1]}
+                  <span className="w-5 h-5 rounded-full bg-[#102320] border border-[#246E61] text-[#32E6C5] text-[11px] font-bold flex items-center justify-center shrink-0">
+                    {idx + 1}
+                  </span>
+                  <span className="text-[#DCE5E2] leading-snug">{stepText}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MAIN 3-COLUMN FULL-VIEWPORT ARENA */}
+      <main className="flex-1 min-h-0 w-full px-4 sm:px-6 pb-4 pt-1 grid grid-cols-1 lg:grid-cols-[245px_minmax(0,1fr)_310px] xl:grid-cols-[270px_minmax(0,1fr)_340px] gap-4 sm:gap-5 items-stretch">
+        {/* LEFT COLUMN: TALL OPPONENT & PLAYER CLOCK CARDS */}
+        <section className="order-2 lg:order-1 grid grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 gap-3 sm:gap-4 min-h-0">
+          {/* TOP LEFT CARD: OPPONENT */}
+          <div
+            className={`relative rounded-2xl bg-[#121817] border p-4 flex flex-col justify-between gap-3 transition-all duration-150 ${
+              !isMyTurn && !state.winner
+                ? 'border-[#E8A838]/85 shadow-[0_0_24px_-8px_rgba(232,168,56,0.35)]'
+                : 'border-white/10'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#F5A623] text-[#0D1110] font-grotesk font-black text-base sm:text-lg flex items-center justify-center shrink-0">
+                {opponentName[0]?.toUpperCase() ?? 'A'}
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold text-sm sm:text-base text-[#F3F6F5] truncate">
+                    {opponentName}
+                  </span>
+                  {lastReaction && (
+                    <span className="px-1.5 py-0.5 rounded bg-[#241C0E] border border-[#E8A838]/50 text-[10px] font-bold text-[#E8A838] uppercase">
+                      {lastReaction}
                     </span>
                   )}
-                </button>
-                {pair.black ? (
+                </div>
+                <div className="text-xs text-[#8C9895]">
+                  {!isMyTurn && !state.winner && isBotMatch ? (
+                    <span className="text-[#E8A838] font-semibold animate-pulse">Thinking…</span>
+                  ) : isBotMatch ? (
+                    `Rated ${DIFFICULTY_RATING[state.difficulty ?? 'medium']}`
+                  ) : (
+                    myColor === 'w' ? 'Playing Black' : 'Playing White'
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <CapturedMaterialTray
+              captured={oppCaptured}
+              advantage={oppAdv}
+              pieceSet={pieceSet}
+              tone="amber"
+            />
+
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <span
+                  className={`font-mono font-bold text-3xl sm:text-4xl tracking-tight tabular-nums leading-none ${
+                    oppLowTime
+                      ? 'text-[#F26457]'
+                      : !isMyTurn && !state.winner
+                        ? 'text-[#F3F6F5]'
+                        : 'text-[#8C9895]'
+                  }`}
+                >
+                  {formatClock(oppClockMs)}
+                </span>
+                {incFlash === oppRole && incSec > 0 && (
+                  <span className="text-xs font-mono font-bold text-[#E8A838]">+{incSec}s</span>
+                )}
+              </div>
+              <div className="w-full h-1 rounded-full bg-[#1E2524] overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-150 ${
+                    oppLowTime ? 'bg-[#F26457]' : 'bg-[#F5A623]'
+                  }`}
+                  style={{ width: `${oppClockPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* BOTTOM LEFT CARD: YOU */}
+          <div
+            className={`relative rounded-2xl bg-[#121817] border p-4 flex flex-col justify-between gap-3 transition-all duration-150 ${
+              isMyTurn
+                ? 'border-[#32E6C5] shadow-[0_0_28px_-8px_rgba(50,230,197,0.45)]'
+                : 'border-white/10'
+            }`}
+          >
+            <div className="space-y-2">
+              <div className="w-full h-1 rounded-full bg-[#1E2524] overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-150 ${
+                    myLowTime ? 'bg-[#F26457]' : 'bg-[#32E6C5]'
+                  }`}
+                  style={{ width: `${myClockPct}%` }}
+                />
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span
+                  className={`font-mono font-bold text-3xl sm:text-4xl tracking-tight tabular-nums leading-none ${
+                    myLowTime
+                      ? 'text-[#F26457]'
+                      : isMyTurn
+                        ? 'text-[#F3F6F5]'
+                        : 'text-[#8C9895]'
+                  }`}
+                >
+                  {formatClock(myClockMs)}
+                </span>
+                {incFlash === yourRole && incSec > 0 && (
+                  <span className="text-xs font-mono font-bold text-[#32E6C5]">+{incSec}s</span>
+                )}
+              </div>
+            </div>
+
+            <CapturedMaterialTray
+              captured={myCaptured}
+              advantage={myAdv}
+              pieceSet={pieceSet}
+              tone="mint"
+            />
+
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#32E6C5] text-[#081311] font-grotesk font-black text-base sm:text-lg flex items-center justify-center shrink-0">
+                Y
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold text-sm sm:text-base text-[#F3F6F5]">You</span>
+                  {arenaSentReaction && (
+                    <span className="px-1.5 py-0.5 rounded bg-[#32E6C5] text-[#081311] text-[10px] font-extrabold uppercase">
+                      {arenaSentReaction}
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-[#8C9895]">
+                  {isMyTurn ? (
+                    <span className="text-[#32E6C5] font-semibold">Your turn</span>
+                  ) : myColor === 'w' ? (
+                    'Playing White'
+                  ) : (
+                    'Playing Black'
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* CENTER COLUMN: EVAL BAR + BEVELED OBSIDIAN CHESSBOARD CHASSIS + HISTORICAL REVIEW PILL */}
+        <section className="order-1 lg:order-2 flex flex-col items-center justify-center min-h-0 min-w-0 gap-2">
+          {isHistorical && (
+            <button
+              type="button"
+              onClick={() => setViewPly(null)}
+              className="shrink-0 inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#1C160C] hover:bg-[#271F10] border border-[#E8A838]/60 text-xs font-bold text-amber-200 transition-colors shadow-lg cursor-pointer"
+            >
+              <span>
+                Viewing Move {viewPly} / {moves.length}
+              </span>
+              <span className="text-[#32E6C5]">· Return to Live →</span>
+            </button>
+          )}
+
+          <div className="flex items-stretch justify-center gap-2.5 sm:gap-3 w-full max-w-[min(calc(100dvh-116px),740px)] flex-1 min-h-0">
+            {showEvalBar && (
+              <div
+                className="relative w-5 sm:w-6 rounded-full bg-[#18201F] border border-white/10 overflow-hidden flex flex-col shrink-0 my-1.5 shadow-inner"
+                title={`Evaluation: ${evalLabel}`}
+                aria-label={`Evaluation bar ${evalLabel}`}
+              >
+                <div
+                  className="w-full bg-[#18201F] transition-all duration-300"
+                  style={{ height: `${whiteAtBottom ? 100 - evalPercent : evalPercent}%` }}
+                />
+                <div className="w-full flex-1 bg-[#E8ECEB]" />
+                <span
+                  className={`pointer-events-none absolute left-0 right-0 text-center text-[9px] font-mono font-extrabold leading-none tabular-nums ${
+                    (whiteAtBottom ? material.balance >= 0 : material.balance < 0)
+                      ? 'bottom-1.5 text-[#0D1110]'
+                      : 'top-1.5 text-[#F3F6F5]'
+                  }`}
+                >
+                  {evalLabel}
+                </span>
+              </div>
+            )}
+
+            {/* Beveled Obsidian Board Housing */}
+            <div className="relative flex-1 aspect-square self-center max-h-full rounded-2xl p-2 sm:p-2.5 bg-[#101615] ring-1 ring-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
+              <div
+                ref={boardGridRef}
+                onContextMenu={(e) => e.preventDefault()}
+                aria-label="Chessboard"
+                className={`relative grid grid-cols-8 w-full h-full rounded-lg overflow-hidden ${
+                  isHistorical ? 'ring-1 ring-[#E8A838]/45' : ''
+                }`}
+              >
+                {/* Subtle Walnut Wood Grain Sheen Overlay */}
+                {theme.hasGrain && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-[5] opacity-30 mix-blend-overlay"
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(12deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 2px, transparent 2px, transparent 7px)',
+                    }}
+                  />
+                )}
+
+                {/* Right-Click Tactical SVG Arrows */}
+                {!state.winner && userArrows.length > 0 && (
+                  <svg
+                    viewBox="0 0 100 100"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 w-full h-full z-20"
+                  >
+                    <defs>
+                      <marker
+                        id="chess-tactical-arrow"
+                        markerWidth="4.8"
+                        markerHeight="4.8"
+                        refX="3.3"
+                        refY="2.4"
+                        orient="auto"
+                      >
+                        <polygon points="0 0, 4.8 2.4, 0 4.8" fill="#32E6C5" fillOpacity="0.92" />
+                      </marker>
+                    </defs>
+                    {userArrows.map((arr) => {
+                      const af = files.indexOf(arr.from[0]);
+                      const ar = 8 - Number(arr.from[1]);
+                      const tf = files.indexOf(arr.to[0]);
+                      const tr = 8 - Number(arr.to[1]);
+                      const avCol = colIndices.indexOf(af);
+                      const avRow = rowIndices.indexOf(ar);
+                      const tvCol = colIndices.indexOf(tf);
+                      const tvRow = rowIndices.indexOf(tr);
+                      if (avCol < 0 || avRow < 0 || tvCol < 0 || tvRow < 0) return null;
+                      return (
+                        <line
+                          key={`${arr.from}-${arr.to}`}
+                          x1={(avCol + 0.5) * 12.5}
+                          y1={(avRow + 0.5) * 12.5}
+                          x2={(tvCol + 0.5) * 12.5}
+                          y2={(tvRow + 0.5) * 12.5}
+                          stroke="#32E6C5"
+                          strokeWidth="1.75"
+                          strokeOpacity="0.88"
+                          strokeLinecap="round"
+                          markerEnd="url(#chess-tactical-arrow)"
+                        />
+                      );
+                    })}
+                  </svg>
+                )}
+
+                {rowIndices.map((r, visualRow) =>
+                  colIndices.map((c, visualCol) => {
+                    const piece = board[r][c];
+                    const sq = `${files[c]}${8 - r}`;
+                    const dark = (r + c) % 2 === 1;
+                    const isSel = selected === sq;
+                    const isLastMove =
+                      displayedLastMove?.from === sq || displayedLastMove?.to === sq;
+                    const isPremoveSq =
+                      !isHistorical && (premove?.from === sq || premove?.to === sq);
+                    const isUserHighlighted = userHighlights.includes(sq);
+                    const isLegal = legalTargets.has(sq);
+                    const isDragHoverLegal = Boolean(dragState && dragState.hoverSq === sq && isLegal);
+                    const isCheckedKing = checkedKingSquare === sq;
+                    const canDrag = Boolean(
+                      isMyTurn && !isHistorical && piece && piece.color === myColor
+                    );
+                    const pieceCode = piece ? `${piece.color}${piece.type}` : null;
+                    const isBeingDragged = dragState?.from === sq;
+
+                    return (
+                      <button
+                        key={sq}
+                        type="button"
+                        tabIndex={-1}
+                        onClick={() => {
+                          if (isRevealing) {
+                            skip();
+                            return;
+                          }
+                          handleSquareClick(sq);
+                        }}
+                        onPointerDown={(e) => {
+                          if (e.button === 2) {
+                            e.preventDefault();
+                            setRightDragStart(sq);
+                            return;
+                          }
+                          if (!canDrag || !pieceCode) return;
+                          setSelected(sq);
+                          setDragState({
+                            from: sq,
+                            code: pieceCode,
+                            x: e.clientX,
+                            y: e.clientY,
+                            hoverSq: sq,
+                          });
+                        }}
+                        onPointerUp={(e) => {
+                          if (e.button !== 2 || !rightDragStart) return;
+                          const start = rightDragStart;
+                          setRightDragStart(null);
+                          if (start === sq) {
+                            if (premove) {
+                              setPremove(null);
+                              return;
+                            }
+                            setUserHighlights((prev) =>
+                              prev.includes(sq) ? prev.filter((s) => s !== sq) : [...prev, sq]
+                            );
+                          } else {
+                            setUserArrows((prev) => {
+                              const exists = prev.some((a) => a.from === start && a.to === sq);
+                              return exists
+                                ? prev.filter((a) => !(a.from === start && a.to === sq))
+                                : [...prev, { from: start, to: sq }];
+                            });
+                          }
+                        }}
+                        aria-label={`Square ${sq}${
+                          piece
+                            ? `, ${piece.color === 'w' ? 'white' : 'black'} ${PIECE_NAMES[piece.type]}`
+                            : ''
+                        }`}
+                        className={`relative aspect-square flex items-center justify-center select-none ${
+                          dark ? theme.dark : theme.light
+                        }`}
+                      >
+                        {/* Luminous Last-Move Highlight */}
+                        {isLastMove && !isSel && (
+                          <span
+                            className={`absolute inset-0 pointer-events-none ${
+                              boardTheme === 'obsidian'
+                                ? 'bg-[#32E6C5]/22 ring-1 ring-inset ring-[#32E6C5]/35'
+                                : 'bg-[#E8A838]/35'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                        {isPremoveSq && (
+                          <span
+                            className="absolute inset-0 bg-fuchsia-500/30 ring-2 ring-inset ring-rose-400/75 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {isUserHighlighted && (
+                          <span
+                            className="absolute inset-0 bg-[#E8A838]/28 ring-2 ring-inset ring-[#E8A838]/85 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {isSel && (
+                          <span
+                            className="absolute inset-0 bg-[#32E6C5]/32 ring-2 ring-inset ring-[#32E6C5]/75 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {isDragHoverLegal && (
+                          <span
+                            className="absolute inset-0 ring-[3px] ring-inset ring-[#32E6C5] bg-[#32E6C5]/20 pointer-events-none z-20"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {/* Pulsing Radial Crimson Check Spotlight */}
+                        {isCheckedKing && (
+                          <span
+                            className="absolute inset-0 pointer-events-none motion-safe:animate-pulse"
+                            style={{
+                              background:
+                                'radial-gradient(circle, rgba(242,100,87,0.92) 0%, rgba(242,100,87,0.45) 55%, transparent 82%)',
+                            }}
+                            aria-hidden="true"
+                          />
+                        )}
+
+                        {/* Inlaid Edge Coordinates */}
+                        {visualCol === 0 && (
+                          <span
+                            className={`absolute top-0.5 left-1 text-[10px] font-mono font-bold leading-none opacity-60 pointer-events-none ${
+                              dark ? theme.coordOnDark : theme.coordOnLight
+                            }`}
+                          >
+                            {8 - r}
+                          </span>
+                        )}
+                        {visualRow === 7 && (
+                          <span
+                            className={`absolute bottom-0.5 right-1 text-[10px] font-mono font-bold leading-none opacity-60 pointer-events-none ${
+                              dark ? theme.coordOnDark : theme.coordOnLight
+                            }`}
+                          >
+                            {files[c]}
+                          </span>
+                        )}
+
+                        {/* Modern Legal Move Indicators */}
+                        {isLegal && !piece && (
+                          <span
+                            className={`relative z-10 w-3 h-3 rounded-full pointer-events-none ${
+                              boardTheme === 'obsidian' ? 'bg-white/25' : 'bg-black/25'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                        {isLegal && piece && (
+                          <span
+                            className={`absolute inset-1 z-10 rounded-full ring-4 ring-inset pointer-events-none ${
+                              boardTheme === 'obsidian' ? 'ring-[#32E6C5]/55' : 'ring-black/25'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+
+                        {/* 60fps GPU-Composited Piece Slide */}
+                        {pieceCode &&
+                          !isBeingDragged &&
+                          (() => {
+                            const isGliding = !isHistorical && glide?.sq === sq;
+                            const style = isGliding
+                              ? {
+                                  transform: glide.active
+                                    ? 'translate3d(0%, 0%, 0)'
+                                    : `translate3d(${glide.dxPct}%, ${glide.dyPct}%, 0)`,
+                                  transition: glide.active
+                                    ? 'transform 150ms cubic-bezier(0.22, 1, 0.36, 1)'
+                                    : 'none',
+                                }
+                              : undefined;
+                            return (
+                              <div
+                                style={style}
+                                className={`will-change-transform relative z-10 w-[84%] h-[84%] transition-transform duration-150 ease-out ${
+                                  canDrag
+                                    ? 'cursor-grab active:cursor-grabbing hover:scale-[1.05]'
+                                    : ''
+                                } ${isSel ? 'scale-105' : ''}`}
+                              >
+                                <ChessPieceSvg code={pieceCode} pieceSet={pieceSet} />
+                              </div>
+                            );
+                          })()}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Inline 4-Piece Promotion Picker */}
+              {pendingPromo &&
+                (() => {
+                  const fIdx = files.indexOf(pendingPromo.to[0]);
+                  const vCol = Math.max(0, Math.min(7, colIndices.indexOf(fIdx)));
+                  const promoAtTop =
+                    (pendingPromo.to[1] === '8' && whiteAtBottom) ||
+                    (pendingPromo.to[1] === '1' && !whiteAtBottom);
+                  return (
+                    <div
+                      role="dialog"
+                      aria-label="Choose promotion piece"
+                      onClick={() => setPendingPromo(null)}
+                      className="absolute inset-0 z-30 bg-black/45 rounded-2xl"
+                    >
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          left: `${Math.min(75, Math.max(0, vCol * 12.5))}%`,
+                        }}
+                        className={`absolute ${
+                          promoAtTop ? 'top-2' : 'bottom-2'
+                        } bg-[#121817] border border-[#32E6C5]/75 rounded-xl p-1.5 flex flex-col gap-1.5 shadow-2xl`}
+                      >
+                        {(['q', 'r', 'b', 'n'] as const).map((p) => (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => submitMove(pendingPromo.from, pendingPromo.to, p)}
+                            aria-label={`Promote to ${PIECE_NAMES[p]}`}
+                            className="w-11 h-11 rounded-lg bg-[#1D2523] hover:bg-[#32E6C5]/25 border border-white/15 p-1.5 transition cursor-pointer"
+                          >
+                            <ChessPieceSvg code={`${myColor}${p}`} pieceSet={pieceSet} />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+            </div>
+          </div>
+        </section>
+
+        {/* RIGHT COLUMN: MODERN GLASS SETTINGS DRAWER + 2-COL MOVE SHEET + NAV BAR */}
+        <aside className="order-3 flex flex-col gap-3 min-h-0">
+          <div className="flex-1 min-h-[280px] lg:min-h-0 rounded-2xl bg-[#121817] border border-white/10 p-3.5 flex flex-col gap-3 overflow-hidden shadow-xl">
+            {showInlineResult ? (
+              (() => {
+                const iWon = state.winner === yourRole;
+                const isDraw = state.winner === 'draw';
+                const myColorLabel = myColor === 'w' ? 'White' : 'Black';
+                const oppColorLabel = myColor === 'w' ? 'Black' : 'White';
+                const headline =
+                  state.endReason === 'checkmate'
+                    ? 'Checkmate!'
+                    : iWon
+                      ? 'You Win!'
+                      : isDraw
+                        ? 'Draw'
+                        : 'You Lose';
+                const subtitle = isDraw
+                  ? winInfo?.reason || 'Game drawn'
+                  : iWon
+                    ? `You win as ${myColorLabel} · Accuracy ${accuracyStats.accuracy}%`
+                    : `${opponentName} wins as ${oppColorLabel}`;
+                const lastSan = moves[moves.length - 1] ?? '—';
+                const moveNum = Math.ceil(moves.length / 2);
+                const finalMoveText =
+                  moves.length > 0 ? `${moveNum}. ${lastSan}` : winInfo?.reason ?? 'Match complete';
+
+                return (
+                  <div className="overflow-y-auto flex-1 pr-0.5">
+                    <ArenaResultCard
+                      headline={headline}
+                      outcome={isDraw ? 'draw' : iWon ? 'win' : 'loss'}
+                      subtitle={subtitle}
+                      statLabel="Final move"
+                      statValue={finalMoveText}
+                      yourValue={formatClock(myClockMs)}
+                      oppValue={formatClock(oppClockMs)}
+                      opponentName={opponentName}
+                      canRematch={isBotMatch}
+                      onRematch={() =>
+                        onMove({ action: 'restart', playerColor: myColor === 'w' ? 'b' : 'w' })
+                      }
+                      onReview={() => {
+                        setDismissedEndModal(true);
+                        setShowEvalBar(true);
+                        if (moves.length > 0) setViewPly(moves.length);
+                      }}
+                      onNewGame={onLeave}
+                      extra={
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const pgnMoves = movePairs
+                              .map((p) => `${p.num}. ${p.white ?? ''}${p.black ? ` ${p.black}` : ''}`)
+                              .join(' ');
+                            const pgn = `[Event "TwoRivals ${timeControlLabel}"]\n[Result "${
+                              isDraw
+                                ? '1/2-1/2'
+                                : iWon
+                                  ? myColor === 'w'
+                                    ? '1-0'
+                                    : '0-1'
+                                  : myColor === 'w'
+                                    ? '0-1'
+                                    : '1-0'
+                            }"]\n\n${pgnMoves}`;
+                            navigator.clipboard?.writeText(pgn);
+                            setCopiedPgn(true);
+                            setTimeout(() => setCopiedPgn(false), 2000);
+                          }}
+                          className="w-full py-1.5 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#222A28] text-[11px] font-semibold text-[#8C9895] hover:text-[#F3F6F5] flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
+                        >
+                          {copiedPgn ? (
+                            <Check className="w-3.5 h-3.5 text-[#32E6C5]" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          {copiedPgn ? 'Copied PGN' : 'Copy PGN'}
+                        </button>
+                      }
+                    />
+                  </div>
+                );
+              })()
+            ) : (
+              <>
+                {/* Segmented Pill Tabs: Moves | Rival chat */}
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#0D1211] border border-white/[0.06] shrink-0">
                   <button
                     type="button"
-                    onClick={() => setReviewPly(pair.bPly === moves.length ? null : pair.bPly)}
-                    className={`text-left px-2 py-0.5 rounded transition flex items-center gap-1 ${activeReviewPly === pair.bPly
-                      ? 'bg-[#282214] text-[#F5B82E] font-bold'
-                      : 'text-white/85 hover:bg-white/[0.06]'
-                      }`}
+                    onClick={() => setActiveTab('moves')}
+                    className={`h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      activeTab === 'moves'
+                        ? 'bg-[#122D28] border border-[#32E6C5]/45 text-[#32E6C5]'
+                        : 'text-[#8C9895] hover:text-[#F3F6F5]'
+                    }`}
                   >
-                    <span>{pair.black}</span>
-                    {moveQualities[pair.bPly - 1] && (
-                      <span
-                        className={`text-[10px] font-black ${moveQualities[pair.bPly - 1] === '!'
-                            ? 'text-emerald-400'
-                            : moveQualities[pair.bPly - 1] === '?!'
-                              ? 'text-amber-400'
-                              : 'text-red-400'
-                          }`}
-                      >
-                        {moveQualities[pair.bPly - 1]}
+                    Moves
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('chat')}
+                    className={`h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                      activeTab === 'chat'
+                        ? 'bg-[#122D28] border border-[#32E6C5]/45 text-[#32E6C5]'
+                        : 'text-[#8C9895] hover:text-[#F3F6F5]'
+                    }`}
+                  >
+                    <span>Rival chat</span>
+                    {unreadChatCount > 0 && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-[#32E6C5] text-[#081311] text-[10px] font-black leading-tight">
+                        {unreadChatCount}
                       </span>
                     )}
                   </button>
-                ) : (
-                  <span />
+                </div>
+
+                {/* Modern Collapsible Settings Glass Drawer */}
+                {settingsOpen && (
+                  <div className="shrink-0 rounded-2xl bg-[#0D1312] border border-white/10 p-3.5 space-y-3 text-xs shadow-lg">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8C9895]">
+                        Board &amp; Match Settings
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSettingsOpen(false)}
+                        className="p-1 rounded-md text-[#8C9895] hover:text-white hover:bg-white/5 cursor-pointer"
+                        aria-label="Close settings"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Board Theme Swatches (with 2x2 mini checkerboard preview) */}
+                    <div className="space-y-1.5">
+                      <span className="text-[10px] font-semibold text-[#8C9895]">Board Theme</span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(Object.keys(BOARD_THEMES) as BoardThemeId[]).map((id) => {
+                          const t = BOARD_THEMES[id];
+                          const active = boardTheme === id;
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => setBoardTheme(id)}
+                              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                                active
+                                  ? 'bg-[#102824] border-[#32E6C5]/70 text-[#32E6C5] shadow-[0_0_12px_-4px_rgba(50,230,197,0.4)]'
+                                  : 'bg-white/[0.03] border-white/10 text-[#CBD5E1] hover:bg-white/[0.06]'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="grid grid-cols-2 w-4 h-4 rounded-[3px] overflow-hidden ring-1 ring-white/15 shrink-0"
+                              >
+                                <span style={{ background: t.lightHex }} />
+                                <span style={{ background: t.darkHex }} />
+                                <span style={{ background: t.darkHex }} />
+                                <span style={{ background: t.lightHex }} />
+                              </span>
+                              <span className="truncate">{t.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Piece Style Segmented Pill */}
+                    <div className="space-y-1.5">
+                      <span className="text-[10px] font-semibold text-[#8C9895]">Piece Style</span>
+                      <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/10">
+                        {(['staunton', 'minimal'] as ChessPieceSet[]).map((ps) => (
+                          <button
+                            key={ps}
+                            type="button"
+                            onClick={() => setPieceSet(ps)}
+                            className={`py-1 rounded-lg text-[11px] font-bold capitalize transition-all cursor-pointer ${
+                              pieceSet === ps
+                                ? 'bg-[#13322D] text-[#32E6C5] shadow-[0_0_10px_-3px_rgba(50,230,197,0.45)]'
+                                : 'text-[#8C9895] hover:text-[#F3F6F5]'
+                            }`}
+                          >
+                            {ps}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Custom Animated Sliding Pill Toggle for Auto-Queen Promotion */}
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-[#DCE5E2] font-medium">Auto-Queen Promotion</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={autoQueen}
+                        onClick={() => setAutoQueen((v) => !v)}
+                        className={`relative w-10 h-5 rounded-full transition-colors duration-200 cursor-pointer border ${
+                          autoQueen
+                            ? 'bg-[#32E6C5]/85 border-[#32E6C5]'
+                            : 'bg-white/10 border-white/15'
+                        }`}
+                      >
+                        <span
+                          className={`block w-3.5 h-3.5 rounded-full bg-white shadow transition-transform duration-200 ${
+                            autoQueen ? 'translate-x-5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {isBotMatch && !seriesProgress?.isDraftSeries && (
+                      <div className="border-t border-white/10 pt-2.5 space-y-2.5">
+                        <div className="space-y-1.5">
+                          <span className="text-[10px] font-semibold text-[#8C9895]">
+                            Bot Rating (New Game)
+                          </span>
+                          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/10">
+                            {(
+                              [
+                                { label: '1800', diff: 'medium' },
+                                { label: '1900', diff: 'hard' },
+                              ] as { label: string; diff: DifficultyId }[]
+                            ).map((opt) => (
+                              <button
+                                key={opt.label}
+                                type="button"
+                                onClick={() => onMove({ action: 'restart', difficulty: opt.diff })}
+                                className={`py-1 rounded-lg font-mono text-[11px] font-bold transition-all cursor-pointer ${
+                                  (state.difficulty ?? 'medium') === opt.diff
+                                    ? 'bg-[#13322D] text-[#32E6C5] shadow-[0_0_10px_-3px_rgba(50,230,197,0.45)]'
+                                    : 'text-[#8C9895] hover:text-[#F3F6F5]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <span className="text-[10px] font-semibold text-[#8C9895]">
+                            Time Control
+                          </span>
+                          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/10">
+                            {TIME_CONTROLS.map((tc) => (
+                              <button
+                                key={tc.label}
+                                type="button"
+                                onClick={() => onMove({ action: 'restart', timeControl: tc })}
+                                className={`py-1 rounded-lg font-mono text-[11px] font-bold transition-all cursor-pointer ${
+                                  (state.timeControl?.label ?? '2+1') === tc.label
+                                    ? 'bg-[#13322D] text-[#32E6C5] shadow-[0_0_10px_-3px_rgba(50,230,197,0.45)]'
+                                    : 'text-[#8C9895] hover:text-[#F3F6F5]'
+                                }`}
+                              >
+                                {tc.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
-              </div>
-            ))
-          )}
-        </div>
 
-        {/* Review Stepper Controls */}
-        {moves.length > 0 && (
-          <div className="flex items-center justify-between gap-1.5">
-            <button
-              type="button"
-              disabled={activeReviewPly <= 0}
-              onClick={() => setReviewPly(Math.max(0, activeReviewPly - 1))}
-              aria-label="Previous move"
-              className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-30 text-white/80"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            {state.winner && dismissedEndModal ? (
-              <button
-                type="button"
-                onClick={() => setDismissedEndModal(false)}
-                className="flex-1 py-1 rounded-lg bg-[#F5B82E]/20 border border-[#F5B82E]/60 text-[11px] font-bold text-[#F5B82E] hover:bg-[#F5B82E]/30 transition"
-              >
-                View Result
-              </button>
-            ) : isReviewing ? (
-              <button
-                type="button"
-                onClick={() => setReviewPly(null)}
-                className="flex-1 py-1 rounded-lg bg-[#F5B82E]/20 border border-[#F5B82E]/50 text-[11px] font-bold text-[#F5B82E]"
-              >
-                Back to live
-              </button>
-            ) : (
-              <span className="text-[11px] text-white/40 font-mono">{moves.length} ply</span>
+                {activeTab === 'moves' ? (
+                  <>
+                    {openingName && (
+                      <div className="shrink-0 flex items-center justify-between px-2.5 py-1 rounded-lg bg-white/[0.03] border border-white/[0.06] text-[11px] font-semibold text-[#E8A838] truncate">
+                        <span className="truncate">{openingName}</span>
+                      </div>
+                    )}
+
+                    {/* Modern 2-Column Algebraic Move Sheet */}
+                    <div
+                      ref={moveListRef}
+                      className="flex-1 min-h-0 overflow-y-auto pr-1 rounded-xl bg-[#0C100F]/80 border border-white/[0.06] text-xs sm:text-[13px] font-mono tabular-nums"
+                    >
+                      {movePairs.length === 0 ? (
+                        <div className="h-full min-h-[140px] flex flex-col items-center justify-center gap-2 text-center px-4">
+                          <div className="w-10 h-10 rounded-xl bg-white/[0.03] border border-white/10 flex items-center justify-center text-[#32E6C5]/75">
+                            <Crown className="w-5 h-5" aria-hidden="true" />
+                          </div>
+                          <p className="font-sans text-xs font-medium text-[#8C9895]">
+                            White to move — drag or click a piece
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-white/[0.03]">
+                          {movePairs.map((pair) => (
+                            <div
+                              key={pair.num}
+                              className="grid grid-cols-[34px_1fr_1fr] items-center gap-1 px-2 py-1 odd:bg-white/[0.02]"
+                            >
+                              <span className="text-[#6E7A77] text-right pr-2 select-none">
+                                {pair.num}.
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setViewPly(pair.wPly === moves.length ? null : pair.wPly)
+                                }
+                                className={`text-left px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                                  activeViewPly === pair.wPly
+                                    ? 'bg-[#32E6C5]/20 text-[#32E6C5] font-bold ring-1 ring-[#32E6C5]/45'
+                                    : 'text-[#DCE5E2] hover:bg-white/[0.05]'
+                                }`}
+                              >
+                                {pair.white ?? ''}
+                              </button>
+                              {pair.black ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setViewPly(pair.bPly === moves.length ? null : pair.bPly)
+                                  }
+                                  className={`text-left px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                                    activeViewPly === pair.bPly
+                                      ? 'bg-[#32E6C5]/20 text-[#32E6C5] font-bold ring-1 ring-[#32E6C5]/45'
+                                      : 'text-[#DCE5E2] hover:bg-white/[0.05]'
+                                  }`}
+                                >
+                                  {pair.black}
+                                </button>
+                              ) : (
+                                <span />
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Pinned 4-Button Move History Navigation Bar (|< | ← | → | >|) */}
+                    <div className="shrink-0 grid grid-cols-4 gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={moves.length === 0 || activeViewPly <= 0}
+                        onClick={() => setViewPly(0)}
+                        title="First position (Home / ↑)"
+                        aria-label="First move"
+                        className="h-9 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-30 border border-white/10 text-[#DCE5E2] flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <ChevronsLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={moves.length === 0 || activeViewPly <= 0}
+                        onClick={() => setViewPly(Math.max(0, activeViewPly - 1))}
+                        title="Previous move (←)"
+                        aria-label="Previous move"
+                        className="h-9 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-30 border border-white/10 text-[#DCE5E2] flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!isHistorical}
+                        onClick={() =>
+                          setViewPly(
+                            activeViewPly + 1 >= moves.length ? null : activeViewPly + 1
+                          )
+                        }
+                        title="Next move (→)"
+                        aria-label="Next move"
+                        className="h-9 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-30 border border-white/10 text-[#DCE5E2] flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!isHistorical}
+                        onClick={() => setViewPly(null)}
+                        title="Latest live position (End / ↓)"
+                        aria-label="Return to live position"
+                        className={`h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-30 ${
+                          isHistorical
+                            ? 'bg-[#122D28] hover:bg-[#193D36] border-[#32E6C5]/60 text-[#32E6C5]'
+                            : 'bg-white/[0.04] border-white/10 text-[#DCE5E2]'
+                        }`}
+                      >
+                        <ChevronsRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                    {state.winner && dismissedEndModal && (
+                      <button
+                        type="button"
+                        onClick={() => setDismissedEndModal(false)}
+                        className="shrink-0 w-full py-1.5 rounded-xl bg-[#102320] border border-[#32E6C5]/50 text-xs font-bold text-[#32E6C5] cursor-pointer"
+                      >
+                        View Result
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  /* RIVAL CHAT TAB */
+                  <div className="flex-1 min-h-0 flex flex-col gap-2">
+                    <div className="flex items-center justify-between text-[11px] text-[#8C9895] shrink-0">
+                      <span>Chat with {opponentName}</span>
+                      {onToggleChatMute && (
+                        <button
+                          type="button"
+                          onClick={onToggleChatMute}
+                          className="inline-flex items-center gap-1 hover:text-[#F3F6F5] cursor-pointer"
+                        >
+                          {chatMuted ? (
+                            <VolumeX className="w-3.5 h-3.5" />
+                          ) : (
+                            <Volume2 className="w-3.5 h-3.5" />
+                          )}
+                          <span>{chatMuted ? 'Muted' : 'Sound'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div
+                      ref={chatListRef}
+                      className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1 text-xs"
+                    >
+                      {messages.length === 0 ? (
+                        <p className="text-[#8C9895]/65 text-center py-10">
+                          No messages yet. Say GLHF!
+                        </p>
+                      ) : (
+                        messages.map((m) => (
+                          <div
+                            key={m.id}
+                            className={`rounded-xl px-2.5 py-1.5 ${
+                              m.sender === 'system'
+                                ? 'bg-[#0F1413] text-[#8C9895] text-[11px] text-center'
+                                : m.sender === 'you'
+                                  ? 'bg-[#102320] border border-[#32E6C5]/30 text-[#F3F6F5] ml-4'
+                                  : 'bg-[#1B201E] border border-[#E8A838]/25 text-[#F3F6F5] mr-4'
+                            }`}
+                          >
+                            {m.sender !== 'system' && (
+                              <span
+                                className={`block text-[10px] font-bold mb-0.5 ${
+                                  m.sender === 'you' ? 'text-[#32E6C5]' : 'text-[#E8A838]'
+                                }`}
+                              >
+                                {m.senderName}
+                              </span>
+                            )}
+                            <span>{m.text}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    {onSendChat && (
+                      <form onSubmit={handleChatSubmit} className="shrink-0 flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={chatInput}
+                          onChange={(e) => setChatInput(e.target.value)}
+                          maxLength={140}
+                          placeholder="Send a message…"
+                          className="flex-1 h-9 rounded-xl bg-[#0E1312] border border-white/10 focus:border-[#32E6C5] focus:outline-none px-3 text-xs text-[#F3F6F5] placeholder:text-[#6E7A77]"
+                        />
+                        <button
+                          type="submit"
+                          aria-label="Send message"
+                          className="w-9 h-9 rounded-xl bg-[#32E6C5] hover:bg-[#49ebd0] text-[#081311] flex items-center justify-center shrink-0 cursor-pointer"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                )}
+
+                {/* Incoming Draw Offer Banner */}
+                {oppOfferedDraw && !state.winner && (
+                  <div className="shrink-0 rounded-xl bg-[#241C0E] border border-[#E8A838]/60 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-amber-200 font-semibold">
+                      {opponentName} offered a draw
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onMove({ action: 'accept_draw' })}
+                      className="px-2.5 py-1 rounded-lg bg-[#E8A838] text-[#140F06] font-black text-[11px] hover:bg-[#F2B74B] transition cursor-pointer"
+                    >
+                      Accept
+                    </button>
+                  </div>
+                )}
+              </>
             )}
-            <button
-              type="button"
-              disabled={!isReviewing}
-              onClick={() =>
-                setReviewPly(activeReviewPly + 1 >= moves.length ? null : activeReviewPly + 1)
-              }
-              aria-label="Next move"
-              className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-30 text-white/80"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
           </div>
-        )}
 
-        {/* Draw Offer Banner */}
-        {oppOfferedDraw && !state.winner && (
-          <div className="rounded-xl bg-[#282214] border border-[#F5B82E]/50 p-2.5 flex items-center justify-between gap-2 text-xs">
-            <span className="text-[#FDE68A] font-semibold">Draw offered</span>
-            <button
-              type="button"
-              onClick={() => onMove({ action: 'accept_draw' })}
-              className="px-2.5 py-1 rounded-lg bg-[#F5B82E] text-[#0B1020] font-black text-[11px] hover:bg-[#F7C54F] transition"
-            >
-              Accept
-            </button>
+          {/* QUICK EMOTES STRIP */}
+          <div className="shrink-0 grid grid-cols-6 gap-1.5">
+            {quickEmotes.slice(0, 6).map((em) => (
+              <button
+                key={em.id}
+                type="button"
+                disabled={emoteCooldown}
+                onClick={() => {
+                  if (onSendEmote) {
+                    onSendEmote(em.label);
+                  } else if (onReaction) {
+                    const id = (
+                      ['gg', 'nice', 'close', 'wow'].includes(em.id) ? em.id : 'gg'
+                    ) as ReactionId;
+                    onReaction(id);
+                  }
+                }}
+                className="h-9 rounded-xl bg-[#121817] hover:bg-[#1A2220] disabled:opacity-45 border border-white/10 text-xs font-semibold text-[#DCE5E2] transition-colors cursor-pointer truncate px-1"
+              >
+                {em.label}
+              </button>
+            ))}
           </div>
-        )}
 
-        {/* Optional Takeback & Hint (disabled in Ranked) */}
-        {isBotMatch && !state.ranked && !state.winner && (
-          <div className="grid grid-cols-2 gap-1.5 border-t border-white/10 pt-2.5">
+          {/* BOTTOM ACTION ROW: ½ Offer draw & ⚑ Resign */}
+          <div className="shrink-0 grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              disabled={moves.length === 0 || isReviewing}
-              onClick={() => onMove({ action: 'takeback' })}
-              className="py-1.5 px-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-35 border border-white/10 text-[11px] font-semibold text-white/80 flex items-center justify-center gap-1.5 transition"
-            >
-              <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
-              Takeback
-            </button>
-            <button
-              type="button"
-              disabled={!isMyTurn || isReviewing}
-              onClick={handleHint}
-              className="py-1.5 px-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-35 border border-white/10 text-[11px] font-semibold text-emerald-300 flex items-center justify-center gap-1.5 transition"
-            >
-              <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
-              Hint
-            </button>
-          </div>
-        )}
-
-        {/* Draw and Resign with Confirmations (Reactions & Sound are in unified bar) */}
-        <div className="flex items-center justify-between gap-2 border-t border-[#252D2B] pt-2.5">
-          <button
-            type="button"
-            disabled={Boolean(state.winner) || iOfferedDraw}
-            onClick={() => {
-              if (confirmAction === 'draw') {
-                setConfirmAction(null);
-                onMove({ action: 'offer_draw' });
-              } else {
-                setConfirmAction('draw');
-              }
-            }}
-            aria-label={confirmAction === 'draw' ? 'Confirm draw offer' : 'Offer draw'}
-            className={`flex-1 py-2 px-2 rounded-[10px] border text-xs font-semibold flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#32E6C5] disabled:opacity-40 transition-colors duration-150 ${confirmAction === 'draw'
-                ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
-                : 'bg-[#101413] hover:bg-[#19201E] border-[#222A28] text-[#F3F6F5]'
+              disabled={Boolean(state.winner) || iOfferedDraw}
+              onClick={() => {
+                if (oppOfferedDraw) {
+                  onMove({ action: 'accept_draw' });
+                  return;
+                }
+                if (confirmAction === 'draw') {
+                  setConfirmAction(null);
+                  onMove({ action: 'offer_draw' });
+                } else {
+                  setConfirmAction('draw');
+                }
+              }}
+              aria-label={confirmAction === 'draw' ? 'Confirm draw offer' : 'Offer draw'}
+              className={`h-11 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors cursor-pointer ${
+                oppOfferedDraw
+                  ? 'bg-[#241C0E] border-[#E8A838] text-[#E8A838]'
+                  : confirmAction === 'draw'
+                    ? 'bg-[#102320] border-[#32E6C5] text-[#32E6C5]'
+                    : 'bg-[#121817] hover:bg-[#1A2220] border-white/10 text-[#DCE5E2]'
               }`}
-          >
-            <Handshake className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{iOfferedDraw ? 'Offered' : confirmAction === 'draw' ? 'Sure?' : 'Draw'}</span>
-          </button>
+            >
+              <span className="font-mono font-bold text-sm leading-none" aria-hidden="true">
+                ½
+              </span>
+              <span>
+                {oppOfferedDraw
+                  ? 'Accept draw'
+                  : iOfferedDraw
+                    ? 'Draw offered'
+                    : confirmAction === 'draw'
+                      ? 'Confirm draw?'
+                      : 'Offer draw'}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            disabled={Boolean(state.winner)}
-            onClick={() => {
-              if (confirmAction === 'resign') {
-                setConfirmAction(null);
-                onMove({ action: 'resign' });
-              } else {
-                setConfirmAction('resign');
-              }
-            }}
-            aria-label={confirmAction === 'resign' ? 'Confirm resign' : 'Resign match'}
-            className={`flex-1 py-2 px-2 rounded-[10px] border text-xs font-semibold flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26457] disabled:opacity-40 transition-colors duration-150 ${confirmAction === 'resign'
-                ? 'bg-[#251312] border-[#F26457] text-[#F26457]'
-                : 'bg-[#101413] hover:bg-[#251312] border-[#222A28] text-[#F26457]'
+            <button
+              type="button"
+              disabled={Boolean(state.winner)}
+              onClick={() => {
+                if (confirmAction === 'resign') {
+                  setConfirmAction(null);
+                  onMove({ action: 'resign' });
+                } else {
+                  setConfirmAction('resign');
+                }
+              }}
+              aria-label={confirmAction === 'resign' ? 'Confirm resign' : 'Resign match'}
+              className={`h-11 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors cursor-pointer ${
+                confirmAction === 'resign'
+                  ? 'bg-[#2C1414] border-[#F26457] text-[#F26457]'
+                  : 'bg-[#121817] hover:bg-[#221414] border-white/10 text-[#F26457]'
               }`}
-          >
-            <Flag className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{confirmAction === 'resign' ? 'Sure?' : 'Resign'}</span>
-          </button>
-        </div>
-        </>
-        )}
-      </aside>
+            >
+              <Flag className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+              <span>{confirmAction === 'resign' ? 'Confirm resign?' : 'Resign'}</span>
+            </button>
+          </div>
+        </aside>
+      </main>
 
-      {/* Floating Ghost Piece while Dragging */}
+      {/* Lifted Floating Ghost Piece while Dragging */}
       {dragState && (
         <div
-          className="fixed pointer-events-none z-50 w-14 h-14 -translate-x-1/2 -translate-y-1/2"
+          className="fixed pointer-events-none z-50 w-16 h-16 -translate-x-1/2 -translate-y-1/2 scale-110 drop-shadow-[0_12px_18px_rgba(0,0,0,0.65)]"
           style={{ left: dragState.x, top: dragState.y }}
           aria-hidden="true"
         >
           <ChessPieceSvg code={dragState.code} pieceSet={pieceSet} />
         </div>
       )}
-      </div>
     </div>
   );
 }

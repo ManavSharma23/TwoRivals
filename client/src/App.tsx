@@ -320,7 +320,8 @@ export default function App() {
           className={
             (!activeGame && draft && draft.phase !== 'format_vote') ||
             activeGame?.gameId === 'rps' ||
-            activeGame?.gameId === 'tic_tac_toe'
+            activeGame?.gameId === 'tic_tac_toe' ||
+            activeGame?.gameId === 'chess'
               ? 'min-h-[100dvh] w-full bg-[#0D1110] text-[#F3F6F5] font-inter'
               : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-[#0D1110] text-[#F3F6F5] font-inter'
           }

@@ -44,7 +44,8 @@ function emptyGrid(): (PlayerRole | null)[][] {
 export type Connect4WinDirection = 'horizontal' | 'vertical' | 'diagonal';
 
 export function findWinLine(
-  grid: (PlayerRole | null)[][]
+  grid: (PlayerRole | null)[][],
+  preferPlayer?: PlayerRole
 ): { player: PlayerRole; line: [number, number][]; direction: Connect4WinDirection } | null {
   const dirs: [number, number, Connect4WinDirection][] = [
     [0, 1, 'horizontal'],
@@ -52,6 +53,7 @@ export function findWinLine(
     [1, 1, 'diagonal'],
     [1, -1, 'diagonal'],
   ];
+  let fallback: { player: PlayerRole; line: [number, number][]; direction: Connect4WinDirection } | null = null;
   for (let r = 0; r < C4_ROWS; r++) {
     for (let c = 0; c < C4_COLS; c++) {
       const p = grid[r][c];
@@ -64,11 +66,14 @@ export function findWinLine(
           if (nr < 0 || nr >= C4_ROWS || nc < 0 || nc >= C4_COLS || grid[nr][nc] !== p) break;
           line.push([nr, nc]);
         }
-        if (line.length === 4) return { player: p, line, direction };
+        if (line.length === 4) {
+          if (!preferPlayer || p === preferPlayer) return { player: p, line, direction };
+          if (!fallback) fallback = { player: p, line, direction };
+        }
       }
     }
   }
-  return null;
+  return fallback;
 }
 
 export function dropRow(grid: (PlayerRole | null)[][], col: number): number {
@@ -152,7 +157,7 @@ export const connect4Engine: GameEngine<Connect4State, unknown, Connect4State> =
           grid[r][col] = grid[r - 1][col];
         }
         grid[0][col] = null;
-        const win = findWinLine(grid);
+        const win = findWinLine(grid, player);
         if (win) {
           return {
             state: {

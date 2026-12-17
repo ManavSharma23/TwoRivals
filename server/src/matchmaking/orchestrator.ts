@@ -316,22 +316,24 @@ export class MatchOrchestrator {
     }
     if (gameId === 'chess') {
       const started = (state?.moves?.length ?? 0) > 0;
-      if (!started) return nowMs + 30_000;
+      if (!started) return nowMs + 120_000;
       const turn: PlayerRole = state?.turn === 'B' ? 'B' : 'A';
-      const rem = state?.clocksMs?.[turn] ?? 30_000;
+      const elapsed = state?.lastMoveAtMs ? Math.max(0, nowMs - state.lastMoveAtMs) : 0;
+      const rem = Math.max(0, (state?.clocksMs?.[turn] ?? 120_000) - elapsed);
       return nowMs + Math.max(1_000, rem);
     }
-    if (gameId === 'rps') return nowMs + 12_000;
-    if (gameId === 'mini_battleship') return nowMs + (state?.phase === 'place' ? 16_000 : 18_000);
-    if (gameId === 'connect_4') return nowMs + (state?.turnTimerSec === 10 ? 11_000 : 25_000);
+    if (gameId === 'rps') return nowMs + 40_000;
+    if (gameId === 'mini_battleship') return nowMs + (state?.phase === 'place' ? 18_000 : 18_000);
+    if (gameId === 'connect_4') return nowMs + (state?.turnTimerSec === 10 ? 11_000 : 45_000);
+    if (gameId === 'greed_dice') return nowMs + 40_000;
     if (gameId === 'gods_trump_clash') {
       if (state?.pendingTraitChooser) {
-        // Generous window to accommodate ~9.4s clash animation + 2.2s Demolition banner + trait decision
-        return nowMs + 26_000;
+        // Generous window to accommodate showdown + Demolition banner + trait decision
+        return nowMs + 42_000;
       }
-      return nowMs + (state?.round === 1 && !state?.lastResolution ? 36_000 : 34_000);
+      return nowMs + (state?.round === 1 && !state?.lastResolution ? 50_000 : 48_000);
     }
-    return nowMs + 25_000;
+    return nowMs + 30_000;
   }
 
   private scheduleTurnTimer(room: ManagedRoom, rt: ActiveMatchRuntime): void {
@@ -343,6 +345,16 @@ export class MatchOrchestrator {
     const engine = GAME_REGISTRY[rt.activeGameId];
     const turn = engine.getCurrentTurn(rt.gameState);
     if (!turn) return;
+
+    // Respect Chess Move-1 ("clocks start after Move 1") and Connect 4 "Timer Off" in Bot matches
+    if (room.state.isBot) {
+      if (rt.activeGameId === 'chess' && (rt.gameState?.moves?.length ?? 0) === 0 && turn === 'A') {
+        return;
+      }
+      if (rt.activeGameId === 'connect_4' && !rt.gameState?.turnTimerSec && turn === 'A') {
+        return;
+      }
+    }
 
     const delayMs = Math.max(500, rt.turnDeadlineMs - Date.now());
     rt.gameTimer = setTimeout(() => {
@@ -368,7 +380,9 @@ export class MatchOrchestrator {
       }
       const hand = state?.hands?.[player] ?? [];
       if (hand.length === 0) return null;
-      return { cardId: hand[0].id };
+      const trait = (state?.trait as 'atk' | 'def' | 'int' | 'pwr') ?? 'pwr';
+      const bestCard = [...hand].sort((a: any, b: any) => (b[trait] ?? 0) - (a[trait] ?? 0))[0];
+      return { cardId: bestCard.id };
     }
     if (gameId === 'mini_battleship') {
       if (state?.phase === 'place') {
@@ -393,7 +407,10 @@ export class MatchOrchestrator {
     if (gameId === 'greed_dice') {
       return (state?.turnPoints ?? 0) > 0 ? { action: 'bank' } : { action: 'roll' };
     }
-    return pickBotMove(gameId, state);
+    if (gameId === 'connect_4') {
+      return pickBotMove('connect_4', state, player);
+    }
+    return pickBotMove(gameId, state, player);
   }
 
   private handleTurnTimeout(room: ManagedRoom, rt: ActiveMatchRuntime): void {
@@ -432,6 +449,19 @@ export class MatchOrchestrator {
     const idx = room.state.currentGameIndex;
     const gameId = rt.draft.selectedGames[idx];
     if (!gameId) return;
+
+    if (rt.botTimer) {
+      clearTimeout(rt.botTimer);
+      rt.botTimer = undefined;
+    }
+    if (rt.gameTimer) {
+      clearTimeout(rt.gameTimer);
+      rt.gameTimer = undefined;
+    }
+    if (rt.scheduledTimer) {
+      clearTimeout(rt.scheduledTimer);
+      rt.scheduledTimer = undefined;
+    }
 
     const engine = GAME_REGISTRY[gameId];
     rt.activeGameId = gameId;
@@ -504,13 +534,15 @@ export class MatchOrchestrator {
       if (!room.state.isBot) {
         const allowedVsHuman =
           (rt.activeGameId === 'connect_4' &&
-            action === 'restart' &&
-            rt.gameState?.winner === 'draw') ||
+            ((action === 'restart' && rt.gameState?.winner === 'draw') || action === 'pop_out')) ||
           (rt.activeGameId === 'chess' &&
             (action === 'resign' || action === 'offer_draw' || action === 'accept_draw' || action === 'timeout')) ||
-          (rt.activeGameId === 'wordle_race' && (action === 'round_timeout' || action === 'timeout')) ||
+          (rt.activeGameId === 'wordle_race' &&
+            (action === 'round_timeout' || action === 'timeout' || action === 'hint')) ||
           (rt.activeGameId === 'matching_fruit' && action === 'peek') ||
-          (rt.activeGameId === 'mini_battleship' && (action === 'place' || action === 'fire' || action === 'sonar'));
+          (rt.activeGameId === 'greed_dice' && (action === 'roll' || action === 'bank')) ||
+          (rt.activeGameId === 'mini_battleship' &&
+            (action === 'place' || action === 'fire' || action === 'sonar' || action === 'salvo'));
         if (!allowedVsHuman) {
           return 'BOT_MATCH_ONLY';
         }
@@ -519,6 +551,11 @@ export class MatchOrchestrator {
 
     const res = engine.validateAndApplyMove(rt.gameState, role, move, Date.now());
     if (!res.valid) return res.error ?? 'INVALID_MOVE';
+
+    if (rt.scheduledTimer) {
+      clearTimeout(rt.scheduledTimer);
+      rt.scheduledTimer = undefined;
+    }
 
     rt.gameState = res.state;
     rt.turnDeadlineMs = this.computeTurnDeadlineMs(rt.activeGameId, rt.gameState, Date.now());
@@ -595,7 +632,15 @@ export class MatchOrchestrator {
       if (rt.botTimer) clearTimeout(rt.botTimer);
 
       let delayMs = 450;
-      if (rt.activeGameId === 'gods_trump_clash' && rt.gameState?.pendingTraitChooser === 'B') {
+      if (rt.activeGameId === 'chess') {
+        const botClock = rt.gameState?.clocksMs?.B ?? 120_000;
+        delayMs =
+          botClock < 8_000
+            ? 140
+            : botClock < 20_000
+              ? 240
+              : 400 + Math.floor(Math.random() * 250);
+      } else if (rt.activeGameId === 'gods_trump_clash' && rt.gameState?.pendingTraitChooser === 'B') {
         delayMs = 3200;
       } else if (rt.activeGameId === 'dots_and_boxes') {
         delayMs = 650;

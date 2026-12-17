@@ -10,6 +10,7 @@ import {
   GodTrait,
   GodsTrumpMove,
   GodsTrumpPublicState,
+  GodsWinReason,
   MoveResult,
   PlayerRole,
   RelicId,
@@ -48,6 +49,7 @@ export interface LockedPlay {
 export interface GodsTrumpState {
   round: number;
   suddenDeath: boolean;
+  suddenDeathRound?: number;
   trait: GodTrait;
   pot: number;
   scores: { A: number; B: number };
@@ -59,6 +61,7 @@ export interface GodsTrumpState {
   lastResolution: RoundResolution | null;
   roundLog?: RoundResolution[];
   winner: PlayerRole | 'draw' | null;
+  winReason?: GodsWinReason;
   pendingTraitChooser: PlayerRole | null;
   dominationMargin?: number;
 }
@@ -84,6 +87,7 @@ export function resolveGodsRound(
   scores: { A: number; B: number };
   pot: number;
   winner: PlayerRole | 'draw' | null;
+  winReason?: GodsWinReason;
 } {
   const cardA = state.hands.A.find((c) => c.id === playA.cardId)!;
   const cardB = state.hands.B.find((c) => c.id === playB.cardId)!;
@@ -189,6 +193,7 @@ export function resolveGodsRound(
 
   // (7) Award 1 + pot (2x if Amrit Kalash), or tie (pot += 1)
   const scores = { ...state.scores };
+  const potBefore = state.pot;
   let pot = state.pot;
   let pointsAwarded = 0;
 
@@ -206,19 +211,45 @@ export function resolveGodsRound(
     pot += 1;
   }
 
-  // Uncatchable Majority (Mercy Rule), End of Deck & Sudden Death check
+  // Mathematical Clinch Auto-Win Logic (accounts for unused 2x Amrit Kalash & pot)
   let matchWinner: PlayerRole | 'draw' | null = null;
+  let winReason: GodsWinReason | undefined;
   if (state.suddenDeath) {
-    if (roundWinner !== 'draw') matchWinner = roundWinner;
+    if (roundWinner !== 'draw') {
+      matchWinner = roundWinner;
+      winReason = 'sudden_death';
+    }
   } else {
-    const remainingRounds = TOTAL_ROUNDS - state.round;
-    if (scores.A > scores.B + remainingRounds + pot) {
+    const remainingRounds = Math.max(0, TOTAL_ROUNDS - state.round);
+    const hasUnusedAmritA =
+      state.relics.A.includes('amrit_kalash') && playA.relicId !== 'amrit_kalash';
+    const hasUnusedAmritB =
+      state.relics.B.includes('amrit_kalash') && playB.relicId !== 'amrit_kalash';
+    const maxGainForA = hasUnusedAmritA
+      ? remainingRounds > 0
+        ? 2 * (remainingRounds + pot)
+        : 0
+      : remainingRounds + pot;
+    const maxGainForB = hasUnusedAmritB
+      ? remainingRounds > 0
+        ? 2 * (remainingRounds + pot)
+        : 0
+      : remainingRounds + pot;
+
+    if (scores.A > scores.B + maxGainForB) {
       matchWinner = 'A';
-    } else if (scores.B > scores.A + remainingRounds + pot) {
+      winReason = remainingRounds > 0 ? 'clinched' : 'end_of_deck';
+    } else if (scores.B > scores.A + maxGainForA) {
       matchWinner = 'B';
+      winReason = remainingRounds > 0 ? 'clinched' : 'end_of_deck';
     } else if (state.round >= TOTAL_ROUNDS) {
-      if (scores.A > scores.B) matchWinner = 'A';
-      else if (scores.B > scores.A) matchWinner = 'B';
+      if (scores.A > scores.B) {
+        matchWinner = 'A';
+        winReason = 'end_of_deck';
+      } else if (scores.B > scores.A) {
+        matchWinner = 'B';
+        winReason = 'end_of_deck';
+      }
     }
   }
 
@@ -240,6 +271,7 @@ export function resolveGodsRound(
       winner: roundWinner,
       tieBreakNote,
       pointsAwarded,
+      potBefore,
       potAfter: pot,
       margin,
       isDomination,
@@ -247,6 +279,7 @@ export function resolveGodsRound(
     scores,
     pot,
     winner: matchWinner,
+    winReason,
   };
 }
 
@@ -267,6 +300,7 @@ export const godsTrumpClashEngine: GameEngine<
     return {
       round: 1,
       suddenDeath: false,
+      suddenDeathRound: 0,
       trait: randomTrait(),
       pot: 0,
       scores: { A: 0, B: 0 },
@@ -359,32 +393,54 @@ export const godsTrumpClashEngine: GameEngine<
       ? state.relics.B.filter((r) => r !== locked.B!.relicId)
       : state.relics.B;
 
-    const revealedOppCard: Partial<Record<PlayerRole, GodCard | null>> = {};
-    if (locked.A.relicId === 'horus_eye' && nextHandB.length > 0) {
-      revealedOppCard.A = nextHandB[crypto.randomInt(0, nextHandB.length)];
-    }
-    if (locked.B.relicId === 'horus_eye' && nextHandA.length > 0) {
-      revealedOppCard.B = nextHandA[crypto.randomInt(0, nextHandA.length)];
-    }
+    const pickRevealedCard = (
+      playerRole: PlayerRole,
+      oppHandAfter: GodCard[],
+      playedRelicId?: RelicId
+    ): GodCard | null => {
+      const blocked = Boolean(res.resolution.relicBlocked?.[playerRole]);
+      if (playedRelicId === 'horus_eye' && !blocked && oppHandAfter.length > 0) {
+        const prevId = state.revealedOppCard[playerRole]?.id;
+        const freshCandidates = prevId ? oppHandAfter.filter((c) => c.id !== prevId) : oppHandAfter;
+        const pool = freshCandidates.length > 0 ? freshCandidates : oppHandAfter;
+        return pool[crypto.randomInt(0, pool.length)];
+      }
+      const existing = state.revealedOppCard[playerRole];
+      if (existing && oppHandAfter.some((c) => c.id === existing.id)) {
+        return existing;
+      }
+      return null;
+    };
+
+    const revealedOppCard: Partial<Record<PlayerRole, GodCard | null>> = {
+      A: pickRevealedCard('A', nextHandB, locked.A.relicId),
+      B: pickRevealedCard('B', nextHandA, locked.B.relicId),
+    };
 
     const enterSuddenDeath =
       !res.winner && (state.suddenDeath || state.round >= TOTAL_ROUNDS);
+    const suddenDeathRound = enterSuddenDeath ? (state.suddenDeathRound ?? 0) + 1 : 0;
 
-    if (enterSuddenDeath && nextHandA.length === 0) {
+    if (enterSuddenDeath) {
       const sdPool = shuffle(GOD_CARDS);
+      nextHandA.length = 0;
+      nextHandB.length = 0;
       nextHandA.push(sdPool[0]);
       nextHandB.push(sdPool[1]);
+      nextDeckA.length = 0;
+      nextDeckB.length = 0;
     }
 
     const margin = res.resolution.margin;
     const pendingTraitChooser: PlayerRole | null =
-      !res.winner && res.resolution.winner !== 'draw' && margin >= 18
+      !res.winner && !enterSuddenDeath && res.resolution.winner !== 'draw' && margin >= 18
         ? res.resolution.winner
         : null;
 
     const nextState: GodsTrumpState = {
       round: state.round + 1,
       suddenDeath: enterSuddenDeath,
+      suddenDeathRound,
       trait: randomTrait(state.trait),
       pot: res.pot,
       scores: res.scores,
@@ -396,6 +452,7 @@ export const godsTrumpClashEngine: GameEngine<
       lastResolution: res.resolution,
       roundLog: [...(state.roundLog ?? []), res.resolution],
       winner: res.winner,
+      winReason: res.winReason,
       pendingTraitChooser,
       dominationMargin: pendingTraitChooser ? margin : undefined,
     };
@@ -414,6 +471,7 @@ export const godsTrumpClashEngine: GameEngine<
     return {
       round: state.round,
       suddenDeath: state.suddenDeath,
+      suddenDeathRound: state.suddenDeathRound ?? 0,
       trait: state.trait,
       pot: state.pot,
       scores: state.scores,
@@ -429,6 +487,7 @@ export const godsTrumpClashEngine: GameEngine<
       lastResolution: state.lastResolution,
       roundLog: state.roundLog ?? (state.lastResolution ? [state.lastResolution] : []),
       winner: state.winner,
+      winReason: state.winReason,
       pendingTraitChooser: state.pendingTraitChooser,
       dominationMargin: state.dominationMargin,
     };

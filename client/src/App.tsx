@@ -4,12 +4,18 @@ import {
   DraftState,
   GameId,
   MatchFormat,
+  PlayerCountry,
   PlayerRole,
   ReactionId,
   SeriesProgress,
   SeriesScores,
 } from '@tworivals/shared';
 import { socket, saveToken } from './lib/socket';
+import {
+  getPlayerProfile,
+  PlayerProfile,
+  recordMatchOutcome,
+} from './lib/playerProfile';
 import { sound } from './lib/sound';
 import { soundEngine } from './lib/soundEngine';
 import { LobbyPage } from './components/LobbyPage';
@@ -18,10 +24,14 @@ import { DraftChoreography } from './components/DraftChoreography';
 import { GameArena } from './components/GameArena';
 import { SeriesModal } from './components/SeriesModal';
 import { SeriesTransitionOverlay } from './components/SeriesTransitionOverlay';
+import type { ChatMessage } from './components/RivalChatDock';
 
 interface MatchInfo {
   roomId: string;
   opponentName: string;
+  yourCountry?: PlayerCountry | null;
+  opponentCountry?: PlayerCountry | null;
+  sessionScores?: SeriesScores;
   isBot: boolean;
   yourRole: PlayerRole;
   mode: 'random' | 'friend';
@@ -29,11 +39,14 @@ interface MatchInfo {
 
 export default function App() {
   const [guestName, setGuestName] = useState<string>('Connecting...');
+  const [playerCountry, setPlayerCountry] = useState<PlayerCountry | null>(null);
+  const [profile, setProfile] = useState<PlayerProfile>(() => getPlayerProfile());
   const [connState, setConnState] = useState<'connecting' | 'connected' | 'reconnecting'>(() =>
     socket.connected ? 'connected' : 'connecting'
   );
   const [slowWakeUp, setSlowWakeUp] = useState(false);
   const [onlineCount, setOnlineCount] = useState<number>(0);
+  const [activeMatches, setActiveMatches] = useState<number>(0);
   const [queueWaiting, setQueueWaiting] = useState(false);
   const [queueElapsed, setQueueElapsed] = useState(0);
   const [queueCount, setQueueCount] = useState(1);
@@ -73,10 +86,13 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [botDraftFlow, setBotDraftFlow] = useState(false);
   const [incomingChat, setIncomingChat] = useState<{
+    from?: string;
     senderName: string;
+    senderFlag?: string;
     text: string;
     ts: number;
   } | null>(null);
+  const [roomChatLog, setRoomChatLog] = useState<ChatMessage[]>([]);
   const [incomingEmote, setIncomingEmote] = useState<{
     emote: string;
     ts: number;
@@ -85,6 +101,8 @@ export default function App() {
     mode: 'lets_go' | 'intermission';
     progress: SeriesProgress;
   } | null>(null);
+  const yourRoleRef = useRef<PlayerRole | null>(null);
+  const autoJoinedUrlCodeRef = useRef(false);
 
   useEffect(() => {
     if (opponentStatus.status !== 'reconnecting') return;
@@ -113,18 +131,41 @@ export default function App() {
     socket.on('connect', () => {
       setConnState('connected');
       setSlowWakeUp(false);
+      if (!autoJoinedUrlCodeRef.current) {
+        try {
+          const urlParams = new URLSearchParams(window.location.search);
+          const code = (urlParams.get('room') ?? '').trim().toUpperCase();
+          if (/^[A-HJ-NP-Z2-9]{6}$/.test(code)) {
+            autoJoinedUrlCodeRef.current = true;
+            socket.emit('join_room', { roomCode: code });
+            urlParams.delete('room');
+            const nextSearch = urlParams.toString();
+            const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`;
+            window.history.replaceState({}, '', cleanUrl);
+          }
+        } catch {
+          /* ignore URL parsing issues */
+        }
+      }
     });
 
     socket.on('disconnect', () => {
       setConnState('reconnecting');
     });
 
-    socket.on('session_init', (data: { playerId: string; token: string; guestName: string }) => {
-      saveToken(data.token);
-      setGuestName(data.guestName);
-    });
+    socket.on(
+      'session_init',
+      (data: { playerId: string; token: string; guestName: string; country?: PlayerCountry }) => {
+        saveToken(data.token);
+        setGuestName(data.guestName);
+        if (data.country) setPlayerCountry(data.country);
+      }
+    );
 
-    socket.on('online_count', (data: { count: number }) => setOnlineCount(data.count));
+    socket.on('online_count', (data: { count: number; activeMatches?: number }) => {
+      setOnlineCount(data.count);
+      if (typeof data.activeMatches === 'number') setActiveMatches(data.activeMatches);
+    });
 
     socket.on('queue_status', (data: { waiting: boolean; elapsedSec: number; waitingCount?: number }) => {
       setQueueWaiting(data.waiting);
@@ -147,6 +188,8 @@ export default function App() {
       setTurnDeadlineMs(null);
       setOpponentStatus({ status: 'active' });
       setRematchVotes([]);
+      setRoomChatLog([]);
+      yourRoleRef.current = data.yourRole;
       setMatch(data);
     });
 
@@ -168,6 +211,7 @@ export default function App() {
       (data: {
         gameId: GameId;
         seriesScores: SeriesScores;
+        sessionScores?: SeriesScores;
         seriesProgress?: SeriesProgress;
         publicState: any;
         deadlineMs?: number;
@@ -183,6 +227,9 @@ export default function App() {
         setRematchVotes([]);
         setOpponentStatus({ status: 'active' });
         setTurnDeadlineMs(data.deadlineMs ?? null);
+        if (data.sessionScores) {
+          setMatch((prev) => (prev ? { ...prev, sessionScores: data.sessionScores } : null));
+        }
         if (data.seriesProgress?.isDraftSeries) {
           setSeriesTransition({
             mode: data.seriesProgress.currentGameIndex === 0 && data.seriesProgress.history.length === 0
@@ -216,9 +263,19 @@ export default function App() {
         gameId?: GameId;
         winner: PlayerRole | 'draw';
         seriesScores: SeriesScores;
+        sessionScores?: SeriesScores;
         seriesWinner: PlayerRole | null;
         seriesProgress?: SeriesProgress;
       }) => {
+        const role = yourRoleRef.current ?? 'A';
+        if (data.seriesWinner || data.winner) {
+          const outcome =
+            data.winner === 'draw' ? 'draw' : data.winner === role ? 'win' : 'loss';
+          setProfile(recordMatchOutcome(outcome));
+        }
+        if (data.sessionScores) {
+          setMatch((prev) => (prev ? { ...prev, sessionScores: data.sessionScores } : null));
+        }
         setActiveGame((prev) =>
           prev
             ? {
@@ -252,9 +309,27 @@ export default function App() {
       setTimeout(() => setLastReaction(null), 2500);
     });
 
-    socket.on('room:chat', (data: { senderName: string; text: string; ts: number }) => {
-      setIncomingChat({ senderName: data.senderName, text: data.text, ts: data.ts ?? Date.now() });
-    });
+    socket.on(
+      'room:chat',
+      (data: { from?: string; senderName: string; senderFlag?: string; text: string; ts: number }) => {
+        const msgObj: ChatMessage = {
+          id: `${Date.now()}-${Math.random()}`,
+          sender: data.from === 'system' ? 'system' : 'rival',
+          senderName: data.senderName,
+          senderFlag: data.senderFlag,
+          text: data.text,
+          ts: data.ts ?? Date.now(),
+        };
+        setRoomChatLog((prev) => [...prev.slice(-49), msgObj]);
+        setIncomingChat({
+          from: data.from,
+          senderName: data.senderName,
+          senderFlag: data.senderFlag,
+          text: data.text,
+          ts: data.ts ?? Date.now(),
+        });
+      }
+    );
 
     socket.on('room:emote', (data: { emote: string }) => {
       setIncomingEmote({ emote: data.emote, ts: Date.now() });
@@ -379,8 +454,8 @@ export default function App() {
             activeGame?.gameId === 'tic_tac_toe' ||
             activeGame?.gameId === 'chess' ||
             activeGame?.gameId === 'wordle_race'
-              ? 'min-h-[100dvh] w-full bg-[#0D1110] text-[#F3F6F5] font-inter'
-              : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-[#0D1110] text-[#F3F6F5] font-inter'
+              ? 'min-h-[100dvh] w-full overflow-x-hidden bg-[#0D1110] text-[#F3F6F5] font-inter'
+              : 'min-h-[100dvh] overflow-x-hidden flex flex-col items-center justify-center p-3 sm:p-6 bg-[#0D1110] text-[#F3F6F5] font-inter'
           }
           style={{
             backgroundImage: 'radial-gradient(rgba(243, 246, 245, 0.04) 1px, transparent 1px)',
@@ -393,13 +468,17 @@ export default function App() {
               publicState={activeGame.publicState}
               yourRole={match.yourRole}
               opponentName={match.opponentName}
+              yourCountry={match.yourCountry ?? playerCountry}
+              opponentCountry={match.opponentCountry}
               seriesScores={activeGame.seriesScores}
+              sessionScores={match.sessionScores}
               seriesProgress={activeGame.seriesProgress}
               seriesWinner={seriesWinner}
               lastGameWinner={activeGame.lastWinner}
               rematchVotes={rematchVotes}
               lastReaction={lastReaction}
               incomingChat={incomingChat}
+              initialMessages={roomChatLog}
               incomingEmote={incomingEmote}
               turnDeadlineMs={turnDeadlineMs}
               opponentStatus={opponentStatus}
@@ -408,9 +487,20 @@ export default function App() {
               onReaction={(reactionId: ReactionId) =>
                 socket.emit('send_reaction', { roomId: match.roomId, reactionId })
               }
-              onSendChat={(text) =>
-                socket.emit('room:chat', { roomId: match.roomId, text })
-              }
+              onSendChat={(text) => {
+                setRoomChatLog((prev) => [
+                  ...prev.slice(-49),
+                  {
+                    id: `${Date.now()}-${Math.random()}`,
+                    sender: 'you',
+                    senderName: 'You',
+                    senderFlag: (match.yourCountry ?? playerCountry)?.countryFlag,
+                    text,
+                    ts: Date.now(),
+                  },
+                ]);
+                socket.emit('room:chat', { roomId: match.roomId, text });
+              }}
               onSendEmote={(emote) =>
                 socket.emit('room:emote', { roomId: match.roomId, emote })
               }
@@ -444,6 +534,24 @@ export default function App() {
               draft={draft}
               yourRole={match.yourRole}
               opponentName={match.opponentName}
+              yourCountry={match.yourCountry ?? playerCountry}
+              opponentCountry={match.opponentCountry}
+              messages={roomChatLog}
+              onSendChat={(text) => {
+                setRoomChatLog((prev) => [
+                  ...prev.slice(-49),
+                  {
+                    id: `${Date.now()}-${Math.random()}`,
+                    sender: 'you',
+                    senderName: 'You',
+                    senderFlag: (match.yourCountry ?? playerCountry)?.countryFlag,
+                    text,
+                    ts: Date.now(),
+                  },
+                ]);
+                socket.emit('room:chat', { roomId: match.roomId, text });
+              }}
+              onSendEmote={(emote) => socket.emit('room:emote', { roomId: match.roomId, emote })}
               isBot={match.isBot}
               onSelectBotFormat={() => {}}
               onVoteFormat={(format) =>
@@ -511,6 +619,7 @@ export default function App() {
               yourRole={match.yourRole}
               opponentName={match.opponentName}
               seriesScores={activeGame.seriesScores}
+              sessionScores={match.sessionScores}
               seriesProgress={activeGame.seriesProgress}
               revealedWord={
                 activeGame.gameId === 'wordle_race'
@@ -545,6 +654,9 @@ export default function App() {
           <LobbyPage
             guestName={guestName}
             onlineCount={onlineCount}
+            activeMatches={activeMatches}
+            playerCountry={playerCountry}
+            profile={profile}
             createdRoomCode={createdRoomCode}
             errorMsg={errorMsg}
             onStartBotDraft={() => {

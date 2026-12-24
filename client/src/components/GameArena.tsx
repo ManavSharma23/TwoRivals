@@ -1,4 +1,4 @@
-import { GAME_METADATA, GameId, PlayerRole, ReactionId, SeriesProgress, SeriesScores } from '@tworivals/shared';
+import { GAME_METADATA, GameId, PlayerCountry, PlayerRole, ReactionId, SeriesProgress, SeriesScores } from '@tworivals/shared';
 import { Volume2, VolumeX, LogOut, HelpCircle, Clock, WifiOff, Eye, FlaskConical } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -117,13 +117,17 @@ export function GameArena({
   publicState,
   yourRole,
   opponentName,
+  yourCountry,
+  opponentCountry,
   seriesScores,
+  sessionScores,
   seriesProgress,
   seriesWinner,
   lastGameWinner,
   rematchVotes,
   lastReaction,
   incomingChat,
+  initialMessages = [],
   incomingEmote,
   turnDeadlineMs,
   opponentStatus,
@@ -142,13 +146,17 @@ export function GameArena({
   publicState: any;
   yourRole: PlayerRole;
   opponentName: string;
+  yourCountry?: PlayerCountry | null;
+  opponentCountry?: PlayerCountry | null;
   seriesScores: SeriesScores;
+  sessionScores?: SeriesScores;
   seriesProgress?: SeriesProgress | null;
   seriesWinner?: PlayerRole | null;
   lastGameWinner?: PlayerRole | 'draw' | null;
   rematchVotes?: PlayerRole[];
   lastReaction: string | null;
-  incomingChat?: { senderName: string; text: string; ts: number } | null;
+  incomingChat?: { from?: string; senderName: string; senderFlag?: string; text: string; ts: number } | null;
+  initialMessages?: ChatMessage[];
   incomingEmote?: { emote: string; ts: number } | null;
   turnDeadlineMs?: number | null;
   opponentStatus?: { status: 'active' | 'reconnecting' | 'left'; graceSec?: number };
@@ -194,7 +202,14 @@ export function GameArena({
       return false;
     }
   });
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const seededInitialChatRef = useRef<boolean>(initialMessages.length > 0);
+  useEffect(() => {
+    if (!seededInitialChatRef.current && initialMessages.length > 0) {
+      seededInitialChatRef.current = true;
+      setMessages((prev) => [...initialMessages, ...prev].slice(-50));
+    }
+  }, [initialMessages]);
   const [floatingYouBubble, setFloatingYouBubble] = useState<{ key: number; text: string } | null>(null);
   const [floatingRivalBubble, setFloatingRivalBubble] = useState<{ key: number; text: string } | null>(null);
   const prevGameIdRef = useRef<GameId | null>(null);
@@ -337,6 +352,14 @@ export function GameArena({
   // Human 1v1 incoming chat & emote listeners
   useEffect(() => {
     if (!incomingChat) return;
+    if (incomingChat.from === 'system') {
+      pushMessage({
+        sender: 'system',
+        senderName: 'System',
+        text: incomingChat.text,
+      });
+      return;
+    }
     if (!chatMuted) {
       soundEngine.chatPop();
       showRivalSpeech(incomingChat.text, false);
@@ -344,9 +367,10 @@ export function GameArena({
     pushMessage({
       sender: 'rival',
       senderName: incomingChat.senderName || opponentName,
+      senderFlag: incomingChat.senderFlag ?? opponentCountry?.countryFlag,
       text: incomingChat.text,
     });
-  }, [incomingChat, chatMuted, opponentName, pushMessage, showRivalSpeech]);
+  }, [incomingChat, chatMuted, opponentName, opponentCountry?.countryFlag, pushMessage, showRivalSpeech]);
 
   useEffect(() => {
     if (!incomingEmote) return;
@@ -369,7 +393,12 @@ export function GameArena({
   };
 
   const handleSendChat = (text: string) => {
-    pushMessage({ sender: 'you', senderName: 'You', text });
+    pushMessage({
+      sender: 'you',
+      senderName: 'You',
+      senderFlag: yourCountry?.countryFlag,
+      text,
+    });
     soundEngine.chatPop();
     onSendChat?.(text);
 
@@ -485,9 +514,9 @@ export function GameArena({
     setReactionCooldown(true);
     window.setTimeout(() => {
       setFloatingYouBubble((cur) => (cur?.key === key ? null : cur));
-    }, 2800);
-    setTimeout(() => setSentReaction(null), 1800);
-    setTimeout(() => setReactionCooldown(false), 1800);
+    }, 1600);
+    setTimeout(() => setSentReaction(null), 1500);
+    setTimeout(() => setReactionCooldown(false), 1500);
 
     if (isBot && !chatMuted) {
       const reply = getBotChatReply(label);
@@ -781,7 +810,11 @@ export function GameArena({
                   {seriesProgress.format.toUpperCase()} Series · Game {seriesProgress.currentGameIndex + 1}/{seriesProgress.selectedGames.length} ·
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 text-[#32E6C5] overflow-hidden">
+              <span
+                title={yourCountry?.countryName ?? 'You'}
+                className="inline-flex items-center gap-1 text-[#32E6C5] overflow-hidden"
+              >
+                {yourCountry?.countryFlag && <span aria-hidden="true">{yourCountry.countryFlag}</span>}
                 <span>You</span>
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.span
@@ -797,7 +830,10 @@ export function GameArena({
                 </AnimatePresence>
               </span>
               <span className="text-[#8C9895]">–</span>
-              <span className="inline-flex items-center gap-1 text-[#E8A838] overflow-hidden">
+              <span
+                title={opponentCountry?.countryName ?? opponentName}
+                className="inline-flex items-center gap-1 text-[#E8A838] overflow-hidden"
+              >
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.span
                     key={`opp-${seriesScores[oppRole]}`}
@@ -811,7 +847,15 @@ export function GameArena({
                   </motion.span>
                 </AnimatePresence>
                 <span>{opponentName}</span>
+                {opponentCountry?.countryFlag && (
+                  <span aria-hidden="true">{opponentCountry.countryFlag}</span>
+                )}
               </span>
+              {sessionScores && (sessionScores.A > 0 || sessionScores.B > 0) && (
+                <span className="hidden sm:inline-flex items-center pl-2 ml-1 border-l border-[#252D2B] text-[10px] font-bold text-[#8C9895]">
+                  Session {sessionScores[yourRole]}–{sessionScores[oppRole]}
+                </span>
+              )}
 
               {/* Floating Glass Speech Pills (Your Emote & Rival Banter/Emote) */}
               <AnimatePresence>

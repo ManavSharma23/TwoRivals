@@ -8,6 +8,7 @@ export function SeriesModal({
   yourRole,
   opponentName,
   seriesScores,
+  sessionScores,
   seriesProgress,
   revealedWord,
   isBot = false,
@@ -19,6 +20,7 @@ export function SeriesModal({
   yourRole: PlayerRole;
   opponentName: string;
   seriesScores: SeriesScores;
+  sessionScores?: SeriesScores;
   seriesProgress?: SeriesProgress | null;
   revealedWord?: string;
   isBot?: boolean;
@@ -145,12 +147,22 @@ export function SeriesModal({
                 : 'Defeat'}
           </h2>
           <p className="text-xs text-[#8C9895] mt-1 tabular-nums">
-            Final Series Score:{' '}
+            Final Score:{' '}
             <span className="text-[#32E6C5] font-semibold">You {seriesScores[yourRole]}</span> –{' '}
             <span className="text-[#E8A838] font-semibold">
               {seriesScores[opp]} {opponentName}
             </span>
           </p>
+          {sessionScores && (sessionScores.A > 0 || sessionScores.B > 0) && (
+            <div className="inline-flex items-center gap-2 mt-2 px-3 py-1 rounded-full bg-[#101413] border border-[#252D2B] text-[11px] font-bold tabular-nums">
+              <span className="text-[#8C9895]">Session:</span>
+              <span className="text-[#32E6C5]">You {sessionScores[yourRole]}</span>
+              <span className="text-[#8C9895]">–</span>
+              <span className="text-[#E8A838]">
+                {sessionScores[opp]} {opponentName}
+              </span>
+            </div>
+          )}
           {revealedWord && (
             <p className="text-xs text-[#E8A838] mt-2">
               Word was{' '}
@@ -241,8 +253,8 @@ export function SeriesModal({
         )}
 
         {!isBot && oppVoted && !iVoted && (
-          <p className="inline-block px-3 py-1 rounded-full bg-[#102320] border border-[#246E61] text-[11px] font-bold text-[#32E6C5]">
-            {opponentName} wants a rematch!
+          <p className="animate-pulse inline-block px-3.5 py-1.5 rounded-full bg-[#241C0E] border border-[#E8A838]/75 text-xs font-extrabold text-[#E8A838]">
+            🔥 {opponentName} wants a Rematch!
           </p>
         )}
         {!isBot && iVoted && !oppVoted && (
@@ -257,16 +269,16 @@ export function SeriesModal({
               type="button"
               disabled={!isBot && iVoted}
               onClick={onRematch}
-              className="flex-1 h-11 px-3 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] disabled:opacity-60 text-[#0B1210] text-sm font-bold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer disabled:cursor-default"
+              className="flex-1 h-11 px-3 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] disabled:opacity-60 text-[#0B1210] text-sm font-extrabold flex items-center justify-center gap-1.5 shadow-[0_0_20px_-4px_rgba(50,230,197,0.55)] transition-colors duration-150 cursor-pointer disabled:cursor-default"
             >
               <RotateCcw className="w-4 h-4" />
               {isBot && isDraftSeries
-                ? 'New Draft'
+                ? '⚡ New Draft'
                 : iVoted && !isBot
-                  ? 'Accepted'
+                  ? 'Waiting…'
                   : oppVoted
-                    ? 'Accept Rematch'
-                    : 'Rematch'}
+                    ? 'ACCEPT REMATCH'
+                    : '⚡ REMATCH'}
             </button>
             <button
               type="button"

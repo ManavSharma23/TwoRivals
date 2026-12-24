@@ -4695,7 +4695,7 @@ export function GodsTrumpClashBoard({
                       </div>
                     </div>
 
-                    <div className="relative w-36 sm:w-44 xl:w-48 aspect-[2/3]">
+                    <div className="relative w-[132px] sm:w-44 xl:w-48 aspect-[2/3]">
                       {/* Smooth SVG Perimeter Timer Wrapping Inner Pedestal Frame */}
                       {turnDeadlineMs && !state.winner && (
                         <svg
@@ -4982,7 +4982,7 @@ export function GodsTrumpClashBoard({
                       </div>
                     </div>
 
-                    <div className="relative w-36 sm:w-44 xl:w-48 aspect-[2/3]">
+                    <div className="relative w-[132px] sm:w-44 xl:w-48 aspect-[2/3]">
                       {state.oppLocked ? (
                         <motion.div
                           initial={reducedMotion ? false : { y: -24, opacity: 0.4, scale: 0.9 }}
@@ -5210,7 +5210,7 @@ export function GodsTrumpClashBoard({
             {/* FULL-WIDTH BOTTOM TRAY: Left 55% (4 Deity Cards) | Right 45% (Mobile Hero Relic + 7 Relics in 1 Row) */}
             <div className="pt-3 border-t border-white/10 grid grid-cols-1 xl:grid-cols-[55%_1fr] gap-5 items-end overflow-visible">
               {/* LEFT 55%: 4 Deity Cards (updates live badge & highlight while hovering Demolition Trait choices) */}
-              <div className="grid grid-cols-4 gap-2.5 sm:gap-4 pt-4 overflow-visible">
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-4 pt-4 overflow-visible">
                 {state.myHand.map((card) => {
                   const isSelected = selectedCard === card.id;
                   const heroStat = card[handDisplayTrait];
@@ -5505,7 +5505,7 @@ export function GodsTrumpClashBoard({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
                   {/* LEFT SIDE: Fixed 360x360 Interactive SVG Class Advantage Diagram */}
-                  <div className="w-[360px] h-[360px] max-w-full relative mx-auto select-none">
+                  <div className="w-[360px] h-[360px] max-w-full max-sm:scale-[0.86] origin-center relative mx-auto select-none">
                     <svg
                       viewBox="0 0 360 360"
                       className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"

@@ -488,7 +488,7 @@ export function WordleRaceBoard({
 
   return (
     <div
-      className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full bg-[#0A0E0D] text-[#F3F6F5] font-inter flex flex-col relative transition-all duration-500"
+      className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden overflow-x-hidden pb-[env(safe-area-inset-bottom)] w-full bg-[#0A0E0D] text-[#F3F6F5] font-inter flex flex-col relative transition-all duration-500"
       style={{
         backgroundImage:
           leader === 'you'
@@ -503,7 +503,7 @@ export function WordleRaceBoard({
       </div>
 
       {/* TOP HEADER BAR */}
-      <header className="shrink-0 max-w-[1160px] mx-auto w-full px-4 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
+      <header className="shrink-0 max-w-[1160px] mx-auto w-full px-3 sm:px-6 max-lg:h-auto max-lg:py-2.5 max-lg:flex-wrap lg:h-14 flex items-center justify-between gap-2 sm:gap-3">
         {/* Left: Brand + Mode + Series Score + Floating Speech */}
         <div className="relative flex items-center gap-2 sm:gap-3 min-w-0">
           <button
@@ -833,8 +833,8 @@ export function WordleRaceBoard({
                       disabled={disabled}
                       onClick={() => handleKeyInput(k)}
                       aria-label={k === 'BACK' ? 'Backspace' : k === 'ENTER' ? 'Enter' : k}
-                      className={`h-12 sm:h-14 rounded-xl border font-bold text-sm sm:text-base flex items-center justify-center transition-all duration-150 disabled:cursor-default active:translate-y-0.5 ${
-                        isAction ? 'px-4 sm:px-5 text-xs sm:text-sm' : 'flex-1 min-w-[30px] sm:min-w-[44px] xl:min-w-[52px]'
+                      className={`h-11 sm:h-14 rounded-xl border font-bold text-sm sm:text-base flex items-center justify-center transition-all duration-150 disabled:cursor-default active:translate-y-0.5 ${
+                        isAction ? 'px-2.5 sm:px-5 text-xs sm:text-sm' : 'flex-1 max-sm:min-w-0 sm:min-w-[44px] xl:min-w-[52px]'
                       } ${
                         enterReady
                           ? 'bg-[#32E6C5] hover:bg-[#49ebd0] border-[#32E6C5] text-[#071411] font-extrabold cursor-pointer shadow-[0_2px_0_rgba(0,0,0,0.45),0_0_18px_rgba(50,230,197,0.3)]'

@@ -425,6 +425,7 @@ export function ChessBoard({
   const chatListRef = useRef<HTMLDivElement | null>(null);
   const prevMovesLenRef = useRef<number>(state.moves?.length ?? 0);
   const prevWinnerRef = useRef<PlayerRole | 'draw' | null | undefined>(state.winner);
+  const pointerSelectedOnDownRef = useRef<string | null>(null);
 
   const isBotMatch = isBot || opponentName === 'AtlasBot';
   const moves = state.moves ?? [];
@@ -881,9 +882,14 @@ export function ChessBoard({
         return;
       }
       if (selected === sq) {
+        if (pointerSelectedOnDownRef.current === sq) {
+          pointerSelectedOnDownRef.current = null;
+          return;
+        }
         setSelected(null);
         return;
       }
+      pointerSelectedOnDownRef.current = null;
       const movingPiece = chess.get(selected as Square);
       const isPawnPromo =
         movingPiece?.type === 'p' &&
@@ -901,9 +907,14 @@ export function ChessBoard({
     }
 
     if (selected === sq) {
+      if (pointerSelectedOnDownRef.current === sq) {
+        pointerSelectedOnDownRef.current = null;
+        return;
+      }
       setSelected(null);
       return;
     }
+    pointerSelectedOnDownRef.current = null;
 
     if (attemptMove(selected, sq)) return;
 
@@ -1280,7 +1291,7 @@ export function ChessBoard({
             </button>
           )}
 
-          <div className="flex items-stretch justify-center gap-2.5 sm:gap-3 w-full max-w-[min(calc(100dvh-116px),740px)] flex-1 min-h-0">
+          <div className="flex items-stretch justify-center gap-2.5 sm:gap-3 w-full max-lg:w-[min(94vw,420px)] max-lg:mx-auto max-lg:flex-none max-w-[min(calc(100dvh-116px),740px)] flex-1 min-h-0">
             {showEvalBar && (
               <div
                 className="relative w-5 sm:w-6 rounded-full bg-[#18201F] border border-white/10 overflow-hidden flex flex-col shrink-0 my-1.5 shadow-inner"
@@ -1310,7 +1321,7 @@ export function ChessBoard({
                 ref={boardGridRef}
                 onContextMenu={(e) => e.preventDefault()}
                 aria-label="Chessboard"
-                className={`relative grid grid-cols-8 w-full h-full rounded-lg overflow-hidden ${
+                className={`relative grid grid-cols-8 w-full h-full rounded-lg overflow-hidden touch-none ${
                   isHistorical ? 'ring-1 ring-[#E8A838]/45' : ''
                 }`}
               >
@@ -1412,6 +1423,7 @@ export function ChessBoard({
                             return;
                           }
                           if (!canDrag || !pieceCode) return;
+                          pointerSelectedOnDownRef.current = selected === sq ? null : sq;
                           setSelected(sq);
                           setDragState({
                             from: sq,

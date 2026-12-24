@@ -578,16 +578,17 @@ export function MiniBattleshipBoard({
                   type="button"
                   disabled={state.myPlaced}
                   onClick={() => setOrientation((o) => (o === 'h' ? 'v' : 'h'))}
-                  className="h-10 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-xs font-semibold text-[#F3F6F5] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
+                  className="min-h-[44px] sm:min-h-0 h-11 sm:h-10 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-xs font-semibold text-[#F3F6F5] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
                 >
                   <RotateCw className="w-3.5 h-3.5 text-[#32E6C5]" aria-hidden="true" />
-                  <span>{orientation === 'h' ? 'Horiz (R)' : 'Vert (R)'}</span>
+                  <span className="sm:hidden">{orientation === 'h' ? 'Rotate (H)' : 'Rotate (V)'}</span>
+                  <span className="hidden sm:inline">{orientation === 'h' ? 'Horiz (R)' : 'Vert (R)'}</span>
                 </button>
                 <button
                   type="button"
                   disabled={state.myPlaced}
                   onClick={handleRandomize}
-                  className="h-10 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-xs font-semibold text-[#F3F6F5] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
+                  className="min-h-[44px] sm:min-h-0 h-11 sm:h-10 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-xs font-semibold text-[#F3F6F5] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
                 >
                   <Shuffle className="w-3.5 h-3.5 text-[#32E6C5]" aria-hidden="true" />
                   <span>Randomize</span>
@@ -596,7 +597,7 @@ export function MiniBattleshipBoard({
                   type="button"
                   disabled={state.myPlaced || draftShips.length === 0}
                   onClick={handleClear}
-                  className="h-10 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-xs font-semibold text-[#F3F6F5] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
+                  className="min-h-[44px] sm:min-h-0 h-11 sm:h-10 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] text-xs font-semibold text-[#F3F6F5] flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer transition"
                 >
                   <Trash2 className="w-3.5 h-3.5 text-[#8C9895]" aria-hidden="true" />
                   <span>Clear</span>
@@ -818,7 +819,7 @@ export function MiniBattleshipBoard({
       {/* Side-by-Side Battle Grids */}
       <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-6 place-items-center">
         {/* Left: Enemy Waters */}
-        <div className="w-full max-w-[360px] space-y-2.5">
+        <div className="w-full max-w-[min(94vw,360px)] space-y-2.5">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2 text-xs font-bold text-[#F3F6F5]">
               <span className="w-2.5 h-2.5 rounded-full bg-[#E8A838]" aria-hidden="true" />
@@ -1081,7 +1082,7 @@ export function MiniBattleshipBoard({
         </div>
 
         {/* Right: Your Fleet with Connected Naval Hulls */}
-        <div className="w-full max-w-[360px] space-y-2.5">
+        <div className="w-full max-w-[min(94vw,360px)] space-y-2.5">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2 text-xs font-bold text-[#F3F6F5]">
               <span className="w-2.5 h-2.5 rounded-full bg-[#32E6C5]" aria-hidden="true" />

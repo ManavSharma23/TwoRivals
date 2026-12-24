@@ -98,6 +98,17 @@ class WebAudioManager {
     this.haptic([18, 25, 40]);
   }
   lowTimeTick() { this.tone(920, 0.045, 'square', 0.045); this.haptic(8); }
+  wordleTile(kind: 'correct' | 'present' | 'absent', index = 0) {
+    if (kind === 'correct') {
+      this.tone(560 + index * 48, 0.085, 'triangle', 0.075);
+      this.haptic(12);
+    } else if (kind === 'present') {
+      this.tone(420 + index * 24, 0.075, 'sine', 0.065);
+      this.haptic(8);
+    } else {
+      this.tone(240, 0.05, 'sine', 0.04);
+    }
+  }
   connect4Drop() {
     this.tone(190, 0.05, 'triangle', 0.11, 95);
     setTimeout(() => this.tone(310, 0.035, 'sine', 0.06, 180), 45);

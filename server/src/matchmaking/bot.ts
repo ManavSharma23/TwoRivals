@@ -10,7 +10,7 @@ import { DotsAndBoxesState } from '../games/dotsAndBoxes.js';
 import { MiniBattleshipState } from '../games/miniBattleship.js';
 import { GreedDiceState } from '../games/greedDice.js';
 import { WORDLE_TARGET_WORDS } from '@tworivals/shared';
-import { WordleRaceState } from '../games/wordleRace.js';
+import { evaluateGuess, WordleRaceState } from '../games/wordleRace.js';
 import { RpsChoice, RpsState } from '../games/rps.js';
 import { pickDotsAndBoxesMove } from './dotsAndBoxesAi.js';
 import { pickConnect4Col } from './connect4Ai.js';
@@ -248,22 +248,39 @@ export function pickBotMove(gameId: GameId, state: any, asRole: PlayerRole = 'B'
       let candidates = WORDLE_TARGET_WORDS.filter((w) => !used.has(w));
       const diff = s.difficulty ?? 'medium';
 
-      if (diff !== 'easy' && s.guesses.B.length > 0) {
+      if (s.guesses.B.length === 0) {
+        if (diff === 'hard') {
+          const strongOpeners = ['CRANE', 'ALERT', 'HEART', 'TRAIN', 'ROAST', 'PRIDE', 'FLAME'].filter((w) =>
+            candidates.includes(w)
+          );
+          if (strongOpeners.length > 0) {
+            return { word: strongOpeners[crypto.randomInt(0, strongOpeners.length)] };
+          }
+        }
+        return candidates.length > 0 ? { word: candidates[crypto.randomInt(0, candidates.length)] } : null;
+      }
+
+      if (diff === 'easy') {
+        // Casual filtering: respects locked greens and avoids obvious repeated grays
         const filtered = candidates.filter((cand) => {
           for (const g of s.guesses.B) {
             for (let i = 0; i < 5; i++) {
               const ch = g.word[i];
               const ev = g.evals[i];
               if (ev === 'correct' && cand[i] !== ch) return false;
-              if (ev === 'present' && (!cand.includes(ch) || cand[i] === ch)) return false;
-              if (
-                diff === 'hard' &&
-                ev === 'absent' &&
-                !g.word.split('').some((c2, j) => c2 === ch && g.evals[j] !== 'absent') &&
-                cand.includes(ch)
-              ) {
-                return false;
-              }
+              if (ev === 'present' && cand[i] === ch) return false;
+            }
+          }
+          return true;
+        });
+        if (filtered.length > 0) candidates = filtered;
+      } else {
+        // Medium & Hard: exact duplicate-safe Wordle clue filtering
+        const filtered = candidates.filter((cand) => {
+          for (const g of s.guesses.B) {
+            const sim = evaluateGuess(g.word, cand);
+            for (let i = 0; i < 5; i++) {
+              if (sim[i] !== g.evals[i]) return false;
             }
           }
           return true;
@@ -272,6 +289,32 @@ export function pickBotMove(gameId: GameId, state: any, asRole: PlayerRole = 'B'
       }
 
       if (candidates.length === 0) return null;
+
+      if (diff === 'hard' && candidates.length > 1) {
+        // Score remaining candidates by unique common letter frequency across the pool
+        const freq: Record<string, number> = {};
+        for (const w of candidates) {
+          for (const ch of new Set(w.split(''))) {
+            freq[ch] = (freq[ch] || 0) + 1;
+          }
+        }
+        let bestScore = -1;
+        let topWords: string[] = [];
+        for (const w of candidates) {
+          let sc = 0;
+          for (const ch of new Set(w.split(''))) {
+            sc += freq[ch] || 0;
+          }
+          if (sc > bestScore) {
+            bestScore = sc;
+            topWords = [w];
+          } else if (sc === bestScore) {
+            topWords.push(w);
+          }
+        }
+        return { word: topWords[crypto.randomInt(0, topWords.length)] };
+      }
+
       return { word: candidates[crypto.randomInt(0, candidates.length)] };
     }
   }

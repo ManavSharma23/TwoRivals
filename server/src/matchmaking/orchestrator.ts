@@ -538,7 +538,7 @@ export class MatchOrchestrator {
           (rt.activeGameId === 'chess' &&
             (action === 'resign' || action === 'offer_draw' || action === 'accept_draw' || action === 'timeout')) ||
           (rt.activeGameId === 'wordle_race' &&
-            (action === 'round_timeout' || action === 'timeout' || action === 'hint')) ||
+            (action === 'round_timeout' || action === 'timeout' || action === 'hint' || action === 'start_clock')) ||
           (rt.activeGameId === 'matching_fruit' && action === 'peek') ||
           (rt.activeGameId === 'greed_dice' && (action === 'roll' || action === 'bank')) ||
           (rt.activeGameId === 'mini_battleship' &&
@@ -646,12 +646,17 @@ export class MatchOrchestrator {
         delayMs = 650;
       } else if (rt.activeGameId === 'wordle_race') {
         const diff = rt.gameState?.difficulty ?? 'medium';
-        delayMs =
-          diff === 'hard'
-            ? 8_500 + Math.floor(Math.random() * 2500)
-            : diff === 'easy'
-            ? 15_500 + Math.floor(Math.random() * 4500)
-            : 11_000 + Math.floor(Math.random() * 3000);
+        const botGuessesCount = rt.gameState?.guesses?.B?.length ?? 0;
+        if (botGuessesCount === 0) {
+          delayMs = 2_500 + Math.floor(Math.random() * 1_500); // 2.5s - 4.0s prompt opener
+        } else {
+          delayMs =
+            diff === 'hard'
+              ? 2_500 + Math.floor(Math.random() * 2_000) // 2.5s - 4.5s
+              : diff === 'easy'
+                ? 6_000 + Math.floor(Math.random() * 3_000) // 6.0s - 9.0s
+                : 4_000 + Math.floor(Math.random() * 2_500); // 4.0s - 6.5s
+        }
       }
 
       rt.botTimer = setTimeout(() => {

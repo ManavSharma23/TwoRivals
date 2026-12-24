@@ -244,18 +244,22 @@ export function RpsBoard({
   const seenMsgCountRef = useRef<number>(messages.length);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
-  const prevHistoryLenRef = useRef<number>(state.history.length);
-  const prevLastRoundRef = useRef<typeof state.lastRound>(state.lastRound);
-  const prevWinnerRef = useRef<typeof state.winner>(state.winner);
   const autoPickedRoundRef = useRef<string | null>(null);
   const lastLowTickRef = useRef<number | null>(null);
   const prevScoresOnRevealRef = useRef<{ my: number; opp: number }>({ my: myScore, opp: oppScore });
   const revealCompletedSentRef = useRef<boolean>(false);
   const countdownTimersRef = useRef<number[]>([]);
+  const lastAnimatedRevealKeyRef = useRef<string>('');
   const latestScoresRef = useRef<{ my: number; opp: number }>({ my: myScore, opp: oppScore });
   latestScoresRef.current = { my: myScore, opp: oppScore };
   const latestLastRoundWinnerRef = useRef<PlayerRole | 'draw' | null>(state.lastRound?.winner ?? null);
   latestLastRoundWinnerRef.current = state.lastRound?.winner ?? null;
+  const latestWinnerRef = useRef<PlayerRole | 'draw' | null | undefined>(state.winner);
+  latestWinnerRef.current = state.winner;
+  const latestReducedMotionRef = useRef<boolean>(reducedMotion);
+  latestReducedMotionRef.current = reducedMotion;
+  const latestYourRoleRef = useRef<PlayerRole>(yourRole);
+  latestYourRoleRef.current = yourRole;
 
   const clearCountdownTimers = useCallback(() => {
     for (const id of countdownTimersRef.current) window.clearTimeout(id);
@@ -322,19 +326,31 @@ export function RpsBoard({
     }
   }, [state.myChoice, state.round, state.history.length, phase]);
 
-  // Detect round resolution, simulated win/loss/draw, or full restart
-  useEffect(() => {
-    const historyGrew = state.history.length > prevHistoryLenRef.current;
-    const roundChanged =
-      state.lastRound !== null && state.lastRound !== prevLastRoundRef.current;
-    const winnerAppeared = Boolean(state.winner) && prevWinnerRef.current !== state.winner;
+  // Deterministic key for each resolved throw event so state_update packets never double-fire 3-2-1
+  const isCleanReset =
+    state.history.length === 0 &&
+    state.lastRound === null &&
+    !state.winner &&
+    (state.roundLog?.length ?? 0) === 0;
+  const lastRoundSig = state.lastRound
+    ? `${state.lastRound.A}-${state.lastRound.B}-${state.lastRound.winner}`
+    : '';
+  const revealEventKey = isCleanReset
+    ? 'RESET'
+    : state.lastRound && state.myChoice === null
+      ? `RES-${state.round}-${state.history.length}-${state.roundLog?.length ?? 0}-${lastRoundSig}-${state.winner ?? 'open'}`
+      : state.winner && !state.lastRound
+        ? `SIM-${state.winner}`
+        : '';
 
-    // Reset case (new match / rematch / Bo toggle)
-    if (state.history.length === 0 && state.lastRound === null && !state.winner) {
+  // Single-fire round resolution: depends ONLY on [revealEventKey]
+  useEffect(() => {
+    if (!revealEventKey) return;
+
+    if (revealEventKey === 'RESET') {
+      if (lastAnimatedRevealKeyRef.current === 'RESET') return;
+      lastAnimatedRevealKeyRef.current = 'RESET';
       clearCountdownTimers();
-      prevHistoryLenRef.current = 0;
-      prevLastRoundRef.current = null;
-      prevWinnerRef.current = null;
       autoPickedRoundRef.current = null;
       revealCompletedSentRef.current = false;
       prevScoresOnRevealRef.current = { my: 0, opp: 0 };
@@ -346,86 +362,96 @@ export function RpsBoard({
       return;
     }
 
-    // Immediate result without lastRound (e.g., Dev Test Controls Sim Win/Loss/Draw)
-    if (winnerAppeared && !state.lastRound) {
-      clearCountdownTimers();
-      prevWinnerRef.current = state.winner;
+    if (lastAnimatedRevealKeyRef.current === revealEventKey) {
+      return;
+    }
+    lastAnimatedRevealKeyRef.current = revealEventKey;
+    clearCountdownTimers();
+
+    const latest = latestScoresRef.current;
+    const role = latestYourRoleRef.current;
+    const matchWinner = latestWinnerRef.current;
+    const rm = latestReducedMotionRef.current;
+
+    // Immediate simulated win/loss/draw or reduced-motion path
+    if (revealEventKey.startsWith('SIM-') || rm) {
       setRevealKey((k) => k + 1);
       setPhase('reveal');
-      setDisplayMyScore(myScore);
-      setDisplayOppScore(oppScore);
-      if (state.winner === yourRole) sound.win();
-      else if (state.winner === 'draw') sound.draw();
+      setDisplayMyScore(latest.my);
+      setDisplayOppScore(latest.opp);
+      prevScoresOnRevealRef.current = { my: latest.my, opp: latest.opp };
+      const outcomeWinner = revealEventKey.startsWith('SIM-')
+        ? matchWinner
+        : latestLastRoundWinnerRef.current;
+      if (outcomeWinner === role) sound.win();
+      else if (outcomeWinner === 'draw') sound.draw();
       else sound.lose();
+
+      if (!matchWinner) {
+        const tAutoNext = window.setTimeout(() => {
+          if (!latestWinnerRef.current) {
+            setSelectedChoice(null);
+            setPhase('choose');
+            setTimeLeft(TURN_SECONDS);
+          }
+        }, rm ? 1200 : 1800);
+        countdownTimersRef.current = [tAutoNext];
+      }
       return;
     }
 
-    // Normal round resolve -> 3-2-1 countdown -> flip & slide clash reveal
-    if ((historyGrew || roundChanged || winnerAppeared) && state.lastRound && state.myChoice === null) {
-      clearCountdownTimers();
-      const beforeScores = { ...prevScoresOnRevealRef.current };
-      prevHistoryLenRef.current = state.history.length;
-      prevLastRoundRef.current = state.lastRound;
-      prevWinnerRef.current = state.winner;
+    // Normal round resolve -> 3 (450ms) -> 2 (450ms) -> 1 (450ms) -> Throw Reveal & Hold (1800ms) -> Next Round
+    const beforeScores = { ...prevScoresOnRevealRef.current };
+    setPhase('counting');
+    setCountdownStep(3);
+    setDisplayMyScore(beforeScores.my);
+    setDisplayOppScore(beforeScores.opp);
+    sound.tick();
 
-      if (reducedMotion) {
-        setPhase('reveal');
-        setRevealKey((k) => k + 1);
-        setDisplayMyScore(myScore);
-        setDisplayOppScore(oppScore);
-        prevScoresOnRevealRef.current = { my: myScore, opp: oppScore };
-        const rw = state.lastRound.winner;
-        if (rw === yourRole) sound.win();
-        else if (rw === 'draw') sound.draw();
-        else sound.lose();
-        return;
-      }
-
-      setPhase('counting');
-      setCountdownStep(3);
-      setDisplayMyScore(beforeScores.my);
-      setDisplayOppScore(beforeScores.opp);
+    const t1 = window.setTimeout(() => {
+      setCountdownStep(2);
       sound.tick();
+    }, 450);
 
-      const t1 = window.setTimeout(() => {
-        setCountdownStep(2);
-        sound.tick();
-      }, 240);
-      const t2 = window.setTimeout(() => {
-        setCountdownStep(1);
-        sound.tick();
-      }, 480);
-      const t3 = window.setTimeout(() => {
-        setRevealKey((k) => k + 1);
-        setPhase('reveal');
-        const rw = latestLastRoundWinnerRef.current;
-        if (rw === yourRole) sound.win();
-        else if (rw === 'draw') sound.draw();
-        else sound.lose();
-      }, 740);
-      const t4 = window.setTimeout(() => {
-        const latest = latestScoresRef.current;
-        setDisplayMyScore(latest.my);
-        setDisplayOppScore(latest.opp);
-        if (latest.my !== beforeScores.my || latest.opp !== beforeScores.opp) {
-          soundEngine.odometerDing();
+    const t2 = window.setTimeout(() => {
+      setCountdownStep(1);
+      sound.tick();
+    }, 900);
+
+    const t3 = window.setTimeout(() => {
+      setRevealKey((k) => k + 1);
+      setPhase('reveal');
+      const rw = latestLastRoundWinnerRef.current;
+      if (rw === role) sound.win();
+      else if (rw === 'draw') sound.draw();
+      else sound.lose();
+    }, 1350);
+
+    const t4 = window.setTimeout(() => {
+      const updatedScores = latestScoresRef.current;
+      setDisplayMyScore(updatedScores.my);
+      setDisplayOppScore(updatedScores.opp);
+      if (updatedScores.my !== beforeScores.my || updatedScores.opp !== beforeScores.opp) {
+        soundEngine.odometerDing();
+      }
+      prevScoresOnRevealRef.current = { my: updatedScores.my, opp: updatedScores.opp };
+    }, 1600);
+
+    const timers = [t1, t2, t3, t4];
+
+    if (!matchWinner) {
+      const t5 = window.setTimeout(() => {
+        if (!latestWinnerRef.current) {
+          setSelectedChoice(null);
+          setPhase('choose');
+          setTimeLeft(TURN_SECONDS);
         }
-        prevScoresOnRevealRef.current = { my: latest.my, opp: latest.opp };
-      }, 1020);
-
-      countdownTimersRef.current = [t1, t2, t3, t4];
+      }, 1350 + 1800);
+      timers.push(t5);
     }
-  }, [
-    state.history.length,
-    state.lastRound,
-    state.myChoice,
-    state.winner,
-    yourRole,
-    myScore,
-    oppScore,
-    reducedMotion,
-    clearCountdownTimers,
-  ]);
+
+    countdownTimersRef.current = timers;
+  }, [revealEventKey, clearCountdownTimers]);
 
   // Series status checks (ONLY show "Series won!" & confetti if the actual draft series was won)
   const isDraftSeries = Boolean(seriesProgress?.isDraftSeries);
@@ -516,10 +542,11 @@ export function RpsBoard({
 
   const handleNextRound = useCallback(() => {
     if (state.winner) return;
+    clearCountdownTimers();
     setSelectedChoice(null);
     setPhase('choose');
     setTimeLeft(TURN_SECONDS);
-  }, [state.winner]);
+  }, [state.winner, clearCountdownTimers]);
 
   // Keyboard shortcuts: 1/2/3 select card, Enter locks choice (or advances next round), Esc closes rules
   useEffect(() => {
@@ -885,6 +912,28 @@ export function RpsBoard({
               <span className="hidden sm:inline">Test Controls</span>
             </button>
           )}
+          {canChangeBestOf && (
+            <div
+              role="group"
+              aria-label="Best of format"
+              className="bg-white/[0.04] border border-white/10 rounded-full p-0.5 inline-flex items-center gap-0.5"
+            >
+              {([1, 3, 5] as RpsBestOf[]).map((bo) => (
+                <button
+                  key={bo}
+                  type="button"
+                  onClick={() => onMove({ action: 'restart', bestOf: bo })}
+                  className={
+                    state.bestOf === bo
+                      ? 'px-2.5 py-1 text-xs font-bold text-emerald-300 bg-emerald-400/15 border border-emerald-400/35 rounded-full cursor-pointer'
+                      : 'px-2.5 py-1 text-xs font-semibold text-white/50 hover:text-white/80 rounded-full transition-colors cursor-pointer'
+                  }
+                >
+                  Bo{bo}
+                </button>
+              ))}
+            </div>
+          )}
           {onToggleRules && (
             <button
               type="button"
@@ -1015,31 +1064,11 @@ export function RpsBoard({
                 <h1 className="font-grotesk text-2xl sm:text-4xl font-black tracking-tight uppercase text-[#F3F6F5] leading-none">
                   {state.myChoice ? 'THROW LOCKED' : 'PICK YOUR THROW'}
                 </h1>
-                <div className="mt-1 flex flex-wrap items-center justify-center gap-2 text-xs text-[#8C9895]">
-                  <span>
-                    Round {state.round} · Best of {state.bestOf} · ties replay
-                  </span>
-                  {canChangeBestOf && (
-                    <span className="inline-flex items-center gap-1 p-0.5 rounded-[7px] bg-[#131817] border border-[#242C2A]">
-                      {([1, 3, 5] as RpsBestOf[]).map((bo) => (
-                        <button
-                          key={bo}
-                          type="button"
-                          onClick={() => onMove({ action: 'restart', bestOf: bo })}
-                          className={`px-1.5 py-0.5 rounded-[5px] text-[10px] font-bold cursor-pointer ${
-                            state.bestOf === bo
-                              ? 'bg-[#32E6C5] text-[#0B1210]'
-                              : 'text-[#8C9895] hover:text-[#F3F6F5]'
-                          }`}
-                        >
-                          Bo{bo}
-                        </button>
-                      ))}
-                    </span>
-                  )}
+                <div className="mt-1.5 text-xs text-[#8C9895]">
+                  Round {state.round} · Best of {state.bestOf} · ties replay
                 </div>
                 {state.oppLocked && !state.myChoice && (
-                  <span className="mt-1 px-2.5 py-0.5 rounded-full bg-[#241C0E] border border-[#E8A838]/60 text-[11px] font-bold text-[#E8A838]">
+                  <span className="mt-1.5 px-2.5 py-0.5 rounded-full bg-[#241C0E] border border-[#E8A838]/60 text-[11px] font-bold text-[#E8A838]">
                     {opponentName} locked in — confirm your throw!
                   </span>
                 )}

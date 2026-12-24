@@ -6,6 +6,7 @@ export interface ChatMessage {
   id: string;
   sender: 'you' | 'rival' | 'system';
   senderName: string;
+  senderFlag?: string;
   text: string;
   ts: number;
 }
@@ -170,6 +171,7 @@ export function RivalChatDock({
                           isYou ? 'text-[#32E6C5]' : 'text-[#E8A838]'
                         }`}
                       >
+                        {msg.senderFlag ? `${msg.senderFlag} ` : ''}
                         {isYou ? 'You' : msg.senderName}:
                       </span>
                       <span className="text-[#F3F6F5]">{msg.text}</span>
@@ -184,7 +186,7 @@ export function RivalChatDock({
             <form onSubmit={handleSubmit} className="flex items-center gap-2">
               <input
                 type="text"
-                maxLength={160}
+                maxLength={200}
                 value={draftText}
                 onChange={(e) => setDraftText(e.target.value)}
                 placeholder={chatMuted ? 'Chat muted (unmute to receive)...' : 'Message rival...'}

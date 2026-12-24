@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { GameId, MatchFormat } from '@tworivals/shared';
+import { GameId, MatchFormat, PlayerCountry } from '@tworivals/shared';
 import {
   Zap,
   Link2,
@@ -17,10 +17,14 @@ import {
 } from 'lucide-react';
 import { GameSvgIcon } from './GameSvgIcon';
 import { sound } from '../lib/sound';
+import { PlayerProfile } from '../lib/playerProfile';
 
 interface LobbyPageProps {
   guestName: string;
   onlineCount: number;
+  activeMatches?: number;
+  playerCountry?: PlayerCountry | null;
+  profile: PlayerProfile;
   createdRoomCode: string | null;
   onJoinQueue: (preferBot: boolean, gameId?: GameId, format?: MatchFormat) => void;
   onStartBotDraft: () => void;
@@ -146,6 +150,9 @@ const GAME_CARDS: GameCardConfig[] = [
 export function LobbyPage({
   guestName,
   onlineCount,
+  activeMatches = 0,
+  playerCountry = null,
+  profile,
   createdRoomCode,
   onJoinQueue,
   onStartBotDraft,
@@ -200,7 +207,7 @@ export function LobbyPage({
 
   return (
     <div
-      className="min-h-screen flex flex-col text-[#F3F6F5] bg-[#0D1110] font-inter"
+      className="min-h-[100dvh] overflow-x-hidden flex flex-col text-[#F3F6F5] bg-[#0D1110] font-inter"
       style={{
         backgroundImage:
           'radial-gradient(circle at 18% 0%, rgba(50, 230, 197, 0.09), transparent 40%), radial-gradient(circle at 86% 12%, rgba(232, 168, 56, 0.07), transparent 38%), radial-gradient(rgba(243, 246, 245, 0.04) 1px, transparent 1px)',
@@ -219,11 +226,35 @@ export function LobbyPage({
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-4">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#102320] border border-[#246E61] text-xs font-bold text-[#32E6C5]">
-              <span className="w-2 h-2 rounded-full bg-[#32E6C5] animate-pulse" aria-hidden="true" />
-              <span className="tabular-nums">{onlineCount} online</span>
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#102320]/90 backdrop-blur-md border border-[#246E61] text-[11px] sm:text-xs font-bold text-[#32E6C5] whitespace-nowrap">
+              <span className="w-2 h-2 rounded-full bg-[#32E6C5] animate-pulse shrink-0" aria-hidden="true" />
+              <span className="tabular-nums">
+                {onlineCount} Online · {activeMatches} Live {activeMatches === 1 ? 'Match' : 'Matches'}
+              </span>
             </div>
+
+            {profile.matches > 0 && (
+              <div
+                title={`Best Streak: ${profile.bestStreak} · ${profile.wins}W ${profile.losses}L`}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#241C0E]/90 border border-[#E8A838]/45 text-[11px] sm:text-xs font-bold text-[#E8A838] whitespace-nowrap tabular-nums"
+              >
+                <span>
+                  {profile.currentStreak > 0 ? `🔥 ${profile.currentStreak} Streak · ` : ''}
+                  {profile.wins}W / {profile.matches}G
+                </span>
+              </div>
+            )}
+
+            {playerCountry && (
+              <div
+                title={playerCountry.countryName}
+                className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#141918] border border-[#252D2B] text-xs font-semibold text-[#DCE5E2] whitespace-nowrap"
+              >
+                <span>{playerCountry.countryFlag}</span>
+                <span className="hidden lg:inline">{playerCountry.countryName}</span>
+              </div>
+            )}
 
             <button
               type="button"
@@ -296,7 +327,7 @@ export function LobbyPage({
                 sound.click();
                 onJoinQueue(false);
               }}
-              className={`px-6 py-3.5 rounded-[14px] bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] font-extrabold text-sm tracking-wide flex items-center gap-2 shadow-[0_8px_24px_-6px_rgba(50,230,197,0.5)] transition-colors cursor-pointer ${focusRing}`}
+              className={`max-lg:w-full max-lg:justify-center min-h-[44px] px-6 py-3.5 rounded-[14px] bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] font-extrabold text-sm tracking-wide flex items-center gap-2 shadow-[0_8px_24px_-6px_rgba(50,230,197,0.5)] transition-colors cursor-pointer ${focusRing}`}
             >
               <Zap className="w-4 h-4 fill-current" aria-hidden="true" />
               PLAY RANDOM STRANGER
@@ -307,7 +338,7 @@ export function LobbyPage({
               whileHover={{ y: -2, scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               onClick={onStartBotDraft}
-              className={`px-5 py-3.5 rounded-[14px] bg-[#241C0E] hover:bg-[#2F2412] border border-[#E8A838]/60 text-[#E8A838] font-extrabold text-sm tracking-wide flex items-center gap-2 transition-colors cursor-pointer ${focusRing}`}
+              className={`max-lg:w-full max-lg:justify-center min-h-[44px] px-5 py-3.5 rounded-[14px] bg-[#241C0E] hover:bg-[#2F2412] border border-[#E8A838]/60 text-[#E8A838] font-extrabold text-sm tracking-wide flex items-center gap-2 transition-colors cursor-pointer ${focusRing}`}
             >
               <Bot className="w-4 h-4" aria-hidden="true" />
               DRAFT VS ATLASBOT
@@ -516,10 +547,10 @@ export function LobbyPage({
                   <button
                     type="button"
                     onClick={copyInviteLink}
-                    className={`mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#102320] border border-[#246E61] hover:border-[#32E6C5] text-xs font-bold text-[#32E6C5] cursor-pointer ${focusRing}`}
+                    className={`mt-1 w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#102320] border border-[#246E61] hover:border-[#32E6C5] text-xs font-bold text-[#32E6C5] cursor-pointer ${focusRing}`}
                   >
                     {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedLink ? 'Invite Link Copied!' : 'Copy Invite Link'}</span>
+                    <span>{copiedLink ? '✓ Link Copied!' : '📋 Copy Challenge Link'}</span>
                   </button>
                 </div>
               ) : (

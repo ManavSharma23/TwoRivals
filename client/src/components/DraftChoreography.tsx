@@ -6,18 +6,25 @@ import {
   GAME_METADATA,
   GameId,
   MatchFormat,
+  PlayerCountry,
   PlayerRole,
 } from '@tworivals/shared';
 import { soundEngine } from '../lib/soundEngine';
 import { sound } from '../lib/sound';
 import { DraftBoard } from './DraftBoard';
 import { GameSvgIcon } from './GameSvgIcon';
+import type { ChatMessage } from './RivalChatDock';
 
 interface Props {
   initialMode: 'bot_format_select' | 'online_veto';
   draft: DraftState | null;
   yourRole: PlayerRole;
   opponentName: string;
+  yourCountry?: PlayerCountry | null;
+  opponentCountry?: PlayerCountry | null;
+  messages?: ChatMessage[];
+  onSendChat?: (text: string) => void;
+  onSendEmote?: (emote: string) => void;
   isBot: boolean;
   onSelectBotFormat: (format: MatchFormat) => void;
   onVoteFormat: (format: MatchFormat) => void;
@@ -64,6 +71,11 @@ export function DraftChoreography({
   draft,
   yourRole,
   opponentName,
+  yourCountry,
+  opponentCountry,
+  messages = [],
+  onSendChat,
+  onSendEmote,
   isBot,
   onSelectBotFormat,
   onVoteFormat,
@@ -397,6 +409,11 @@ export function DraftChoreography({
               draft={draft}
               yourRole={yourRole}
               opponentName={opponentName}
+              yourCountry={yourCountry}
+              opponentCountry={opponentCountry}
+              messages={messages}
+              onSendChat={onSendChat}
+              onSendEmote={onSendEmote}
               isBot={isBot}
               skipCoinIntro={initialMode === 'bot_format_select'}
               onVoteFormat={onVoteFormat}

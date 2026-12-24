@@ -5,19 +5,27 @@ import {
   GAME_METADATA,
   GameId,
   MatchFormat,
+  PlayerCountry,
   PlayerRole,
   SeriesScores,
 } from '@tworivals/shared';
+import { MessageSquare, Send, X } from 'lucide-react';
 import { draftAudio } from '../lib/draftAudio';
 import { pickBotBanter } from '../lib/botBanter';
 import { sound } from '../lib/sound';
 import { soundEngine } from '../lib/soundEngine';
 import { GameSvgIcon } from './GameSvgIcon';
+import type { ChatMessage } from './RivalChatDock';
 
 interface Props {
   draft: DraftState;
   yourRole: PlayerRole;
   opponentName: string;
+  yourCountry?: PlayerCountry | null;
+  opponentCountry?: PlayerCountry | null;
+  messages?: ChatMessage[];
+  onSendChat?: (text: string) => void;
+  onSendEmote?: (emote: string) => void;
   isBot?: boolean;
   seriesScores?: SeriesScores;
   onVoteFormat: (format: MatchFormat) => void;
@@ -93,6 +101,11 @@ export function DraftBoard({
   draft,
   yourRole,
   opponentName,
+  yourCountry,
+  opponentCountry,
+  messages = [],
+  onSendChat,
+  onSendEmote,
   isBot = false,
   seriesScores = { A: 0, B: 0 },
   onVoteFormat,
@@ -133,6 +146,9 @@ export function DraftBoard({
   const [autoLaunchSec, setAutoLaunchSec] = useState<number | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [botBanter, setBotBanter] = useState<string | null>(null);
+  const [preChatOpen, setPreChatOpen] = useState(false);
+  const [preChatInput, setPreChatInput] = useState('');
+  const [seenChatLen, setSeenChatLen] = useState(messages.length);
 
   const prevVisualCompletedRef = useRef<number>(0);
   const prevVisualPhaseRef = useRef(visualDraft.phase);
@@ -865,7 +881,7 @@ export function DraftBoard({
   return (
     <div
       data-tone={activeTone}
-      className="relative w-full min-h-[100dvh] min-[900px]:h-[100dvh] min-[900px]:overflow-hidden flex flex-col font-tactical select-none"
+      className="relative w-full min-h-[100dvh] min-[900px]:h-[100dvh] min-[900px]:overflow-hidden overflow-x-hidden pb-[env(safe-area-inset-bottom)] flex flex-col font-tactical select-none"
     >
       {/* 1. Ambient Tactical Fixed Background Layers */}
       <div
@@ -917,12 +933,28 @@ export function DraftBoard({
           </motion.div>
         </div>
 
-        {/* Centered Series Score */}
-        <div className="flex items-center justify-center gap-2.5 font-display text-lg sm:text-xl font-black tracking-wide tabular-nums">
-          <span className="text-[#2EE6C5]">YOU {yourScore}</span>
+        {/* Centered Series Score + Country Badges */}
+        <div className="flex items-center justify-center gap-2 sm:gap-2.5 font-display text-lg sm:text-xl font-black tracking-wide tabular-nums">
+          <span
+            title={yourCountry?.countryName ?? 'You'}
+            className="text-[#2EE6C5] inline-flex items-center gap-1"
+          >
+            {yourCountry?.countryFlag && (
+              <span className="text-sm sm:text-base">{yourCountry.countryFlag}</span>
+            )}
+            <span>YOU {yourScore}</span>
+          </span>
           <span className="font-mono-tech text-[11px] font-bold text-[#8C9895]">vs</span>
-          <span className="text-[#F6B02C]">
-            {oppScore} {opponentName.toUpperCase()}
+          <span
+            title={opponentCountry?.countryName ?? opponentName}
+            className="text-[#F6B02C] inline-flex items-center gap-1"
+          >
+            <span>
+              {oppScore} {opponentName.toUpperCase()}
+            </span>
+            {opponentCountry?.countryFlag && (
+              <span className="text-sm sm:text-base">{opponentCountry.countryFlag}</span>
+            )}
           </span>
         </div>
 
@@ -938,6 +970,23 @@ export function DraftBoard({
               }`}
             >
               {visualDraft.paused ? '▶ RESUME [P]' : '❚❚ PAUSE [P]'}
+            </button>
+          )}
+
+          {onSendChat && !isBot && (
+            <button
+              type="button"
+              onClick={() => {
+                setPreChatOpen((v) => !v);
+                setSeenChatLen(messages.length);
+              }}
+              className="relative px-2.5 sm:px-3 h-8 rounded-full bg-[#141918] border border-white/15 hover:border-[#2EE6C5]/60 font-mono-tech text-[10px] font-bold uppercase text-[#EAF3F1] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <MessageSquare className="w-3 h-3 text-[#2EE6C5]" />
+              <span className="hidden sm:inline">CHAT</span>
+              {!preChatOpen && messages.length > seenChatLen && (
+                <span className="w-2 h-2 rounded-full bg-[#2EE6C5]" />
+              )}
             </button>
           )}
 
@@ -1427,7 +1476,7 @@ export function DraftBoard({
                     soundEngine.whoosh();
                     onDraftControl?.('start_series');
                   }}
-                  className="animate-cta-pulse relative overflow-hidden w-full h-10 rounded-[10px] bg-[#EAF3F1] hover:bg-white text-[#0D1110] font-display font-extrabold text-sm uppercase tracking-wider transition-colors cursor-pointer"
+                  className="animate-cta-pulse relative overflow-hidden w-full min-h-[44px] h-10 rounded-[10px] bg-[#EAF3F1] hover:bg-white text-[#0D1110] font-display font-extrabold text-sm uppercase tracking-wider transition-colors cursor-pointer"
                 >
                   <span
                     aria-hidden="true"
@@ -1705,6 +1754,89 @@ export function DraftBoard({
           </div>
         </aside>
       </div>
+
+      {/* Pre-Match Rival Chat Floating Panel */}
+      {preChatOpen && onSendChat && (
+        <div className="fixed bottom-4 right-4 z-50 w-80 max-w-[92vw] rounded-2xl bg-[#101615]/95 backdrop-blur-md border border-[#246E61] p-3.5 shadow-2xl flex flex-col gap-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-[#EAF3F1] inline-flex items-center gap-1.5">
+              <span>{opponentCountry?.countryFlag ?? '💬'}</span>
+              <span>Rival Chat · {opponentName}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setPreChatOpen(false)}
+              className="text-[#8C9895] hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="max-h-44 overflow-y-auto space-y-1.5 text-xs bg-[#0B0F0E] rounded-xl p-2.5 border border-white/10">
+            {messages.length === 0 ? (
+              <p className="text-[#8C9895] text-center py-4">Say hi before the series starts!</p>
+            ) : (
+              messages.map((m) => (
+                <div key={m.id} className="leading-snug break-words">
+                  {m.sender === 'system' ? (
+                    <span className="text-[11px] text-[#8C9895] italic">• {m.text}</span>
+                  ) : (
+                    <>
+                      <span
+                        className={`font-bold mr-1.5 ${
+                          m.sender === 'you' ? 'text-[#2EE6C5]' : 'text-[#F6B02C]'
+                        }`}
+                      >
+                        {m.senderFlag ? `${m.senderFlag} ` : ''}
+                        {m.sender === 'you' ? 'You' : m.senderName}:
+                      </span>
+                      <span className="text-[#EAF3F1]">{m.text}</span>
+                    </>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+          {onSendEmote && (
+            <div className="grid grid-cols-4 gap-1">
+              {['GG', 'Nice!', '🔥', '👀'].map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => onSendEmote(em)}
+                  className="h-7 rounded-lg bg-[#141A18] hover:bg-[#1C2421] border border-white/10 text-[11px] font-bold text-[#EAF3F1] cursor-pointer"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const clean = preChatInput.trim();
+              if (!clean) return;
+              onSendChat(clean);
+              setPreChatInput('');
+            }}
+            className="flex gap-1.5"
+          >
+            <input
+              type="text"
+              maxLength={200}
+              value={preChatInput}
+              onChange={(e) => setPreChatInput(e.target.value)}
+              placeholder="Say hi…"
+              className="flex-1 h-8 rounded-lg bg-[#0B0F0E] border border-white/15 px-2.5 text-xs text-white focus:border-[#2EE6C5] focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="w-8 h-8 rounded-lg bg-[#2EE6C5] text-[#0D1110] flex items-center justify-center cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* Confirm Leave Modal */}
       {confirmLeave && onLeave && (

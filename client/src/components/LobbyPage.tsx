@@ -216,8 +216,8 @@ export function LobbyPage({
     >
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 w-full bg-[#0D1110]/85 backdrop-blur-md border-b border-[#222A28]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 min-h-16 py-2 sm:py-0 sm:h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 shrink-0">
             <span className="inline-flex items-center justify-center w-9 h-9 rounded-[11px] bg-[#102320] border border-[#246E61] text-[#32E6C5] shadow-[0_0_18px_-4px_rgba(50,230,197,0.45)]">
               <Swords className="w-4 h-4" aria-hidden="true" />
             </span>
@@ -226,8 +226,8 @@ export function LobbyPage({
             </span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#102320]/90 backdrop-blur-md border border-[#246E61] text-[11px] sm:text-xs font-bold text-[#32E6C5] whitespace-nowrap">
+          <div className="flex items-center gap-1.5 sm:gap-3 flex-wrap justify-end min-w-0">
+            <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-[#102320]/90 backdrop-blur-md border border-[#246E61] text-[10px] sm:text-xs font-bold text-[#32E6C5] whitespace-nowrap">
               <span className="w-2 h-2 rounded-full bg-[#32E6C5] animate-pulse shrink-0" aria-hidden="true" />
               <span className="tabular-nums">
                 {onlineCount} Online · {activeMatches} Live {activeMatches === 1 ? 'Match' : 'Matches'}
@@ -237,7 +237,7 @@ export function LobbyPage({
             {profile.matches > 0 && (
               <div
                 title={`Best Streak: ${profile.bestStreak} · ${profile.wins}W ${profile.losses}L`}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#241C0E]/90 border border-[#E8A838]/45 text-[11px] sm:text-xs font-bold text-[#E8A838] whitespace-nowrap tabular-nums"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-[#241C0E]/90 border border-[#E8A838]/45 text-[10px] sm:text-xs font-bold text-[#E8A838] whitespace-nowrap tabular-nums"
               >
                 <span>
                   {profile.currentStreak > 0 ? `🔥 ${profile.currentStreak} Streak · ` : ''}

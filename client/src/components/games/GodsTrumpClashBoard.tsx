@@ -1771,7 +1771,7 @@ export function GodsTrumpClashBoard({
         }}
         transition={{ duration: 0.48, ease: KNOCKOUT_EASE }}
         className={`will-change-transform absolute -bottom-3 z-30 w-20 sm:w-24 rounded-xl border-2 overflow-visible shadow-2xl bg-[#0D1110] ${
-          isLeft ? '-right-5 sm:-right-7' : '-left-5 sm:-left-7'
+          isLeft ? 'right-0 sm:-right-7' : 'left-0 sm:-left-7'
         } ${
           info.cancelled
             ? 'border-[#F26457]/85 grayscale brightness-75'
@@ -3714,7 +3714,7 @@ export function GodsTrumpClashBoard({
                     style={{ color: traitTheme.color }}
                   />
                 </div>
-                <h2 className="font-grotesk text-2xl md:text-3xl font-black tracking-wider uppercase leading-none text-[#F3F6F5] whitespace-nowrap">
+                <h2 className="font-grotesk text-lg sm:text-2xl md:text-3xl font-black tracking-wider uppercase leading-none text-[#F3F6F5] sm:whitespace-nowrap">
                   {traitTheme.fullName} CLASH
                 </h2>
                 <span
@@ -3917,7 +3917,7 @@ export function GodsTrumpClashBoard({
                 role="dialog"
                 aria-modal="true"
                 aria-label={isVictory ? 'Victory' : isDraw ? 'Draw' : 'Defeat'}
-                className="fixed inset-0 w-screen h-screen z-[9999] overflow-hidden bg-[#0A0E0D]/95 flex flex-col items-center justify-center px-4 py-4 font-inter select-none"
+                className="fixed inset-0 w-screen h-[100dvh] z-[9999] overflow-y-auto overflow-x-hidden lg:overflow-hidden bg-[#0A0E0D]/95 flex flex-col items-center justify-center px-4 py-4 font-inter select-none"
               >
                 {/* Split Ambient Radial Light Burst Behind Centerpiece */}
                 <div
@@ -4611,7 +4611,7 @@ export function GodsTrumpClashBoard({
 
                 return (
               <div className="flex flex-col items-center justify-center gap-5 py-1">
-                <div className="relative w-full grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
+                <div className="relative w-full grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-6">
                   {/* Left Horizontal Crackling Cyan/Mint Energy Tether SVG (YOUR ALTAR -> VS) */}
                   <svg
                     viewBox="0 0 220 60"

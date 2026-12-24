@@ -691,7 +691,7 @@ export function WordleRaceBoard({
       <main className="flex-1 min-h-0 max-w-[1160px] mx-auto w-full px-4 sm:px-6 pb-4 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6 items-stretch">
         {/* LEFT CARD: 6x5 GUESS BOARD + QWERTY KEYBOARD */}
         <section
-          className="min-h-0 rounded-2xl bg-[#101615] border border-white/10 py-4 px-4 sm:px-6 flex flex-col items-center justify-center gap-4 xl:gap-5 relative overflow-y-auto shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
+          className="min-h-0 rounded-2xl bg-[#101615] border border-white/10 max-lg:py-3 max-lg:px-3 py-4 px-4 sm:px-6 flex flex-col items-center justify-center gap-4 xl:gap-5 relative overflow-y-auto shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
           style={{
             backgroundImage:
               'radial-gradient(circle at 50% 40%, rgba(50, 230, 197, 0.08), transparent 62%)',
@@ -766,7 +766,7 @@ export function WordleRaceBoard({
                               : isFlipping && !reducedMotion
                                 ? 'animate-tile-flip'
                                 : ''
-                          } relative w-12 h-12 sm:w-14 sm:h-14 lg:w-16 lg:h-16 xl:w-[72px] xl:h-[72px] rounded-xl border-2 flex items-center justify-center font-grotesk font-black text-2xl lg:text-3xl uppercase select-none ${
+                          } relative w-11 h-11 sm:w-14 sm:h-14 lg:w-16 lg:h-16 xl:w-[72px] xl:h-[72px] rounded-xl border-2 flex items-center justify-center font-grotesk font-black text-xl sm:text-2xl lg:text-3xl uppercase select-none ${
                             ev === 'correct'
                               ? correctClass
                               : ev === 'present'
@@ -795,7 +795,7 @@ export function WordleRaceBoard({
                       <div
                         key={colIdx}
                         aria-label={`Row ${rowIdx + 1}, letter ${colIdx + 1}, ${activeChar || hintMatch || 'empty'}`}
-                        className={`w-12 h-12 sm:w-14 sm:h-14 lg:w-16 lg:h-16 xl:w-[72px] xl:h-[72px] rounded-xl border-2 flex items-center justify-center font-grotesk font-black text-2xl lg:text-3xl uppercase select-none transition-all duration-150 ${
+                        className={`w-11 h-11 sm:w-14 sm:h-14 lg:w-16 lg:h-16 xl:w-[72px] xl:h-[72px] rounded-xl border-2 flex items-center justify-center font-grotesk font-black text-xl sm:text-2xl lg:text-3xl uppercase select-none transition-all duration-150 ${
                           isActiveRow
                             ? activeChar
                               ? 'animate-tile-pop bg-white/[0.06] border-emerald-400/80 text-[#F3F6F5]'

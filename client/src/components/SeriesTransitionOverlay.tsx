@@ -185,7 +185,7 @@ export function SeriesTransitionOverlay({
                   : 'border-[#252D2B] bg-[#101413] opacity-75';
 
             return (
-              <div key={`${gId}-${idx}`} className="flex items-center flex-1 min-w-[130px] max-w-[200px]">
+              <div key={`${gId}-${idx}`} className="flex items-center flex-1 min-w-[100px] sm:min-w-[130px] max-w-[200px]">
                 <div
                   style={{ animationDelay: `${idx * 100}ms` }}
                   className={`animate-card-deal-in relative w-full rounded-[14px] border p-3.5 flex flex-col items-center gap-2 transition-all ${cardHighlight}`}

@@ -280,13 +280,13 @@ export function Connect4Board({
       </div>
 
       {/* Floating Disc Preview & Threat Hint Row */}
-      <div className="grid grid-cols-7 gap-2 sm:gap-2.5 px-2 h-10 sm:h-11 items-center">
+      <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 px-2 h-10 sm:h-11 items-center">
         {Array.from({ length: 7 }).map((_, c) => {
           const colPlayable = isMyTurn && state.grid[0][c] === null;
           const showPreview = colPlayable && hoveredCol === c;
           const threat = columnThreats[c];
           return (
-            <div key={c} className="w-9 sm:w-12 flex items-center justify-center relative" aria-hidden="true">
+            <div key={c} className="w-[min(10.5vw,38px)] sm:w-12 flex items-center justify-center relative" aria-hidden="true">
               {showPreview ? (
                 <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-[#32E6C5] border-2 border-[#8ff5e3] translate-y-1 transition-transform duration-150" />
               ) : threat === 'win' ? (
@@ -345,7 +345,7 @@ export function Connect4Board({
             </svg>
           )}
 
-          <div className="relative grid grid-cols-7 gap-2 sm:gap-2.5">
+          <div className="relative grid grid-cols-7 gap-1.5 sm:gap-2.5">
             {displayedGrid.map((row, r) =>
               row.map((cell, c) => {
                 const colPlayable = !reviewingBoard && isMyTurn && state.grid[0][c] === null;
@@ -396,7 +396,7 @@ export function Connect4Board({
                       }
                     }}
                     aria-label={`Row ${r + 1}, Column ${c + 1}${cell ? (isMine ? ', your disc' : `, ${opponentName} disc`) : ', empty'}`}
-                    className={`relative w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-[#0D1110] border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#32E6C5] disabled:cursor-default transition-colors duration-150 ${
+                    className={`relative w-[min(10.5vw,38px)] h-[min(10.5vw,38px)] sm:w-12 sm:h-12 rounded-full bg-[#0D1110] border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#32E6C5] disabled:cursor-default transition-colors duration-150 ${
                       isPopTargetBottom
                         ? 'border-[#F26457] ring-2 ring-[#F26457]/60'
                         : isPopDropping
@@ -421,7 +421,7 @@ export function Connect4Board({
                             ? { animationDelay: `${winIdx * 120}ms` }
                             : undefined),
                         }}
-                        className={`relative w-8 h-8 sm:w-10 sm:h-10 rounded-full transition-all duration-300 flex items-center justify-center ${
+                        className={`relative w-[min(8.5vw,32px)] h-[min(8.5vw,32px)] sm:w-10 sm:h-10 rounded-full transition-all duration-300 flex items-center justify-center ${
                           isLastMove && !reducedMotion ? 'animate-disc-drop' : ''
                         } ${
                           isMine
@@ -460,7 +460,7 @@ export function Connect4Board({
 
         {/* Dedicated Pop-Out Control Row when Pop-Out Mode is Active */}
         {mode === 'pop_out' && isMyTurn && !state.winner && !reviewingBoard && (
-          <div className="grid grid-cols-7 gap-2 sm:gap-2.5 pt-2">
+          <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 pt-2">
             {Array.from({ length: 7 }).map((_, c) => {
               const legalPop = state.grid[5][c] === yourRole;
               const staged = popPreviewCol === c;

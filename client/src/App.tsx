@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   DraftState,
@@ -81,6 +82,8 @@ export default function App() {
   const [opponentStatus, setOpponentStatus] = useState<{
     status: 'active' | 'reconnecting' | 'left';
     graceSec?: number;
+    disconnectedName?: string;
+    message?: string;
   }>({ status: 'active' });
   const [rematchVotes, setRematchVotes] = useState<PlayerRole[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -102,6 +105,9 @@ export default function App() {
     progress: SeriesProgress;
   } | null>(null);
   const yourRoleRef = useRef<PlayerRole | null>(null);
+  const matchRef = useRef<MatchInfo | null>(null);
+  matchRef.current = match;
+  const forfeitRecordedRoomRef = useRef<string | null>(null);
   const autoJoinedUrlCodeRef = useRef(false);
 
   useEffect(() => {
@@ -186,10 +192,12 @@ export default function App() {
       setSeriesWinner(null);
       setActiveGame(null);
       setTurnDeadlineMs(null);
+      forfeitRecordedRoomRef.current = null;
       setOpponentStatus({ status: 'active' });
       setRematchVotes([]);
       setRoomChatLog([]);
       yourRoleRef.current = data.yourRole;
+      matchRef.current = data;
       setMatch(data);
     });
 
@@ -339,16 +347,68 @@ export default function App() {
       setRematchVotes(data.votedBy ?? []);
     });
 
-    socket.on('opponent_status', (data: { status: string; graceRemainingSec?: number }) => {
-      if (data.status === 'reconnecting') {
-        setOpponentStatus({ status: 'reconnecting', graceSec: data.graceRemainingSec ?? 20 });
-      } else if (data.status === 'reconnected') {
-        setOpponentStatus({ status: 'active' });
-      } else if (data.status === 'left') {
-        sound.win();
-        setOpponentStatus({ status: 'left' });
+    const handleOpponentForfeit = (disconnectedName?: string, message?: string) => {
+      if (seriesFallbackTimerRef.current !== null) {
+        window.clearTimeout(seriesFallbackTimerRef.current);
+        seriesFallbackTimerRef.current = null;
       }
-    });
+      pendingSeriesWinnerRef.current = null;
+      setSeriesWinner(null);
+      setDraft(null);
+      setBotDraftFlow(false);
+      setSeriesTransition(null);
+      setTurnDeadlineMs(null);
+
+      const curRoomId = matchRef.current?.roomId;
+      if (curRoomId && forfeitRecordedRoomRef.current !== curRoomId) {
+        forfeitRecordedRoomRef.current = curRoomId;
+        setProfile(recordMatchOutcome('win'));
+        sound.win();
+      } else if (!curRoomId) {
+        sound.win();
+      }
+
+      setOpponentStatus((prev) => ({
+        status: 'left',
+        disconnectedName: disconnectedName ?? prev.disconnectedName ?? matchRef.current?.opponentName,
+        message: message ?? prev.message,
+      }));
+    };
+
+    socket.on(
+      'opponent_reconnecting',
+      (data: { graceSec?: number; disconnectedPlayerName?: string }) => {
+        setOpponentStatus({
+          status: 'reconnecting',
+          graceSec: data.graceSec ?? 3,
+          disconnectedName: data.disconnectedPlayerName,
+        });
+      }
+    );
+
+    socket.on(
+      'opponent_disconnected',
+      (data: { disconnectedPlayerName?: string; message?: string }) => {
+        handleOpponentForfeit(data.disconnectedPlayerName, data.message);
+      }
+    );
+
+    socket.on(
+      'opponent_status',
+      (data: { status: string; graceRemainingSec?: number; disconnectedPlayerName?: string }) => {
+        if (data.status === 'reconnecting') {
+          setOpponentStatus((prev) => ({
+            status: 'reconnecting',
+            graceSec: data.graceRemainingSec ?? 3,
+            disconnectedName: data.disconnectedPlayerName ?? prev.disconnectedName,
+          }));
+        } else if (data.status === 'reconnected') {
+          setOpponentStatus({ status: 'active' });
+        } else if (data.status === 'left') {
+          handleOpponentForfeit(data.disconnectedPlayerName);
+        }
+      }
+    );
 
     socket.on('error', (data: { code: string; message: string }) => {
       setErrorMsg(data.message);
@@ -577,31 +637,69 @@ export default function App() {
             <div className="text-sm font-semibold text-[#8C9895]">Preparing match…</div>
           )}
 
-          {opponentStatus.status === 'left' && (
-            <div className="animate-modal-fade-in fixed inset-0 bg-[#0D1110]/85 backdrop-blur-sm flex items-center justify-center p-6 z-50 font-inter">
-              <div className="animate-modal-card-in max-w-sm w-full bg-[#141918] border border-[#246E61] rounded-[20px] p-6 text-center space-y-4">
-                <h2 className="font-grotesk text-2xl font-extrabold text-[#32E6C5]">
-                  Opponent left, you win!
-                </h2>
-                <p className="text-xs text-[#8C9895]">
-                  {match.opponentName} forfeited the match by leaving the room.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMatch(null);
-                    setActiveGame(null);
-                    setDraft(null);
-                    setSeriesWinner(null);
-                    setOpponentStatus({ status: 'active' });
-                  }}
-                  className="w-full h-11 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] text-sm font-bold transition-colors cursor-pointer"
-                >
-                  Back to lobby
-                </button>
-              </div>
-            </div>
-          )}
+          {opponentStatus.status === 'left' &&
+            typeof document !== 'undefined' &&
+            createPortal(
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Victory by forfeit"
+                className="animate-modal-fade-in fixed inset-0 z-[10000] w-screen h-[100dvh] bg-[#070B0A]/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto font-inter"
+              >
+                <div className="animate-modal-card-in max-w-md w-full bg-[#121917] border border-[#32E6C5]/45 shadow-[0_24px_80px_rgba(0,0,0,0.75)] rounded-[22px] p-5 sm:p-7 text-center space-y-5">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#102320] border border-[#246E61] text-[11px] font-bold uppercase tracking-widest text-[#32E6C5]">
+                    Match Forfeited
+                  </div>
+                  <div className="space-y-2">
+                    <h2 className="font-grotesk text-3xl sm:text-4xl font-black tracking-tight text-[#32E6C5]">
+                      🏆 YOU WIN!
+                    </h2>
+                    <p className="text-sm sm:text-base font-medium text-[#DCE5E2] leading-snug">
+                      {opponentStatus.message ||
+                        `${opponentStatus.disconnectedName || match.opponentName} disconnected — Victory by forfeit`}
+                    </p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.click();
+                        const resetGameId = undefined;
+                        setMatch(null);
+                        setActiveGame(null);
+                        setDraft(null);
+                        setSeriesWinner(null);
+                        setSeriesTransition(null);
+                        setTurnDeadlineMs(null);
+                        setOpponentStatus({ status: 'active' });
+                        setQueuedGameId(null);
+                        socket.emit('join_queue', { preferBot: false, gameId: resetGameId });
+                      }}
+                      className="flex-1 min-h-[44px] px-4 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] text-[#081311] text-sm font-extrabold tracking-wide transition-colors cursor-pointer"
+                    >
+                      ⚡ QUICK MATCH
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.click();
+                        setMatch(null);
+                        setActiveGame(null);
+                        setDraft(null);
+                        setSeriesWinner(null);
+                        setSeriesTransition(null);
+                        setTurnDeadlineMs(null);
+                        setOpponentStatus({ status: 'active' });
+                      }}
+                      className="flex-1 min-h-[44px] px-4 rounded-[12px] bg-[#161E1C] hover:bg-[#1E2825] border border-white/15 text-[#F3F6F5] text-sm font-bold tracking-wide transition-colors cursor-pointer"
+                    >
+                      BACK TO LOBBY
+                    </button>
+                  </div>
+                </div>
+              </div>,
+              document.body
+            )}
 
           {seriesTransition && (
             <SeriesTransitionOverlay

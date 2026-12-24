@@ -970,7 +970,7 @@ export function ChessBoard({
       </div>
 
       {/* FULL-WIDTH TOP HEADER BAR */}
-      <header className="shrink-0 w-full px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+      <header className="shrink-0 w-full px-3 sm:px-6 min-h-14 py-2 lg:py-0 lg:h-16 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 lg:gap-3">
         <div className="flex items-center gap-3 sm:gap-5 min-w-0">
           <button
             type="button"
@@ -1086,7 +1086,7 @@ export function ChessBoard({
         >
           <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>
-            {opponentName} disconnected, {opponentStatus.graceSec ?? 20}s to return…
+            {opponentName} disconnected, {opponentStatus.graceSec ?? 3}s to return…
           </span>
         </div>
       )}
@@ -1139,7 +1139,7 @@ export function ChessBoard({
         <section className="order-2 lg:order-1 grid grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 gap-3 sm:gap-4 min-h-0">
           {/* TOP LEFT CARD: OPPONENT */}
           <div
-            className={`relative rounded-2xl bg-[#121817] border p-4 flex flex-col justify-between gap-3 transition-all duration-150 ${
+            className={`relative rounded-2xl bg-[#121817] border p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 transition-all duration-150 ${
               !isMyTurn && !state.winner
                 ? 'border-[#E8A838]/85 shadow-[0_0_24px_-8px_rgba(232,168,56,0.35)]'
                 : 'border-white/10'
@@ -1182,7 +1182,7 @@ export function ChessBoard({
             <div className="space-y-2">
               <div className="flex items-baseline justify-between gap-2">
                 <span
-                  className={`font-mono font-bold text-3xl sm:text-4xl tracking-tight tabular-nums leading-none ${
+                  className={`font-mono font-bold text-2xl sm:text-3xl lg:text-4xl tracking-tight tabular-nums leading-none ${
                     oppLowTime
                       ? 'text-[#F26457]'
                       : !isMyTurn && !state.winner
@@ -1209,7 +1209,7 @@ export function ChessBoard({
 
           {/* BOTTOM LEFT CARD: YOU */}
           <div
-            className={`relative rounded-2xl bg-[#121817] border p-4 flex flex-col justify-between gap-3 transition-all duration-150 ${
+            className={`relative rounded-2xl bg-[#121817] border p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 transition-all duration-150 ${
               isMyTurn
                 ? 'border-[#32E6C5] shadow-[0_0_28px_-8px_rgba(50,230,197,0.45)]'
                 : 'border-white/10'
@@ -1226,7 +1226,7 @@ export function ChessBoard({
               </div>
               <div className="flex items-baseline justify-between gap-2">
                 <span
-                  className={`font-mono font-bold text-3xl sm:text-4xl tracking-tight tabular-nums leading-none ${
+                  className={`font-mono font-bold text-2xl sm:text-3xl lg:text-4xl tracking-tight tabular-nums leading-none ${
                     myLowTime
                       ? 'text-[#F26457]'
                       : isMyTurn

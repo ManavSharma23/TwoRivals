@@ -1011,7 +1011,7 @@ export function RpsBoard({
         >
           <WifiOff className="w-3.5 h-3.5 shrink-0" />
           <span>
-            {opponentName} disconnected, {opponentStatus.graceSec ?? 20}s to return…
+            {opponentName} disconnected, {opponentStatus.graceSec ?? 3}s to return…
           </span>
         </div>
       )}

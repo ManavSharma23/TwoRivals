@@ -797,8 +797,8 @@ export function GameArena({
         }`}
       >
         {/* Unified Top Header Bar (with Odometer Score Flip & Floating Speech Pills) */}
-        <header className="relative flex items-center justify-between gap-3 pb-3 mb-1">
-          <div className="flex items-center gap-2 flex-wrap">
+        <header className="relative flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-3 pb-3 mb-1">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141918] border border-[#252D2B] text-xs font-bold text-[#F3F6F5]">
               <span className="w-2 h-2 rounded-full bg-[#E8A838] shrink-0" aria-hidden="true" />
               <span>{modeLabel}</span>
@@ -1038,7 +1038,7 @@ export function GameArena({
           >
             <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>
-              {opponentName} disconnected, {opponentStatus.graceSec ?? 20}s to return…
+              {opponentName} disconnected, {opponentStatus.graceSec ?? 3}s to return…
             </span>
           </div>
         )}

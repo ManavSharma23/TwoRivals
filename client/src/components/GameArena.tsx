@@ -681,6 +681,9 @@ export function GameArena({
           opponentName={opponentName}
           seriesScores={seriesScores}
           seriesProgress={seriesProgress}
+          seriesWinner={seriesWinner}
+          lastGameWinner={lastGameWinner}
+          onNextSeriesGame={onNextSeriesGame}
           opponentStatus={opponentStatus}
           isBot={isBot}
           muted={muted}
@@ -703,6 +706,48 @@ export function GameArena({
           onReaction={onReaction}
           onLeave={handleLeaveClick}
           confirmLeave={confirmLeave}
+          onRevealComplete={onRevealComplete}
+          onMove={(m) =>
+            m &&
+            typeof m === 'object' &&
+            'action' in (m as Record<string, unknown>) &&
+            (m as { action: string }).action === 'restart' &&
+            !isBot
+              ? handleHumanOrBotRematch(m)
+              : handleMove(m)
+          }
+        />
+      ) : gameId === 'wordle_race' ? (
+        <WordleRaceBoard
+          state={publicState}
+          yourRole={yourRole}
+          opponentName={opponentName}
+          seriesScores={seriesScores}
+          seriesProgress={seriesProgress}
+          seriesWinner={seriesWinner}
+          lastGameWinner={lastGameWinner}
+          isBot={isBot}
+          muted={muted}
+          onToggleMute={toggleMute}
+          showRules={showTutorial}
+          onToggleRules={() => (showTutorial ? dismissTutorial() : setShowTutorial(true))}
+          onDismissRules={dismissTutorial}
+          tutorialSteps={GAME_TUTORIAL_STEPS.wordle_race}
+          floatingYouBubble={floatingYouBubble}
+          floatingRivalBubble={floatingRivalBubble}
+          messages={messages}
+          chatMuted={chatMuted}
+          onToggleChatMute={toggleChatMute}
+          onSendChat={handleSendChat}
+          onSendEmote={(label) => {
+            const found = REACTIONS.find((r) => r.label === label);
+            handleReactionClick(found?.id ?? 'gg', label);
+          }}
+          quickEmotes={REACTIONS.map((r, idx) => ({ id: `${r.id}-${idx}`, label: r.label }))}
+          emoteCooldown={reactionCooldown}
+          onReaction={onReaction}
+          onNextSeriesGame={onNextSeriesGame}
+          onLeave={handleLeaveClick}
           onRevealComplete={onRevealComplete}
           onMove={(m) =>
             m &&
@@ -1042,16 +1087,6 @@ export function GameArena({
               yourRole={yourRole}
               opponentName={opponentName}
               seriesScores={seriesScores}
-              onLeave={onLeave}
-              onRevealComplete={onRevealComplete}
-              onMove={handleMove}
-            />
-          )}
-          {gameId === 'wordle_race' && (
-            <WordleRaceBoard
-              state={publicState}
-              yourRole={yourRole}
-              opponentName={opponentName}
               onLeave={onLeave}
               onRevealComplete={onRevealComplete}
               onMove={handleMove}

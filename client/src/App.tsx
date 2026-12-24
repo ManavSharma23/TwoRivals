@@ -207,9 +207,13 @@ export default function App() {
               }
             : null
         );
-        if (data.seriesWinner && (data.gameId !== 'gods_trump_clash' || data.seriesProgress?.isDraftSeries)) {
+        const usesDedicatedEndScreen =
+          data.gameId === 'gods_trump_clash' ||
+          data.gameId === 'chess' ||
+          data.gameId === 'wordle_race';
+        if (data.seriesWinner && (!usesDedicatedEndScreen || data.seriesProgress?.isDraftSeries)) {
           pendingSeriesWinnerRef.current = data.seriesWinner;
-          if (data.gameId !== 'gods_trump_clash') {
+          if (!usesDedicatedEndScreen) {
             if (seriesFallbackTimerRef.current !== null) {
               window.clearTimeout(seriesFallbackTimerRef.current);
             }
@@ -321,7 +325,8 @@ export default function App() {
             (!activeGame && draft && draft.phase !== 'format_vote') ||
             activeGame?.gameId === 'rps' ||
             activeGame?.gameId === 'tic_tac_toe' ||
-            activeGame?.gameId === 'chess'
+            activeGame?.gameId === 'chess' ||
+            activeGame?.gameId === 'wordle_race'
               ? 'min-h-[100dvh] w-full bg-[#0D1110] text-[#F3F6F5] font-inter'
               : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-[#0D1110] text-[#F3F6F5] font-inter'
           }

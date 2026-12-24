@@ -272,7 +272,7 @@ export function Connect4Board({
       : 'Waiting for move…';
 
   const boardContent = (
-    <div className="relative flex flex-col items-center">
+    <div className="relative flex flex-col items-center max-w-[94vw] mx-auto">
       <div className="sr-only" aria-live="polite">
         {winInfo
           ? `${winInfo.winner === yourRole ? 'You win.' : winInfo.winner === 'draw' ? 'Draw.' : `${opponentName} wins.`} ${winInfo.reason}`

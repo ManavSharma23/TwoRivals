@@ -440,7 +440,7 @@ export function TicTacToeBoard({
   const oppPanelActive = state.winner ? state.winner === oppRole : !isMyTurn;
 
   return (
-    <div className="relative w-full min-h-[100dvh] min-[900px]:h-[100dvh] min-[900px]:overflow-hidden flex flex-col justify-between bg-[#090D0C] text-[#F3F6F5] select-none">
+    <div className="relative w-full min-h-[100dvh] min-[900px]:h-[100dvh] min-[900px]:overflow-hidden overflow-x-hidden pb-[env(safe-area-inset-bottom)] flex flex-col justify-between bg-[#090D0C] text-[#F3F6F5] select-none">
       {/* Background dot-grid + ambient teal/amber glow */}
       <div
         aria-hidden="true"
@@ -825,7 +825,7 @@ export function TicTacToeBoard({
         {/* CENTER COLUMN: LARGE SQUARE BOARD (order-1 on < 900px!) */}
         <section className="order-1 min-[900px]:order-2 flex items-center justify-center min-h-0">
           <div
-            className="relative w-full max-w-[430px] min-[900px]:w-[min(460px,calc(100dvh-235px))] min-[900px]:max-w-none aspect-square"
+            className="relative w-full max-w-[min(92vw,430px)] min-[900px]:w-[min(460px,calc(100dvh-235px))] min-[900px]:max-w-none aspect-square"
             onMouseLeave={() => setHoveredIdx(null)}
           >
             {/* Sweeping Win Line Overlay */}

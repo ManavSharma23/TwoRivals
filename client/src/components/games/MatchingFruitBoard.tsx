@@ -182,7 +182,7 @@ export function MatchingFruitBoard({
   };
 
   const cardSizeClass = useMemo(() => {
-    if (gridSize === '6x6') return 'w-12 h-12 sm:w-14 sm:h-14';
+    if (gridSize === '6x6') return 'w-[13vw] h-[13vw] max-w-12 max-h-12 sm:max-w-none sm:max-h-none sm:w-14 sm:h-14';
     if (gridSize === '6x4') return 'w-12 h-12 sm:w-16 sm:h-16';
     return 'w-16 h-16 sm:w-20 sm:h-20';
   }, [gridSize]);

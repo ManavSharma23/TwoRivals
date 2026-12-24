@@ -777,7 +777,7 @@ export function RpsBoard({
   };
 
   return (
-    <div className="relative w-full min-h-[100dvh] min-[900px]:h-[100dvh] min-[900px]:overflow-hidden flex flex-col justify-between bg-[#090D0C] text-[#F3F6F5] px-4 py-3 sm:px-6 sm:py-3.5 gap-2.5 select-none">
+    <div className="relative w-full min-h-[100dvh] min-[900px]:h-[100dvh] min-[900px]:overflow-hidden overflow-x-hidden pb-[env(safe-area-inset-bottom)] flex flex-col justify-between bg-[#090D0C] text-[#F3F6F5] px-4 py-3 sm:px-6 sm:py-3.5 gap-2.5 select-none">
       {/* Subtle fixed tactical dot-grid + ambient teal/amber glow */}
       <div
         aria-hidden="true"
@@ -1054,7 +1054,7 @@ export function RpsBoard({
           <>
             {/* Top Score / Title / Circular Timer Bar */}
             <div className="flex items-center justify-between gap-3 pt-1">
-              <div className="min-w-[110px] text-left">
+              <div className="min-w-[72px] sm:min-w-[110px] text-left">
                 <span className="font-mono text-sm sm:text-base font-extrabold tracking-wide text-[#32E6C5] tabular-nums">
                   YOU · {myScore} {myScore === 1 ? 'PT' : 'PTS'}
                 </span>
@@ -1074,7 +1074,7 @@ export function RpsBoard({
                 )}
               </div>
 
-              <div className="min-w-[110px] flex justify-end">
+              <div className="min-w-[72px] sm:min-w-[110px] flex justify-end">
                 <div
                   className={`relative w-12 h-12 flex items-center justify-center ${
                     urgentTimer && !reducedMotion ? 'animate-pulse' : ''

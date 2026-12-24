@@ -232,7 +232,7 @@ export function GreedDiceBoard({
     : `Round ${round} · Rolling ${bustNumber} busts${lastEventText ? ` · ${lastEventText}` : ''}`;
 
   const boardContent = (
-    <div className="w-full max-w-md flex flex-col items-center gap-5">
+    <div className="w-full max-w-[min(94vw,28rem)] mx-auto flex flex-col items-center gap-5">
       {/* 1–6 Outcome Chips */}
       <div className="flex items-center gap-1.5" aria-label="Dice outcome guide for current round">
         {[1, 2, 3, 4, 5, 6].map((n) => {
@@ -283,7 +283,7 @@ export function GreedDiceBoard({
           type="button"
           disabled={!isMyTurn}
           onClick={handleRoll}
-          className="py-3 px-4 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] disabled:opacity-40 text-[#0B1210] flex flex-col items-center justify-center transition-colors duration-150 cursor-pointer disabled:cursor-default"
+          className="min-h-[52px] py-3 px-4 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] disabled:opacity-40 text-[#0B1210] flex flex-col items-center justify-center transition-colors duration-150 cursor-pointer disabled:cursor-default"
         >
           <span className="text-sm font-extrabold">Roll Die</span>
           <span className="text-[11px] font-semibold text-[#0B1210]/75">17% bust risk</span>
@@ -293,7 +293,7 @@ export function GreedDiceBoard({
           type="button"
           disabled={!isMyTurn || state.turnPoints === 0}
           onClick={() => onMove({ action: 'bank' })}
-          className="py-3 px-4 rounded-[12px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] disabled:opacity-40 text-[#F3F6F5] flex flex-col items-center justify-center transition-colors duration-150 cursor-pointer disabled:cursor-default"
+          className="min-h-[52px] py-3 px-4 rounded-[12px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] disabled:opacity-40 text-[#F3F6F5] flex flex-col items-center justify-center transition-colors duration-150 cursor-pointer disabled:cursor-default"
         >
           <span className="text-sm font-bold tabular-nums">Bank +{state.turnPoints}</span>
           <span className="text-[11px] text-[#8C9895] tabular-nums">

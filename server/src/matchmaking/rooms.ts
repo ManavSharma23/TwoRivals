@@ -172,4 +172,8 @@ export class RoomManager {
     }
     this.rooms.delete(roomId);
   }
+
+  size(): number {
+    return this.rooms.size;
+  }
 }

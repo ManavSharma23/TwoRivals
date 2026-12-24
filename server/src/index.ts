@@ -18,6 +18,35 @@ import { MatchOrchestrator } from './matchmaking/orchestrator.js';
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+const configuredOrigins = env.CORS_ORIGIN.split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+const renderOrigin = process.env.RENDER_EXTERNAL_URL?.trim();
+const allowedOrigins = Array.from(
+  new Set([
+    ...configuredOrigins,
+    ...(renderOrigin ? [renderOrigin] : []),
+    'http://localhost:5173',
+    `http://localhost:${env.PORT}`,
+  ])
+);
+
+const isOriginAllowed = (origin?: string): boolean => {
+  if (!origin) return true;
+  if (allowedOrigins.includes(origin)) return true;
+  if (env.NODE_ENV === 'production') {
+    try {
+      const u = new URL(origin);
+      return u.protocol === 'https:' || u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+    } catch {
+      return false;
+    }
+  }
+  return false;
+};
+
 const applyNoCacheHeaders = (res: express.Response) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
@@ -36,19 +65,35 @@ app.use(
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:'],
-        connectSrc: ["'self'", env.CORS_ORIGIN, 'ws:', 'wss:'],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        connectSrc: ["'self'", ...allowedOrigins, 'ws:', 'wss:', 'https:'],
       },
     },
   })
 );
-app.use(cors({ origin: env.CORS_ORIGIN, methods: ['GET', 'POST'] }));
+app.use(
+  cors({
+    origin: (origin, cb) => cb(null, isOriginAllowed(origin)),
+    methods: ['GET', 'POST'],
+  })
+);
 app.use(express.json({ limit: '16kb' }));
+
+app.get('/health', (_req, res) => {
+  applyNoCacheHeaders(res);
+  res.status(200).json({
+    ok: true,
+    status: 'ok',
+    uptime: process.uptime(),
+    activeRooms: rooms.size(),
+  });
+});
 
 app.get('/healthz', (_req, res) => {
   applyNoCacheHeaders(res);
-  res.status(200).json({ status: 'ok', uptime: process.uptime() });
+  res.status(200).json({ ok: true, status: 'ok', uptime: process.uptime(), activeRooms: rooms.size() });
 });
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url));
@@ -62,12 +107,22 @@ if (env.NODE_ENV === 'production' && fs.existsSync(clientIndexHtml)) {
       setHeaders: (res, filePath) => {
         if (filePath.endsWith('index.html')) {
           applyNoCacheHeaders(res);
+        } else if (
+          filePath.includes(`${path.sep}assets${path.sep}`) ||
+          filePath.includes('/assets/')
+        ) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
       },
     })
   );
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/socket.io') || req.path.startsWith('/api')) {
+    if (
+      req.path.startsWith('/socket.io') ||
+      req.path.startsWith('/api') ||
+      req.path === '/health' ||
+      req.path === '/healthz'
+    ) {
       next();
       return;
     }
@@ -85,10 +140,11 @@ const httpServer = http.createServer(app);
 
 const io = new Server(httpServer, {
   maxHttpBufferSize: 16384,
+  transports: ['websocket', 'polling'],
   pingInterval: 15000,
   pingTimeout: 15000,
   cors: {
-    origin: env.CORS_ORIGIN,
+    origin: (origin, cb) => cb(null, isOriginAllowed(origin)),
     methods: ['GET', 'POST'],
   },
 });
@@ -114,6 +170,42 @@ function emitToPlayer(playerId: string, event: string, payload: unknown): void {
   if (sid) {
     io.to(sid).emit(event, payload);
   }
+}
+
+function cleanupStaleRoomForPlayer(pid: string): void {
+  const staleRoom = rooms.getRoomByPlayer(pid);
+  if (!staleRoom) return;
+  const staleRole = rooms.getPlayerRole(staleRoom, pid);
+  if (staleRole) {
+    const oppRole = staleRole === 'A' ? 'B' : 'A';
+    const opp = staleRoom.state.players[oppRole];
+    if (!staleRoom.state.isBot && opp.playerId) {
+      emitToPlayer(opp.playerId, 'opponent_status', { status: 'left', winner: oppRole });
+    }
+  }
+  orchestrator.cleanup(staleRoom.state.roomId);
+  rooms.deleteRoom(staleRoom.state.roomId);
+}
+
+function safeOn<T = any>(
+  socket: Socket,
+  event: string,
+  handler: (raw: T) => void | Promise<void>
+): void {
+  socket.on(event, (raw: T) => {
+    try {
+      const result = handler(raw);
+      if (result && typeof (result as Promise<void>).catch === 'function') {
+        (result as Promise<void>).catch((err) => {
+          console.error(`[TwoRivals] Async error in socket event "${event}":`, err);
+          socket.emit('error', { code: 'INTERNAL_ERROR', message: 'Request failed cleanly' });
+        });
+      }
+    } catch (err) {
+      console.error(`[TwoRivals] Error in socket event "${event}":`, err);
+      socket.emit('error', { code: 'INTERNAL_ERROR', message: 'Invalid request' });
+    }
+  });
 }
 
 function notifyMatchFound(room: ManagedRoom): void {
@@ -190,7 +282,7 @@ io.on('connection', (socket) => {
     orchestrator.syncPlayerState(room, role);
   }
 
-  socket.on('join_queue', async (raw) => {
+  safeOn(socket, 'join_queue', async (raw) => {
     if (!queueLimiter.consume(socket.id)) {
       socket.emit('error', { code: 'RATE_LIMITED', message: 'Too many queue requests' });
       return;
@@ -206,20 +298,7 @@ io.on('connection', (socket) => {
       return;
     }
 
-    // Clean up any stale room the player previously occupied before re-queuing
-    const staleRoom = rooms.getRoomByPlayer(playerId);
-    if (staleRoom) {
-      const staleRole = rooms.getPlayerRole(staleRoom, playerId);
-      if (staleRole) {
-        const oppRole = staleRole === 'A' ? 'B' : 'A';
-        const opp = staleRoom.state.players[oppRole];
-        if (!staleRoom.state.isBot && opp.playerId) {
-          emitToPlayer(opp.playerId, 'opponent_status', { status: 'left', winner: oppRole });
-        }
-      }
-      orchestrator.cleanup(staleRoom.state.roomId);
-      rooms.deleteRoom(staleRoom.state.roomId);
-    }
+    cleanupStaleRoomForPlayer(playerId);
 
     if (parsed.data.preferBot) {
       queue.remove(playerId);
@@ -261,7 +340,7 @@ io.on('connection', (socket) => {
     );
   });
 
-  socket.on('cancel_queue', (raw) => {
+  safeOn(socket, 'cancel_queue', (raw) => {
     const parsed = ClientEventSchemas.cancel_queue.safeParse(raw ?? {});
     if (!parsed.success) {
       socket.emit('error', { code: 'INVALID_PAYLOAD', message: 'Invalid cancel_queue payload' });
@@ -271,7 +350,7 @@ io.on('connection', (socket) => {
     socket.emit('queue_status', { waiting: false, elapsedSec: 0 });
   });
 
-  socket.on('create_room', async (raw) => {
+  safeOn(socket, 'create_room', async (raw) => {
     if (!queueLimiter.consume(socket.id)) {
       socket.emit('error', { code: 'RATE_LIMITED', message: 'Too many room requests' });
       return;
@@ -287,16 +366,20 @@ io.on('connection', (socket) => {
       return;
     }
 
+    queue.remove(playerId);
+    cleanupStaleRoomForPlayer(playerId);
     const room = rooms.createFriendRoom(playerId, guestName, parsed.data.format);
     socket.emit('room_created', { roomCode: room.state.roomCode!, roomId: room.state.roomId });
   });
 
-  socket.on('join_room', (raw) => {
+  safeOn(socket, 'join_room', (raw) => {
     const parsed = ClientEventSchemas.join_room.safeParse(raw);
     if (!parsed.success) {
       socket.emit('error', { code: 'INVALID_PAYLOAD', message: 'Invalid room code' });
       return;
     }
+    queue.remove(playerId);
+    cleanupStaleRoomForPlayer(playerId);
     const res = rooms.joinFriendRoom(parsed.data.roomCode, playerId, guestName);
     if (res.error || !res.room) {
       socket.emit('error', { code: res.error ?? 'JOIN_FAILED', message: 'Could not join room' });
@@ -305,7 +388,7 @@ io.on('connection', (socket) => {
     notifyMatchFound(res.room);
   });
 
-  socket.on('vote_format', (raw) => {
+  safeOn(socket, 'vote_format', (raw) => {
     const parsed = ClientEventSchemas.vote_format.safeParse(raw);
     if (!parsed.success) return;
     const room = rooms.getRoom(parsed.data.roomId);
@@ -315,7 +398,7 @@ io.on('connection', (socket) => {
     orchestrator.handleVoteFormat(room, role, parsed.data.format);
   });
 
-  socket.on('draft_action', (raw) => {
+  safeOn(socket, 'draft_action', (raw) => {
     const parsed = ClientEventSchemas.draft_action.safeParse(raw);
     if (!parsed.success) {
       socket.emit('error', { code: 'INVALID_PAYLOAD', message: 'Invalid draft_action' });
@@ -329,7 +412,7 @@ io.on('connection', (socket) => {
     if (err) socket.emit('error', { code: err, message: err });
   });
 
-  socket.on('draft_control', (raw) => {
+  safeOn(socket, 'draft_control', (raw) => {
     const parsed = ClientEventSchemas.draft_control.safeParse(raw);
     if (!parsed.success) return;
     const room = rooms.getRoom(parsed.data.roomId);
@@ -339,7 +422,7 @@ io.on('connection', (socket) => {
     orchestrator.handleDraftControl(room, role, parsed.data.action);
   });
 
-  socket.on('next_series_game', (raw) => {
+  safeOn(socket, 'next_series_game', (raw) => {
     const parsed = ClientEventSchemas.next_series_game.safeParse(raw);
     if (!parsed.success) return;
     const room = rooms.getRoom(parsed.data.roomId);
@@ -349,7 +432,7 @@ io.on('connection', (socket) => {
     orchestrator.advanceSeriesGame(room);
   });
 
-  socket.on('series_sim_outcome', (raw) => {
+  safeOn(socket, 'series_sim_outcome', (raw) => {
     const parsed = ClientEventSchemas.series_sim_outcome.safeParse(raw);
     if (!parsed.success) return;
     const room = rooms.getRoom(parsed.data.roomId);
@@ -360,7 +443,7 @@ io.on('connection', (socket) => {
     if (err) socket.emit('error', { code: err, message: err });
   });
 
-  socket.on('make_move', (raw) => {
+  safeOn(socket, 'make_move', (raw) => {
     if (!moveLimiter.consume(socket.id)) {
       socket.emit('error', { code: 'RATE_LIMITED', message: 'Too many moves' });
       return;
@@ -378,7 +461,7 @@ io.on('connection', (socket) => {
     if (err) socket.emit('error', { code: err, message: err });
   });
 
-  socket.on('send_reaction', (raw) => {
+  safeOn(socket, 'send_reaction', (raw) => {
     if (!moveLimiter.consume(socket.id)) return;
     const parsed = ClientEventSchemas.send_reaction.safeParse(raw);
     if (!parsed.success) return;
@@ -396,7 +479,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('room:chat', (raw) => {
+  safeOn(socket, 'room:chat', (raw) => {
     if (!moveLimiter.consume(socket.id)) return;
     const parsed = ClientEventSchemas['room:chat'].safeParse(raw);
     if (!parsed.success) return;
@@ -416,7 +499,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('room:emote', (raw) => {
+  safeOn(socket, 'room:emote', (raw) => {
     if (!moveLimiter.consume(socket.id)) return;
     const parsed = ClientEventSchemas['room:emote'].safeParse(raw);
     if (!parsed.success) return;
@@ -434,7 +517,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('rematch_vote', (raw) => {
+  safeOn(socket, 'rematch_vote', (raw) => {
     const parsed = ClientEventSchemas.rematch_vote.safeParse(raw);
     if (!parsed.success) return;
     const room = rooms.getRoom(parsed.data.roomId);
@@ -462,7 +545,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('leave_room', (raw) => {
+  safeOn(socket, 'leave_room', (raw) => {
     const parsed = ClientEventSchemas.leave_room.safeParse(raw);
     if (!parsed.success) return;
     const room = rooms.getRoom(parsed.data.roomId);
@@ -511,8 +594,8 @@ io.on('connection', (socket) => {
 });
 
 if (env.NODE_ENV !== 'test') {
-  httpServer.listen(env.PORT, () => {
-    console.log(`[TwoRivals] Server listening on port ${env.PORT} (${env.NODE_ENV})`);
+  httpServer.listen(env.PORT, '0.0.0.0', () => {
+    console.log(`[TwoRivals] Server listening on http://0.0.0.0:${env.PORT} (${env.NODE_ENV})`);
   });
 }
 
@@ -528,5 +611,11 @@ function shutdown() {
 
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
+process.on('unhandledRejection', (reason) => {
+  console.error('[TwoRivals] Unhandled promise rejection:', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[TwoRivals] Uncaught exception:', err);
+});
 
 export { app, httpServer, io, moveLimiter, queueLimiter, rooms, emitToPlayer };

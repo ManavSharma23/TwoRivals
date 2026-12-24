@@ -5,8 +5,8 @@ export async function verifyTurnstileToken(token?: string, remoteIp?: string): P
     return true;
   }
   if (!env.TURNSTILE_SECRET_KEY) {
-    // If not configured in production, fail closed
-    return false;
+    // Turnstile not configured; allow instant play without CAPTCHA widget
+    return true;
   }
   if (!token) {
     return false;

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { GameId, MatchFormat, PlayerRole, RoomState } from '@tworivals/shared';
+import { GameId, MatchFormat, PlayerCountry, PlayerRole, RoomState } from '@tworivals/shared';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -27,7 +27,12 @@ export class RoomManager {
   private readonly codeToRoomId = new Map<string, string>();
   private readonly playerToRoomId = new Map<string, string>();
 
-  createFriendRoom(hostPlayerId: string, hostName: string, format: MatchFormat): ManagedRoom {
+  createFriendRoom(
+    hostPlayerId: string,
+    hostName: string,
+    format: MatchFormat,
+    hostCountry?: PlayerCountry
+  ): ManagedRoom {
     const roomId = crypto.randomUUID();
     let roomCode = generateRoomCode();
     while (this.codeToRoomId.has(roomCode)) {
@@ -41,10 +46,11 @@ export class RoomManager {
         mode: 'friend',
         isBot: false,
         players: {
-          A: { playerId: hostPlayerId, name: hostName, connected: true },
+          A: { playerId: hostPlayerId, name: hostName, connected: true, country: hostCountry },
           B: { playerId: '', name: 'Waiting...', connected: false },
         },
         seriesScores: { A: 0, B: 0 },
+        sessionScores: { A: 0, B: 0 },
         currentGameIndex: 0,
       },
       format,
@@ -61,8 +67,8 @@ export class RoomManager {
   }
 
   createRandomRoom(
-    playerA: { playerId: string; name: string },
-    playerB: { playerId: string; name: string },
+    playerA: { playerId: string; name: string; country?: PlayerCountry },
+    playerB: { playerId: string; name: string; country?: PlayerCountry },
     isBot: boolean,
     fixedGameId?: GameId,
     format?: MatchFormat
@@ -74,10 +80,11 @@ export class RoomManager {
         mode: 'random',
         isBot,
         players: {
-          A: { playerId: playerA.playerId, name: playerA.name, connected: true },
-          B: { playerId: playerB.playerId, name: playerB.name, connected: true },
+          A: { playerId: playerA.playerId, name: playerA.name, connected: true, country: playerA.country },
+          B: { playerId: playerB.playerId, name: playerB.name, connected: true, country: playerB.country },
         },
         seriesScores: { A: 0, B: 0 },
+        sessionScores: { A: 0, B: 0 },
         currentGameIndex: 0,
       },
       format,
@@ -96,7 +103,12 @@ export class RoomManager {
     return room;
   }
 
-  joinFriendRoom(roomCode: string, playerId: string, name: string): { room?: ManagedRoom; error?: string } {
+  joinFriendRoom(
+    roomCode: string,
+    playerId: string,
+    name: string,
+    country?: PlayerCountry
+  ): { room?: ManagedRoom; error?: string } {
     const roomId = this.codeToRoomId.get(roomCode.toUpperCase());
     if (!roomId) return { error: 'ROOM_NOT_FOUND' };
     const room = this.rooms.get(roomId);
@@ -104,7 +116,7 @@ export class RoomManager {
     if (room.state.players.A.playerId === playerId) return { error: 'ALREADY_IN_ROOM' };
     if (room.state.players.B.playerId) return { error: 'ROOM_FULL' };
 
-    room.state.players.B = { playerId, name, connected: true };
+    room.state.players.B = { playerId, name, connected: true, country };
     this.playerToRoomId.set(playerId, roomId);
     return { room };
   }

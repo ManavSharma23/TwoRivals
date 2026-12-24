@@ -7,11 +7,12 @@ import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import { Server, Socket } from 'socket.io';
-import { ClientEventSchemas } from '@tworivals/shared';
+import { ClientEventSchemas, PlayerCountry, sanitizeDisplayText } from '@tworivals/shared';
 import { env } from './config/env.js';
 import { generateGuestName, signSessionToken, verifySessionToken } from './security/session.js';
 import { IpConnectionTracker, TokenBucketLimiter } from './security/rateLimit.js';
 import { verifyTurnstileToken } from './security/turnstile.js';
+import { BOT_COUNTRY, resolveInitialCountry, resolvePlayerCountry } from './utils/country.js';
 import { MatchmakingQueue } from './matchmaking/queue.js';
 import { ManagedRoom, RoomManager } from './matchmaking/rooms.js';
 import { MatchOrchestrator } from './matchmaking/orchestrator.js';
@@ -61,6 +62,7 @@ app.use(
   helmet({
     frameguard: { action: 'deny' },
     noSniff: true,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
@@ -139,7 +141,7 @@ if (env.NODE_ENV === 'production' && fs.existsSync(clientIndexHtml)) {
 const httpServer = http.createServer(app);
 
 const io = new Server(httpServer, {
-  maxHttpBufferSize: 16384,
+  maxHttpBufferSize: 1e5,
   transports: ['websocket', 'polling'],
   pingInterval: 15000,
   pingTimeout: 15000,
@@ -150,12 +152,33 @@ const io = new Server(httpServer, {
 });
 
 const ipTracker = new IpConnectionTracker(8);
-const moveLimiter = new TokenBucketLimiter(12, 2000);
-const queueLimiter = new TokenBucketLimiter(4, 10000);
+const moveLimiter = new TokenBucketLimiter(20, 1000);
+const chatLimiter = new TokenBucketLimiter(1, 600);
+const reactionLimiter = new TokenBucketLimiter(1, 1500);
+const createRoomLimiter = new TokenBucketLimiter(5, 60_000);
+const queueLimiter = new TokenBucketLimiter(5, 10_000);
 const queue = new MatchmakingQueue();
 const rooms = new RoomManager();
 const playerSockets = new Map<string, string>();
 const orchestrator = new MatchOrchestrator(emitToPlayer);
+
+let lastPulseMs = 0;
+let pulseTimer: ReturnType<typeof setTimeout> | null = null;
+function broadcastServerPulse(): void {
+  const now = Date.now();
+  const payload = { count: io.of('/').sockets.size, activeMatches: rooms.size() };
+  if (now - lastPulseMs >= 2000) {
+    lastPulseMs = now;
+    io.emit('online_count', payload);
+  } else if (!pulseTimer) {
+    pulseTimer = setTimeout(() => {
+      pulseTimer = null;
+      lastPulseMs = Date.now();
+      io.emit('online_count', { count: io.of('/').sockets.size, activeMatches: rooms.size() });
+    }, 2000 - (now - lastPulseMs));
+    pulseTimer.unref();
+  }
+}
 
 function getClientIp(socket: Socket): string {
   const xff = socket.handshake.headers['x-forwarded-for'];
@@ -209,10 +232,22 @@ function safeOn<T = any>(
 }
 
 function notifyMatchFound(room: ManagedRoom): void {
-  const { roomId, mode, isBot, players } = room.state;
+  const { roomId, mode, isBot, players, sessionScores } = room.state;
+  const fallbackCountry: PlayerCountry = {
+    countryCode: 'GL',
+    countryName: 'Global',
+    countryFlag: '🌍',
+  };
+  const countryA = players.A.country ?? fallbackCountry;
+  const countryB = players.B.country ?? (isBot ? BOT_COUNTRY : fallbackCountry);
+
   emitToPlayer(players.A.playerId, 'match_found', {
     roomId,
+    yourName: players.A.name,
     opponentName: players.B.name,
+    yourCountry: countryA,
+    opponentCountry: countryB,
+    sessionScores: sessionScores ?? { A: 0, B: 0 },
     isBot,
     yourRole: 'A',
     mode,
@@ -220,12 +255,35 @@ function notifyMatchFound(room: ManagedRoom): void {
   if (!isBot && players.B.playerId) {
     emitToPlayer(players.B.playerId, 'match_found', {
       roomId,
+      yourName: players.B.name,
       opponentName: players.A.name,
+      yourCountry: countryB,
+      opponentCountry: countryA,
+      sessionScores: sessionScores ?? { A: 0, B: 0 },
       isBot: false,
       yourRole: 'B',
       mode,
     });
   }
+
+  // Send welcome system message with both players' flags & countries to Rival Chat
+  const introText = `🌍 ${players.A.name} (${countryA.countryFlag} ${countryA.countryName}) vs ${players.B.name} (${countryB.countryFlag} ${countryB.countryName}) — Say hi!`;
+  emitToPlayer(players.A.playerId, 'room:chat', {
+    from: 'system',
+    senderName: 'System',
+    text: introText,
+    ts: Date.now(),
+  });
+  if (!isBot && players.B.playerId) {
+    emitToPlayer(players.B.playerId, 'room:chat', {
+      from: 'system',
+      senderName: 'System',
+      text: introText,
+      ts: Date.now(),
+    });
+  }
+
+  broadcastServerPulse();
   orchestrator.startDraft(room);
 }
 
@@ -244,25 +302,58 @@ io.use((socket, next) => {
     token = signSessionToken(playerId);
   }
 
+  const rawNick =
+    typeof socket.handshake.auth?.nickname === 'string' ? socket.handshake.auth.nickname : '';
+  const cleanNick = sanitizeDisplayText(rawNick, 20);
+  const rawTz =
+    typeof socket.handshake.auth?.timeZone === 'string' ? socket.handshake.auth.timeZone : '';
+  const initialCountry = resolveInitialCountry({
+    cfCountryHeader: socket.handshake.headers['cf-ipcountry'],
+    timeZone: rawTz,
+  });
+
   socket.data.playerId = playerId;
   socket.data.token = token;
-  socket.data.guestName = generateGuestName(playerId);
+  socket.data.guestName = cleanNick || generateGuestName(playerId);
+  socket.data.country = initialCountry;
+  socket.data.timeZone = rawTz;
   socket.data.clientIp = ip;
   ipTracker.add(ip);
   next();
 });
 
 io.on('connection', (socket) => {
-  const { playerId, token, guestName, clientIp } = socket.data as {
+  const sockData = socket.data as {
     playerId: string;
     token: string;
     guestName: string;
+    country: PlayerCountry;
+    timeZone: string;
     clientIp: string;
   };
+  const { playerId, token, guestName, clientIp } = sockData;
 
   playerSockets.set(playerId, socket.id);
-  socket.emit('session_init', { playerId, token, guestName });
-  io.emit('online_count', { count: io.of('/').sockets.size });
+  socket.emit('session_init', { playerId, token, guestName, country: sockData.country });
+  broadcastServerPulse();
+
+  // Enrich public IP country asynchronously (cached, 2s timeout, never blocks connect)
+  void resolvePlayerCountry({
+    ip: clientIp,
+    cfCountryHeader: socket.handshake.headers['cf-ipcountry'],
+    timeZone: sockData.timeZone,
+  }).then((resolved) => {
+    if (!socket.connected) return;
+    if (resolved.countryCode !== sockData.country.countryCode) {
+      sockData.country = resolved;
+      socket.emit('session_init', { playerId, token, guestName, country: resolved });
+      const activeRoom = rooms.getRoomByPlayer(playerId);
+      const activeRole = activeRoom ? rooms.getPlayerRole(activeRoom, playerId) : null;
+      if (activeRoom && activeRole) {
+        activeRoom.state.players[activeRole].country = resolved;
+      }
+    }
+  });
 
   const reconnected = rooms.markReconnected(playerId);
   if (reconnected) {
@@ -274,7 +365,11 @@ io.on('connection', (socket) => {
     }
     socket.emit('match_found', {
       roomId: room.state.roomId,
+      yourName: room.state.players[role].name,
       opponentName: opp.name,
+      yourCountry: room.state.players[role].country ?? sockData.country,
+      opponentCountry: opp.country ?? (room.state.isBot ? BOT_COUNTRY : undefined),
+      sessionScores: room.state.sessionScores ?? { A: 0, B: 0 },
       isBot: room.state.isBot,
       yourRole: role,
       mode: room.state.mode,
@@ -303,8 +398,8 @@ io.on('connection', (socket) => {
     if (parsed.data.preferBot) {
       queue.remove(playerId);
       const room = rooms.createRandomRoom(
-        { playerId, name: guestName },
-        { playerId: `bot-${crypto.randomUUID()}`, name: 'AtlasBot' },
+        { playerId, name: guestName, country: sockData.country },
+        { playerId: `bot-${crypto.randomUUID()}`, name: 'AtlasBot', country: BOT_COUNTRY },
         true,
         parsed.data.gameId,
         parsed.data.format
@@ -314,11 +409,11 @@ io.on('connection', (socket) => {
     }
 
     queue.enqueue(
-      { playerId, name: guestName, socketId: socket.id, gameId: parsed.data.gameId },
+      { playerId, name: guestName, country: sockData.country, socketId: socket.id, gameId: parsed.data.gameId },
       (a, b) => {
         const room = rooms.createRandomRoom(
-          { playerId: a.playerId, name: a.name },
-          { playerId: b.playerId, name: b.name },
+          { playerId: a.playerId, name: a.name, country: a.country },
+          { playerId: b.playerId, name: b.name, country: b.country },
           false,
           a.gameId
         );
@@ -326,8 +421,8 @@ io.on('connection', (socket) => {
       },
       (a) => {
         const room = rooms.createRandomRoom(
-          { playerId: a.playerId, name: a.name },
-          { playerId: `bot-${crypto.randomUUID()}`, name: 'AtlasBot' },
+          { playerId: a.playerId, name: a.name, country: a.country },
+          { playerId: `bot-${crypto.randomUUID()}`, name: 'AtlasBot', country: BOT_COUNTRY },
           true,
           a.gameId
         );
@@ -351,8 +446,8 @@ io.on('connection', (socket) => {
   });
 
   safeOn(socket, 'create_room', async (raw) => {
-    if (!queueLimiter.consume(socket.id)) {
-      socket.emit('error', { code: 'RATE_LIMITED', message: 'Too many room requests' });
+    if (!createRoomLimiter.consume(socket.id)) {
+      socket.emit('error', { code: 'RATE_LIMITED', message: 'Max 5 room creates per minute' });
       return;
     }
     const parsed = ClientEventSchemas.create_room.safeParse(raw);
@@ -368,8 +463,9 @@ io.on('connection', (socket) => {
 
     queue.remove(playerId);
     cleanupStaleRoomForPlayer(playerId);
-    const room = rooms.createFriendRoom(playerId, guestName, parsed.data.format);
+    const room = rooms.createFriendRoom(playerId, guestName, parsed.data.format, sockData.country);
     socket.emit('room_created', { roomCode: room.state.roomCode!, roomId: room.state.roomId });
+    broadcastServerPulse();
   });
 
   safeOn(socket, 'join_room', (raw) => {
@@ -380,7 +476,7 @@ io.on('connection', (socket) => {
     }
     queue.remove(playerId);
     cleanupStaleRoomForPlayer(playerId);
-    const res = rooms.joinFriendRoom(parsed.data.roomCode, playerId, guestName);
+    const res = rooms.joinFriendRoom(parsed.data.roomCode, playerId, guestName, sockData.country);
     if (res.error || !res.room) {
       socket.emit('error', { code: res.error ?? 'JOIN_FAILED', message: 'Could not join room' });
       return;
@@ -462,7 +558,7 @@ io.on('connection', (socket) => {
   });
 
   safeOn(socket, 'send_reaction', (raw) => {
-    if (!moveLimiter.consume(socket.id)) return;
+    if (!reactionLimiter.consume(socket.id)) return;
     const parsed = ClientEventSchemas.send_reaction.safeParse(raw);
     if (!parsed.success) return;
     const room = rooms.getRoom(parsed.data.roomId);
@@ -480,7 +576,10 @@ io.on('connection', (socket) => {
   });
 
   safeOn(socket, 'room:chat', (raw) => {
-    if (!moveLimiter.consume(socket.id)) return;
+    if (!chatLimiter.consume(socket.id)) {
+      socket.emit('error', { code: 'RATE_LIMITED', message: 'Slow down chat messages' });
+      return;
+    }
     const parsed = ClientEventSchemas['room:chat'].safeParse(raw);
     if (!parsed.success) return;
     const room = rooms.getRoom(parsed.data.roomId);
@@ -493,6 +592,7 @@ io.on('connection', (socket) => {
       emitToPlayer(opp.playerId, 'room:chat', {
         from: role,
         senderName: room.state.players[role].name,
+        senderFlag: room.state.players[role].country?.countryFlag ?? '🌍',
         text: parsed.data.text,
         ts: Date.now(),
       });
@@ -500,7 +600,7 @@ io.on('connection', (socket) => {
   });
 
   safeOn(socket, 'room:emote', (raw) => {
-    if (!moveLimiter.consume(socket.id)) return;
+    if (!reactionLimiter.consume(socket.id)) return;
     const parsed = ClientEventSchemas['room:emote'].safeParse(raw);
     if (!parsed.success) return;
     const room = rooms.getRoom(parsed.data.roomId);
@@ -559,11 +659,15 @@ io.on('connection', (socket) => {
     }
     orchestrator.cleanup(room.state.roomId);
     rooms.deleteRoom(room.state.roomId);
+    broadcastServerPulse();
   });
 
   socket.on('disconnect', () => {
     ipTracker.remove(clientIp);
     moveLimiter.clear(socket.id);
+    chatLimiter.clear(socket.id);
+    reactionLimiter.clear(socket.id);
+    createRoomLimiter.clear(socket.id);
     queueLimiter.clear(socket.id);
     queue.remove(playerId);
 
@@ -575,6 +679,7 @@ io.on('connection', (socket) => {
       }
       orchestrator.cleanup(room.state.roomId);
       rooms.deleteRoom(room.state.roomId);
+      broadcastServerPulse();
     });
 
     if (disc) {
@@ -589,7 +694,7 @@ io.on('connection', (socket) => {
     if (playerSockets.get(playerId) === socket.id) {
       playerSockets.delete(playerId);
     }
-    io.emit('online_count', { count: io.of('/').sockets.size });
+    broadcastServerPulse();
   });
 });
 

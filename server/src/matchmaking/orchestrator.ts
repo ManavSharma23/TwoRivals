@@ -483,12 +483,13 @@ export class MatchOrchestrator {
     rt.gameState = initState;
     rt.turnDeadlineMs = this.computeTurnDeadlineMs(gameId, rt.gameState, Date.now());
 
-    const { players, seriesScores } = room.state;
+    const { players, seriesScores, sessionScores } = room.state;
     const seriesProgress = this.buildSeriesProgress(room, rt);
     this.emitToPlayer(players.A.playerId, 'game_start', {
       gameId,
       gameIndex: idx,
       seriesScores,
+      sessionScores: sessionScores ?? { A: 0, B: 0 },
       seriesProgress,
       publicState: engine.maskStateForPlayer(rt.gameState, 'A'),
       deadlineMs: rt.turnDeadlineMs,
@@ -498,6 +499,7 @@ export class MatchOrchestrator {
         gameId,
         gameIndex: idx,
         seriesScores,
+        sessionScores: sessionScores ?? { A: 0, B: 0 },
         seriesProgress,
         publicState: engine.maskStateForPlayer(rt.gameState, 'B'),
         deadlineMs: rt.turnDeadlineMs,
@@ -686,6 +688,11 @@ export class MatchOrchestrator {
     if (room.state.seriesScores.A >= needed) seriesWinner = 'A';
     else if (room.state.seriesScores.B >= needed) seriesWinner = 'B';
 
+    if (seriesWinner) {
+      if (!room.state.sessionScores) room.state.sessionScores = { A: 0, B: 0 };
+      room.state.sessionScores[seriesWinner] += 1;
+    }
+
     const progressBeforePush = this.buildSeriesProgress(room, rt);
     const currentIdx = room.state.currentGameIndex;
     const pickedBy = progressBeforePush.pickedBy[currentIdx] ?? 'decider';
@@ -704,6 +711,7 @@ export class MatchOrchestrator {
       gameId: rt.activeGameId!,
       winner,
       seriesScores: room.state.seriesScores,
+      sessionScores: room.state.sessionScores ?? { A: 0, B: 0 },
       seriesWinner,
       seriesProgress,
       summary,

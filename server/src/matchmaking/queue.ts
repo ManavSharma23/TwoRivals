@@ -1,8 +1,9 @@
-import { GameId } from '@tworivals/shared';
+import { GameId, MatchFormat, PlayerCountry, PlayerRole } from '@tworivals/shared';
 
 export interface QueueEntry {
   playerId: string;
   name: string;
+  country?: PlayerCountry;
   socketId: string;
   joinedAtMs: number;
   gameId?: GameId;

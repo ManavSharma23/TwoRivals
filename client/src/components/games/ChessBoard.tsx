@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Chess, Square } from 'chess.js';
-import { PlayerRole, ReactionId, SeriesProgress, SeriesScores } from '@tworivals/shared';
+import { GAME_METADATA, PlayerRole, ReactionId, SeriesProgress, SeriesScores } from '@tworivals/shared';
 import {
   Flag,
   SlidersHorizontal,
@@ -20,7 +21,7 @@ import {
 import { ChessPieceSet, ChessPieceSvg } from './ChessPieces';
 import { sound } from '../../lib/sound';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
-import { ArenaResultCard, SeriesTrackerStrip, useGameUi } from './GameShell';
+import { SeriesTrackerStrip, useGameUi } from './GameShell';
 import type { ChatMessage } from '../RivalChatDock';
 
 type BoardThemeId = 'obsidian' | 'walnut' | 'emerald' | 'slate';
@@ -272,7 +273,11 @@ export function ChessBoard({
   state,
   yourRole,
   opponentName = 'AtlasBot',
+  seriesScores,
   seriesProgress,
+  seriesWinner = null,
+  lastGameWinner = null,
+  onNextSeriesGame,
   opponentStatus,
   isBot = false,
   muted = false,
@@ -312,6 +317,9 @@ export function ChessBoard({
   opponentName?: string;
   seriesScores?: SeriesScores;
   seriesProgress?: SeriesProgress | null;
+  seriesWinner?: PlayerRole | null;
+  lastGameWinner?: PlayerRole | 'draw' | null;
+  onNextSeriesGame?: () => void;
   opponentStatus?: { status: 'active' | 'reconnecting' | 'left'; graceSec?: number };
   isBot?: boolean;
   muted?: boolean;
@@ -930,7 +938,7 @@ export function ChessBoard({
   const activeViewPly = viewPly ?? moves.length;
   const incSec = Math.round((state.timeControl?.incMs ?? 1000) / 1000);
   const showInlineResult = Boolean(isResult && winInfo && !dismissedEndModal);
-  const { sentReaction: arenaSentReaction } = useGameUi();
+  const { sentReaction: arenaSentReaction, rematchVotes = [] } = useGameUi();
   const timeControlLabel = `${state.timeControl?.label ?? '2+1'} Blitz`;
 
   const topPillText = state.winner
@@ -1608,89 +1616,6 @@ export function ChessBoard({
         {/* RIGHT COLUMN: MODERN GLASS SETTINGS DRAWER + 2-COL MOVE SHEET + NAV BAR */}
         <aside className="order-3 flex flex-col gap-3 min-h-0">
           <div className="flex-1 min-h-[280px] lg:min-h-0 rounded-2xl bg-[#121817] border border-white/10 p-3.5 flex flex-col gap-3 overflow-hidden shadow-xl">
-            {showInlineResult ? (
-              (() => {
-                const iWon = state.winner === yourRole;
-                const isDraw = state.winner === 'draw';
-                const myColorLabel = myColor === 'w' ? 'White' : 'Black';
-                const oppColorLabel = myColor === 'w' ? 'Black' : 'White';
-                const headline =
-                  state.endReason === 'checkmate'
-                    ? 'Checkmate!'
-                    : iWon
-                      ? 'You Win!'
-                      : isDraw
-                        ? 'Draw'
-                        : 'You Lose';
-                const subtitle = isDraw
-                  ? winInfo?.reason || 'Game drawn'
-                  : iWon
-                    ? `You win as ${myColorLabel} · Accuracy ${accuracyStats.accuracy}%`
-                    : `${opponentName} wins as ${oppColorLabel}`;
-                const lastSan = moves[moves.length - 1] ?? '—';
-                const moveNum = Math.ceil(moves.length / 2);
-                const finalMoveText =
-                  moves.length > 0 ? `${moveNum}. ${lastSan}` : winInfo?.reason ?? 'Match complete';
-
-                return (
-                  <div className="overflow-y-auto flex-1 pr-0.5">
-                    <ArenaResultCard
-                      headline={headline}
-                      outcome={isDraw ? 'draw' : iWon ? 'win' : 'loss'}
-                      subtitle={subtitle}
-                      statLabel="Final move"
-                      statValue={finalMoveText}
-                      yourValue={formatClock(myClockMs)}
-                      oppValue={formatClock(oppClockMs)}
-                      opponentName={opponentName}
-                      canRematch={isBotMatch}
-                      onRematch={() =>
-                        onMove({ action: 'restart', playerColor: myColor === 'w' ? 'b' : 'w' })
-                      }
-                      onReview={() => {
-                        setDismissedEndModal(true);
-                        setShowEvalBar(true);
-                        if (moves.length > 0) setViewPly(moves.length);
-                      }}
-                      onNewGame={onLeave}
-                      extra={
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const pgnMoves = movePairs
-                              .map((p) => `${p.num}. ${p.white ?? ''}${p.black ? ` ${p.black}` : ''}`)
-                              .join(' ');
-                            const pgn = `[Event "TwoRivals ${timeControlLabel}"]\n[Result "${
-                              isDraw
-                                ? '1/2-1/2'
-                                : iWon
-                                  ? myColor === 'w'
-                                    ? '1-0'
-                                    : '0-1'
-                                  : myColor === 'w'
-                                    ? '0-1'
-                                    : '1-0'
-                            }"]\n\n${pgnMoves}`;
-                            navigator.clipboard?.writeText(pgn);
-                            setCopiedPgn(true);
-                            setTimeout(() => setCopiedPgn(false), 2000);
-                          }}
-                          className="w-full py-1.5 rounded-[10px] bg-[#101413] hover:bg-[#19201E] border border-[#222A28] text-[11px] font-semibold text-[#8C9895] hover:text-[#F3F6F5] flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
-                        >
-                          {copiedPgn ? (
-                            <Check className="w-3.5 h-3.5 text-[#32E6C5]" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                          {copiedPgn ? 'Copied PGN' : 'Copy PGN'}
-                        </button>
-                      }
-                    />
-                  </div>
-                );
-              })()
-            ) : (
-              <>
                 {/* Segmented Pill Tabs: Moves | Rival chat */}
                 <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#0D1211] border border-white/[0.06] shrink-0">
                   <button
@@ -2093,8 +2018,6 @@ export function ChessBoard({
                     </button>
                   </div>
                 )}
-              </>
-            )}
           </div>
 
           {/* QUICK EMOTES STRIP */}
@@ -2196,6 +2119,402 @@ export function ChessBoard({
           <ChessPieceSvg code={dragState.code} pieceSet={pieceSet} />
         </div>
       )}
+
+      {/* FULL-VIEWPORT SPLIT-SCREEN CHESS RESULT OVERLAY */}
+      {showInlineResult &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          (() => {
+            const iWon = state.winner === yourRole;
+            const isDraw = state.winner === 'draw';
+            const fullMovesPlayed = Math.max(moves.length > 0 ? Math.ceil(moves.length / 2) : 0, 0);
+            const rawYourScore = seriesScores?.[yourRole] ?? 0;
+            const rawOppScore = seriesScores?.[oppRole] ?? 0;
+            const displayYourScore =
+              rawYourScore === 0 && rawOppScore === 0 && iWon ? 1 : rawYourScore;
+            const displayOppScore =
+              rawYourScore === 0 && rawOppScore === 0 && !iWon && !isDraw ? 1 : rawOppScore;
+            const matSigned =
+              myAdv > 0 ? `+${myAdv}` : oppAdv > 0 ? `-${oppAdv}` : '0';
+            const matLabel =
+              myAdv > 0
+                ? 'material ahead'
+                : oppAdv > 0
+                  ? 'material behind'
+                  : 'material even';
+
+            const headline = iWon ? 'Victory' : isDraw ? 'Draw' : 'Defeat';
+            const headlineClass = iWon
+              ? 'bg-gradient-to-r from-[#E6FFFA] via-[#7BF5DC] to-[#32E6C5]'
+              : isDraw
+                ? 'bg-gradient-to-r from-[#FFF8E6] via-[#F5C563] to-[#E8A838]'
+                : 'bg-gradient-to-r from-[#FFE8E6] via-[#F98B80] to-[#F26457]';
+
+            const subtitle =
+              state.endReason === 'checkmate'
+                ? iWon
+                  ? `Checkmate. You beat ${opponentName} in ${fullMovesPlayed} ${fullMovesPlayed === 1 ? 'move' : 'moves'}.`
+                  : `Checkmate. ${opponentName} won in ${fullMovesPlayed} ${fullMovesPlayed === 1 ? 'move' : 'moves'}.`
+                : isDraw
+                  ? `${winInfo?.reason ? `Draw ${winInfo.reason}` : 'Game ended in a draw'} after ${fullMovesPlayed} ${fullMovesPlayed === 1 ? 'move' : 'moves'}.`
+                  : iWon
+                    ? `${winInfo?.reason ?? 'You won'} against ${opponentName} in ${fullMovesPlayed} ${fullMovesPlayed === 1 ? 'move' : 'moves'}.`
+                    : `${winInfo?.reason ?? `${opponentName} won`} in ${fullMovesPlayed} ${fullMovesPlayed === 1 ? 'move' : 'moves'}.`;
+
+            const isOngoingSeries =
+              Boolean(seriesProgress?.isDraftSeries) &&
+              !seriesWinner &&
+              Boolean(onNextSeriesGame);
+            const nextSeriesGameId = seriesProgress
+              ? lastGameWinner === 'draw'
+                ? seriesProgress.selectedGames[seriesProgress.currentGameIndex]
+                : seriesProgress.selectedGames[seriesProgress.currentGameIndex + 1]
+              : undefined;
+            const nextSeriesName = nextSeriesGameId ? GAME_METADATA[nextSeriesGameId].name : 'Next Game';
+
+            const myInitial = 'Y';
+            const oppInitial = (opponentName?.trim()[0] ?? 'A').toUpperCase();
+            const liveBoardChess = new Chess(state.fen);
+            const liveBoardMatrix = liveBoardChess.board();
+            const liveCheckedSq = (() => {
+              if (!liveBoardChess.inCheck()) return null;
+              const tc = liveBoardChess.turn();
+              for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                  const p = liveBoardMatrix[r][c];
+                  if (p && p.type === 'k' && p.color === tc) {
+                    return `${files[c]}${8 - r}`;
+                  }
+                }
+              }
+              return null;
+            })();
+            const myHasVoted = rematchVotes.includes(yourRole);
+
+            const confettiPieces =
+              iWon && !reducedMotion
+                ? Array.from({ length: 34 }, (_, idx) => {
+                    const leftPct = (idx * 29 + 7) % 98;
+                    const delay = ((idx * 17) % 24) * 0.08;
+                    const dur = 2.4 + (idx % 5) * 0.35;
+                    const colors = ['#32E6C5', '#E8A838', '#F3F6F5', '#38BDF8', '#F26457'];
+                    return {
+                      leftPct,
+                      delay,
+                      dur,
+                      color: colors[idx % colors.length],
+                      w: idx % 3 === 0 ? 7 : 5,
+                      h: idx % 2 === 0 ? 12 : 8,
+                    };
+                  })
+                : [];
+
+            return (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Chess match result: ${headline}`}
+                className="fixed inset-0 z-[90] bg-[#070B0A]/96 backdrop-blur-md text-[#F3F6F5] font-inter overflow-y-auto flex flex-col justify-between"
+                style={{
+                  backgroundImage: iWon
+                    ? 'radial-gradient(circle at 72% 48%, rgba(50, 230, 197, 0.16), transparent 52%), radial-gradient(circle at 22% 35%, rgba(50, 230, 197, 0.07), transparent 45%)'
+                    : isDraw
+                      ? 'radial-gradient(circle at 72% 48%, rgba(232, 168, 56, 0.14), transparent 52%)'
+                      : 'radial-gradient(circle at 72% 48%, rgba(242, 100, 87, 0.14), transparent 52%)',
+                }}
+              >
+                {/* Confetti Rain */}
+                {confettiPieces.length > 0 && (
+                  <div className="pointer-events-none fixed inset-0 overflow-hidden z-0" aria-hidden="true">
+                    {confettiPieces.map((c, idx) => (
+                      <span
+                        key={idx}
+                        className="animate-rps-confetti absolute -top-4 rounded-[2px] opacity-85"
+                        style={
+                          {
+                            left: `${c.leftPct}%`,
+                            width: `${c.w}px`,
+                            height: `${c.h}px`,
+                            backgroundColor: c.color,
+                            '--cd': `${c.dur}s`,
+                            '--cdel': `${c.delay}s`,
+                          } as React.CSSProperties
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <div className="relative z-10 w-full max-w-[1280px] mx-auto px-6 sm:px-10 py-6 sm:py-8 flex-1 flex flex-col justify-center gap-8">
+                  {/* Top-Left Wordmark */}
+                  <div className="font-grotesk text-xl font-black tracking-tight">
+                    <span className="text-[#F5A623]">Two</span>
+                    <span className="text-[#32E6C5]">Rivals</span>
+                  </div>
+
+                  {/* Main Split Content */}
+                  <div className="grid grid-cols-1 lg:grid-cols-[1.02fr_1fr] items-center gap-10 lg:gap-14">
+                    {/* LEFT SUMMARY COLUMN */}
+                    <div className="space-y-6">
+                      <div>
+                        <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#102320] border border-[#246E61] text-xs font-bold text-[#32E6C5]">
+                          {timeControlLabel}
+                        </span>
+                      </div>
+
+                      <div className="space-y-2">
+                        <h1
+                          className={`font-grotesk text-6xl sm:text-7xl lg:text-[84px] font-black leading-[0.95] tracking-tight bg-clip-text text-transparent ${headlineClass}`}
+                        >
+                          {headline}
+                        </h1>
+                        <p className="text-sm sm:text-base text-[#9AA6A3] font-medium">
+                          {subtitle}
+                        </p>
+                      </div>
+
+                      {/* Scoreboard Row */}
+                      <div className="flex items-center gap-3.5 pt-1">
+                        <div className="inline-flex items-center gap-2.5">
+                          <span className="w-8 h-8 rounded-lg bg-[#32E6C5] text-[#071311] font-black text-sm flex items-center justify-center shadow-sm">
+                            {myInitial}
+                          </span>
+                          <span className="text-sm font-bold text-[#DCE5E2]">You</span>
+                        </div>
+
+                        <div className="px-2 text-2xl sm:text-3xl font-black font-mono tabular-nums tracking-wider text-[#F3F6F5]">
+                          {displayYourScore} <span className="text-[#8C9895] mx-0.5">-</span> {displayOppScore}
+                        </div>
+
+                        <div className="inline-flex items-center gap-2.5">
+                          <span className="w-8 h-8 rounded-lg bg-[#A57A39] text-[#0F0B04] font-black text-sm flex items-center justify-center shadow-sm">
+                            {oppInitial}
+                          </span>
+                          <span className="text-sm font-semibold text-[#8C9895]">{opponentName}</span>
+                        </div>
+                      </div>
+
+                      {/* 3-Column Match Metrics */}
+                      <div className="grid grid-cols-3 gap-4 border-y border-white/10 py-5 max-w-md">
+                        <div>
+                          <div className="font-mono text-2xl sm:text-3xl font-black text-[#F3F6F5] tabular-nums">
+                            {fullMovesPlayed}
+                          </div>
+                          <div className="text-[11px] text-[#8C9895] mt-0.5">
+                            moves played
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-mono text-2xl sm:text-3xl font-black text-[#F3F6F5] tabular-nums">
+                            {formatClock(myClockMs)}
+                          </div>
+                          <div className="text-[11px] text-[#8C9895] mt-0.5">
+                            left on your clock
+                          </div>
+                        </div>
+                        <div>
+                          <div
+                            className={`font-mono text-2xl sm:text-3xl font-black tabular-nums ${
+                              myAdv > 0
+                                ? 'text-[#32E6C5]'
+                                : oppAdv > 0
+                                  ? 'text-[#F26457]'
+                                  : 'text-[#F3F6F5]'
+                            }`}
+                          >
+                            {matSigned}
+                          </div>
+                          <div className="text-[11px] text-[#8C9895] mt-0.5">{matLabel}</div>
+                        </div>
+                      </div>
+
+                      {/* Primary Action Buttons */}
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        {isOngoingSeries ? (
+                          <button
+                            type="button"
+                            onClick={onNextSeriesGame}
+                            className="h-11 px-6 rounded-xl bg-[#32E6C5] hover:bg-[#4FF0D4] text-[#071411] font-extrabold text-sm shadow-[0_0_24px_rgba(50,230,197,0.45)] transition-all cursor-pointer"
+                          >
+                            {lastGameWinner === 'draw'
+                              ? `Replay ${nextSeriesName}`
+                              : `Next Game: ${nextSeriesName} →`}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDismissedEndModal(true);
+                              onMove({ action: 'restart', playerColor: myColor === 'w' ? 'b' : 'w' });
+                            }}
+                            disabled={!isBotMatch && myHasVoted}
+                            className="h-11 px-7 rounded-xl bg-[#32E6C5] hover:bg-[#4FF0D4] disabled:opacity-60 text-[#071411] font-extrabold text-sm shadow-[0_0_24px_rgba(50,230,197,0.45)] transition-all cursor-pointer"
+                          >
+                            {isBotMatch
+                              ? 'Rematch'
+                              : myHasVoted
+                                ? `Waiting (${rematchVotes.length}/2)`
+                                : 'Rematch'}
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDismissedEndModal(true);
+                            setShowEvalBar(true);
+                            if (moves.length > 0) setViewPly(moves.length);
+                          }}
+                          className="h-11 px-6 rounded-xl bg-[#121817] hover:bg-[#1B2422] border border-white/15 text-[#F3F6F5] font-semibold text-sm transition-colors cursor-pointer"
+                        >
+                          Review board
+                        </button>
+
+                        {onLeave && (
+                          <button
+                            type="button"
+                            onClick={onLeave}
+                            className="h-11 px-6 rounded-xl bg-[#121817] hover:bg-[#1B2422] border border-white/15 text-[#DCE5E2] font-semibold text-sm transition-colors cursor-pointer"
+                          >
+                            New game
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const pgnMoves = movePairs
+                              .map((p) => `${p.num}. ${p.white ?? ''}${p.black ? ` ${p.black}` : ''}`)
+                              .join(' ');
+                            const pgn = `[Event "TwoRivals ${timeControlLabel}"]\n[Result "${
+                              isDraw
+                                ? '1/2-1/2'
+                                : iWon
+                                  ? myColor === 'w'
+                                    ? '1-0'
+                                    : '0-1'
+                                  : myColor === 'w'
+                                    ? '0-1'
+                                    : '1-0'
+                            }"]\n\n${pgnMoves}`;
+                            navigator.clipboard?.writeText(pgn);
+                            setCopiedPgn(true);
+                            setTimeout(() => setCopiedPgn(false), 2000);
+                          }}
+                          className="h-11 px-3.5 rounded-xl bg-transparent hover:bg-white/[0.05] border border-white/10 text-[#8C9895] hover:text-[#F3F6F5] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          {copiedPgn ? (
+                            <Check className="w-3.5 h-3.5 text-[#32E6C5]" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>{copiedPgn ? 'Copied PGN' : 'Copy PGN'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* RIGHT FINAL BOARD SNAPSHOT */}
+                    <div className="flex flex-col items-center gap-3.5">
+                      <div className="w-full max-w-[440px] aspect-square rounded-2xl p-2 bg-[#101615] ring-1 ring-white/15 shadow-[0_28px_80px_rgba(0,0,0,0.75)]">
+                        <div className="w-full h-full rounded-xl overflow-hidden grid grid-cols-8 grid-rows-8">
+                          {rowIndices.map((r) =>
+                            colIndices.map((c) => {
+                              const sq = `${files[c]}${8 - r}`;
+                              const isLightSq = (r + c) % 2 === 0;
+                              const piece = liveBoardMatrix[r][c];
+                              const pieceCode = piece
+                                ? `${piece.color}${piece.type.toUpperCase()}`
+                                : null;
+                              const isLastFrom = state.lastMove?.from === sq;
+                              const isLastTo = state.lastMove?.to === sq;
+                              const isChecked = liveCheckedSq === sq;
+                              return (
+                                <div
+                                  key={sq}
+                                  className="relative flex items-center justify-center"
+                                  style={{
+                                    backgroundColor: isLightSq ? theme.lightHex : theme.darkHex,
+                                  }}
+                                >
+                                  {isLastTo && !isChecked && (
+                                    <div
+                                      className={`absolute inset-0 ${
+                                        iWon
+                                          ? 'bg-[#32E6C5]/75'
+                                          : 'bg-[#D9C64F]/55'
+                                      }`}
+                                    />
+                                  )}
+                                  {isLastFrom && (
+                                    <div className="absolute inset-0 bg-[#D9C64F]/45" />
+                                  )}
+                                  {isChecked && (
+                                    <div
+                                      className="absolute inset-0 bg-[#F26457]/80"
+                                      style={{
+                                        boxShadow: 'inset 0 0 14px rgba(255, 60, 48, 0.95)',
+                                      }}
+                                    />
+                                  )}
+                                  {pieceCode && (
+                                    <div
+                                      className={`relative z-10 w-[82%] h-[82%] ${
+                                        isChecked && liveBoardChess.isCheckmate()
+                                          ? '-rotate-12'
+                                          : ''
+                                      }`}
+                                    >
+                                      <ChessPieceSvg code={pieceCode} pieceSet={pieceSet} />
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Compact Final Move Notation Strip */}
+                      {movePairs.length > 0 && (
+                        <div className="max-w-[440px] w-full flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-mono text-[#8C9895]">
+                          {movePairs.slice(-5).map((p, idx, arr) => {
+                            const isLastPair = idx === arr.length - 1;
+                            const lastIsBlack = Boolean(p.black);
+                            return (
+                              <span key={p.num} className="inline-flex items-center gap-1">
+                                <span
+                                  className={
+                                    isLastPair && !lastIsBlack
+                                      ? 'text-[#32E6C5] font-bold'
+                                      : 'text-[#C6D1CE]'
+                                  }
+                                >
+                                  {p.num}.{p.white}
+                                </span>
+                                {p.black && (
+                                  <span
+                                    className={
+                                      isLastPair
+                                        ? 'text-[#32E6C5] font-bold'
+                                        : 'text-[#9AA6A3]'
+                                    }
+                                  >
+                                    {p.black}
+                                  </span>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })(),
+          document.body
+        )}
     </div>
   );
 }

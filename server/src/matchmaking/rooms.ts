@@ -151,7 +151,7 @@ export class RoomManager {
     }
     room.reconnectTimers[role] = setTimeout(() => {
       onGraceExpired(room, role);
-    }, 20_000);
+    }, 3_000);
 
     return { room, role };
   }

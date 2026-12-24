@@ -195,16 +195,42 @@ function emitToPlayer(playerId: string, event: string, payload: unknown): void {
   }
 }
 
+function awardForfeitAndCloseRoom(
+  room: ReturnType<typeof rooms.getRoom>,
+  disconnectedRole: 'A' | 'B'
+): void {
+  if (!room) return;
+  const oppRole = disconnectedRole === 'A' ? 'B' : 'A';
+  const opp = room.state.players[oppRole];
+  const disconnectedName = room.state.players[disconnectedRole].name || 'Opponent';
+
+  orchestrator.cleanup(room.state.roomId);
+
+  if (!room.state.isBot && opp.playerId) {
+    emitToPlayer(opp.playerId, 'opponent_disconnected', {
+      winner: oppRole,
+      disconnectedPlayerName: disconnectedName,
+      winReason: 'opponent_disconnected',
+      message: `${disconnectedName} disconnected — Victory by forfeit`,
+    });
+    emitToPlayer(opp.playerId, 'opponent_status', {
+      status: 'left',
+      winner: oppRole,
+      disconnectedPlayerName: disconnectedName,
+    });
+  }
+
+  rooms.deleteRoom(room.state.roomId);
+  broadcastServerPulse();
+}
+
 function cleanupStaleRoomForPlayer(pid: string): void {
   const staleRoom = rooms.getRoomByPlayer(pid);
   if (!staleRoom) return;
   const staleRole = rooms.getPlayerRole(staleRoom, pid);
   if (staleRole) {
-    const oppRole = staleRole === 'A' ? 'B' : 'A';
-    const opp = staleRoom.state.players[oppRole];
-    if (!staleRoom.state.isBot && opp.playerId) {
-      emitToPlayer(opp.playerId, 'opponent_status', { status: 'left', winner: oppRole });
-    }
+    awardForfeitAndCloseRoom(staleRoom, staleRole);
+    return;
   }
   orchestrator.cleanup(staleRoom.state.roomId);
   rooms.deleteRoom(staleRoom.state.roomId);
@@ -652,14 +678,7 @@ io.on('connection', (socket) => {
     if (!room) return;
     const role = rooms.getPlayerRole(room, playerId);
     if (!role) return;
-    const oppRole = role === 'A' ? 'B' : 'A';
-    const opp = room.state.players[oppRole];
-    if (!room.state.isBot && opp.playerId) {
-      emitToPlayer(opp.playerId, 'opponent_status', { status: 'left', winner: oppRole });
-    }
-    orchestrator.cleanup(room.state.roomId);
-    rooms.deleteRoom(room.state.roomId);
-    broadcastServerPulse();
+    awardForfeitAndCloseRoom(room, role);
   });
 
   socket.on('disconnect', () => {
@@ -672,14 +691,7 @@ io.on('connection', (socket) => {
     queue.remove(playerId);
 
     const disc = rooms.markDisconnected(playerId, (room, role) => {
-      const oppRole = role === 'A' ? 'B' : 'A';
-      const opp = room.state.players[oppRole];
-      if (!room.state.isBot && opp.playerId) {
-        emitToPlayer(opp.playerId, 'opponent_status', { status: 'left', winner: oppRole });
-      }
-      orchestrator.cleanup(room.state.roomId);
-      rooms.deleteRoom(room.state.roomId);
-      broadcastServerPulse();
+      awardForfeitAndCloseRoom(room, role);
     });
 
     if (disc) {
@@ -687,7 +699,15 @@ io.on('connection', (socket) => {
       const oppRole = role === 'A' ? 'B' : 'A';
       const opp = room.state.players[oppRole];
       if (!room.state.isBot && opp.playerId) {
-        emitToPlayer(opp.playerId, 'opponent_status', { status: 'reconnecting', graceRemainingSec: 20 });
+        const disconnectedName = room.state.players[role].name || 'Opponent';
+        emitToPlayer(opp.playerId, 'opponent_reconnecting', {
+          graceSec: 3,
+          disconnectedPlayerName: disconnectedName,
+        });
+        emitToPlayer(opp.playerId, 'opponent_status', {
+          status: 'reconnecting',
+          graceRemainingSec: 3,
+        });
       }
     }
 

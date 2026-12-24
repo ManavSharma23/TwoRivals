@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { ALL_GAME_IDS } from './types.js';
 
+/** Strip control chars and HTML angle brackets for safe plain-text display */
+export function sanitizeDisplayText(raw: string, maxLen: number): string {
+  return raw
+    .replace(/[\u0000-\u001F\u007F<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
 export const GameIdSchema = z.enum(ALL_GAME_IDS);
 export const MatchFormatSchema = z.enum(['bo1', 'bo3', 'bo5']);
 export const ReactionIdSchema = z.enum(['gg', 'nice', 'close', 'wow', 'rematch']);
@@ -71,12 +80,18 @@ export const SeriesSimOutcomeSchema = z.object({
 
 export const RoomChatSchema = z.object({
   roomId: z.string().uuid(),
-  text: z.string().trim().min(1).max(160),
+  text: z
+    .string()
+    .transform((s) => sanitizeDisplayText(s, 200))
+    .refine((s) => s.length >= 1, 'Empty message'),
 });
 
 export const RoomEmoteSchema = z.object({
   roomId: z.string().uuid(),
-  emote: z.string().trim().min(1).max(16),
+  emote: z
+    .string()
+    .transform((s) => sanitizeDisplayText(s, 16))
+    .refine((s) => s.length >= 1, 'Empty emote'),
 });
 
 export const ClientEventSchemas = {

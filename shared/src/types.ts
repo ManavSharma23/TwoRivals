@@ -74,16 +74,23 @@ export interface SeriesScores {
   B: number;
 }
 
+export interface PlayerCountry {
+  countryCode: string;
+  countryName: string;
+  countryFlag: string;
+}
+
 export interface RoomState {
   roomId: string;
   roomCode?: string;
   mode: 'random' | 'friend';
   isBot: boolean;
   players: {
-    A: { playerId: string; name: string; connected: boolean };
-    B: { playerId: string; name: string; connected: boolean };
+    A: { playerId: string; name: string; connected: boolean; country?: PlayerCountry };
+    B: { playerId: string; name: string; connected: boolean; country?: PlayerCountry };
   };
   seriesScores: SeriesScores;
+  sessionScores?: SeriesScores;
   currentGameIndex: number;
 }
 

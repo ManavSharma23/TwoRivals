@@ -18,10 +18,13 @@ export function saveToken(token: string): void {
   }
 }
 
-const serverUrl = import.meta.env.VITE_SERVER_URL || '';
+const serverUrl =
+  import.meta.env.VITE_SERVER_URL ||
+  (typeof window !== 'undefined' ? window.location.origin : '');
 
 export const socket: Socket = io(serverUrl, {
   autoConnect: false,
+  transports: ['websocket', 'polling'],
   auth: (cb) => {
     cb({ token: getSavedToken() });
   },

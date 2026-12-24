@@ -29,6 +29,10 @@ interface MatchInfo {
 
 export default function App() {
   const [guestName, setGuestName] = useState<string>('Connecting...');
+  const [connState, setConnState] = useState<'connecting' | 'connected' | 'reconnecting'>(() =>
+    socket.connected ? 'connected' : 'connecting'
+  );
+  const [slowWakeUp, setSlowWakeUp] = useState(false);
   const [onlineCount, setOnlineCount] = useState<number>(0);
   const [queueWaiting, setQueueWaiting] = useState(false);
   const [queueElapsed, setQueueElapsed] = useState(0);
@@ -95,7 +99,25 @@ export default function App() {
   }, [opponentStatus.status]);
 
   useEffect(() => {
+    if (connState === 'connected') {
+      setSlowWakeUp(false);
+      return;
+    }
+    const id = window.setTimeout(() => setSlowWakeUp(true), 4000);
+    return () => window.clearTimeout(id);
+  }, [connState]);
+
+  useEffect(() => {
     socket.connect();
+
+    socket.on('connect', () => {
+      setConnState('connected');
+      setSlowWakeUp(false);
+    });
+
+    socket.on('disconnect', () => {
+      setConnState('reconnecting');
+    });
 
     socket.on('session_init', (data: { playerId: string; token: string; guestName: string }) => {
       saveToken(data.token);
@@ -275,7 +297,37 @@ export default function App() {
         : 'lobby';
 
   return (
-    <AnimatePresence mode="wait">
+    <>
+      <AnimatePresence>
+        {connState !== 'connected' && (
+          <motion.div
+            key="server-conn-banner"
+            initial={{ opacity: 0, y: -14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -14 }}
+            transition={{ duration: 0.2 }}
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none fixed top-3 left-1/2 -translate-x-1/2 z-[200] px-4 py-2 rounded-full bg-[#101816]/95 backdrop-blur-md border border-[#246E61]/80 shadow-xl flex items-center gap-2.5 text-xs font-semibold text-[#F3F6F5] max-w-[92vw]"
+          >
+            <span
+              className="w-3.5 h-3.5 rounded-full border-2 border-[#32E6C5]/30 border-t-[#32E6C5] animate-spin shrink-0"
+              aria-hidden="true"
+            />
+            <span className="truncate">
+              {connState === 'reconnecting'
+                ? slowWakeUp
+                  ? 'Reconnecting — waking up free game server...'
+                  : 'Reconnecting...'
+                : slowWakeUp
+                  ? 'Waking up free game server — first load can take ~30 seconds...'
+                  : 'Connecting to TwoRivals server...'}
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence mode="wait">
       {botDraftFlow && (!match || !activeGame) ? (
         <motion.div
           key={viewKey}
@@ -534,5 +586,6 @@ export default function App() {
         </motion.div>
       )}
     </AnimatePresence>
+    </>
   );
 }

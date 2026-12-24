@@ -154,9 +154,23 @@ export function LobbyPage({
   errorMsg,
 }: LobbyPageProps) {
   const [format, setFormat] = useState<MatchFormat>('bo3');
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(() => {
+    try {
+      const code = new URLSearchParams(window.location.search).get('room') ?? '';
+      return code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    } catch {
+      return '';
+    }
+  });
   const [copied, setCopied] = useState(false);
-  const [friendModalOpen, setFriendModalOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [friendModalOpen, setFriendModalOpen] = useState(() => {
+    try {
+      return Boolean(new URLSearchParams(window.location.search).get('room'));
+    } catch {
+      return false;
+    }
+  });
 
   const showFriendModal = friendModalOpen || Boolean(createdRoomCode);
 
@@ -166,6 +180,15 @@ export function LobbyPage({
     sound.click();
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
+  };
+
+  const copyInviteLink = () => {
+    if (!createdRoomCode || typeof window === 'undefined') return;
+    const url = `${window.location.origin}/?room=${createdRoomCode}`;
+    navigator.clipboard.writeText(url);
+    sound.click();
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
   };
 
   const scrollToSection = (id: string) => {
@@ -490,6 +513,14 @@ export function LobbyPage({
                     </button>
                   </div>
                   <p className="text-xs text-[#8C9895]">Waiting for your friend to join…</p>
+                  <button
+                    type="button"
+                    onClick={copyInviteLink}
+                    className={`mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#102320] border border-[#246E61] hover:border-[#32E6C5] text-xs font-bold text-[#32E6C5] cursor-pointer ${focusRing}`}
+                  >
+                    {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedLink ? 'Invite Link Copied!' : 'Copy Invite Link'}</span>
+                  </button>
                 </div>
               ) : (
                 <div className="flex gap-2">

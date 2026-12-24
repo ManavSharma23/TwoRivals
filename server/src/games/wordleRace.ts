@@ -30,6 +30,7 @@ export interface WordleRaceState {
   target: string;
   guesses: { A: WordleGuess[]; B: WordleGuess[] };
   hints?: Partial<Record<PlayerRole, { index: number; letter: string }>>;
+  clockStarted?: boolean;
   matchDeadlineMs: number;
   difficulty: WordleDifficulty;
   winner: PlayerRole | 'draw' | null;
@@ -40,6 +41,7 @@ export interface WordleRacePublicState {
   myGuesses: WordleGuess[];
   oppEvals: TileState[][];
   myHint?: { index: number; letter: string } | null;
+  clockStarted?: boolean;
   matchDeadlineMs: number;
   difficulty: WordleDifficulty;
   winner: PlayerRole | 'draw' | null;
@@ -57,6 +59,7 @@ const ActionMoveSchema = z.discriminatedUnion('action', [
     action: z.literal('restart'),
     difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
   }),
+  z.object({ action: z.literal('start_clock') }),
   z.object({ action: z.literal('hint') }),
   z.object({ action: z.literal('round_timeout') }),
   z.object({ action: z.literal('timeout') }),
@@ -150,6 +153,7 @@ function createInitialState(
     target,
     guesses: { A: [], B: [] },
     hints: {},
+    clockStarted: false,
     matchDeadlineMs: nowMs + MATCH_DURATION_MS,
     difficulty,
     winner: null,
@@ -177,6 +181,21 @@ export const wordleRaceEngine: GameEngine<
         );
         return { state: next, valid: true, nextTurn: 'both' };
       }
+      if (parsed.data.action === 'start_clock') {
+        if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
+        if (state.clockStarted || state.guesses.A.length > 0 || state.guesses.B.length > 0) {
+          return { state: { ...state, clockStarted: true }, valid: true, nextTurn: 'both' };
+        }
+        return {
+          state: {
+            ...state,
+            clockStarted: true,
+            matchDeadlineMs: nowMs + MATCH_DURATION_MS,
+          },
+          valid: true,
+          nextTurn: 'both',
+        };
+      }
       if (parsed.data.action === 'hint') {
         if (state.winner) return { state, valid: false, error: 'GAME_OVER' };
         const existing = state.hints ?? {};
@@ -193,6 +212,7 @@ export const wordleRaceEngine: GameEngine<
         return {
           state: {
             ...state,
+            clockStarted: true,
             matchDeadlineMs: newDeadline,
             hints: { ...existing, [player]: { index: chosenIdx, letter: state.target[chosenIdx] } },
           },
@@ -238,7 +258,7 @@ export const wordleRaceEngine: GameEngine<
     const evals = evaluateGuess(word, state.target);
     const myGuesses = [...state.guesses[player], { word, evals }];
     const guesses = { ...state.guesses, [player]: myGuesses };
-    const updated = { ...state, guesses };
+    const updated = { ...state, clockStarted: true, guesses };
 
     // 1. First to solve wins immediately
     if (word === state.target) {
@@ -274,6 +294,7 @@ export const wordleRaceEngine: GameEngine<
       myGuesses: state.guesses[player],
       oppEvals: state.guesses[opp].map((g) => g.evals),
       myHint: state.hints?.[player] ?? null,
+      clockStarted: Boolean(state.clockStarted),
       matchDeadlineMs: state.matchDeadlineMs,
       difficulty: state.difficulty,
       winner: state.winner,

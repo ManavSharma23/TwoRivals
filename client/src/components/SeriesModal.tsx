@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { GAME_METADATA, PlayerRole, SeriesProgress, SeriesScores } from '@tworivals/shared';
 import { Trophy, RotateCcw, Swords, Check, X, Share2 } from 'lucide-react';
 import { soundEngine } from '../lib/soundEngine';
+import { OdometerNumber, ParticlePortrait, VenomButton } from './MotionPrimitives';
 
 export function SeriesModal({
   seriesWinner,
@@ -123,15 +124,15 @@ export function SeriesModal({
           </div>
         )}
 
-        <div
-          className={`relative w-14 h-14 rounded-2xl flex items-center justify-center mx-auto border ${
-            won
-              ? 'bg-[#102320] border-[#246E61] text-[#32E6C5]'
-              : 'bg-[#251312] border-[#F26457]/50 text-[#F26457]'
-          }`}
-        >
-          <Trophy className="w-7 h-7" />
-        </div>
+        {won ? (
+          <div className="flex justify-center -mt-2">
+            <ParticlePortrait width={210} height={86} shape="crown" burstSignal={1} />
+          </div>
+        ) : (
+          <div className="relative w-14 h-14 rounded-2xl flex items-center justify-center mx-auto border bg-[#251312] border-[#F26457]/50 text-[#F26457]">
+            <Trophy className="w-7 h-7" />
+          </div>
+        )}
 
         <div>
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#8C9895]">
@@ -148,9 +149,12 @@ export function SeriesModal({
           </h2>
           <p className="text-xs text-[#8C9895] mt-1 tabular-nums">
             Final Score:{' '}
-            <span className="text-[#32E6C5] font-semibold">You {seriesScores[yourRole]}</span> –{' '}
+            <span className="text-[#32E6C5] font-semibold">
+              You <OdometerNumber value={seriesScores[yourRole]} />
+            </span>{' '}
+            –{' '}
             <span className="text-[#E8A838] font-semibold">
-              {seriesScores[opp]} {opponentName}
+              <OdometerNumber value={seriesScores[opp]} /> {opponentName}
             </span>
           </p>
           {sessionScores && (sessionScores.A > 0 || sessionScores.B > 0) && (
@@ -265,8 +269,7 @@ export function SeriesModal({
 
         <div className="space-y-2.5">
           <div className="flex gap-2.5">
-            <button
-              type="button"
+            <VenomButton
               disabled={!isBot && iVoted}
               onClick={onRematch}
               className="flex-1 h-11 px-3 rounded-[12px] bg-[#32E6C5] hover:bg-[#49ebd0] disabled:opacity-60 text-[#0B1210] text-sm font-extrabold flex items-center justify-center gap-1.5 shadow-[0_0_20px_-4px_rgba(50,230,197,0.55)] transition-colors duration-150 cursor-pointer disabled:cursor-default"
@@ -279,7 +282,7 @@ export function SeriesModal({
                   : oppVoted
                     ? 'ACCEPT REMATCH'
                     : '⚡ REMATCH'}
-            </button>
+            </VenomButton>
             <button
               type="button"
               onClick={onNextStranger}

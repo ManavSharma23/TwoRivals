@@ -1413,10 +1413,10 @@ export function DraftBoard({
                       </div>
 
                       <div
-                        className={`font-display font-bold text-base sm:text-lg tracking-wide uppercase leading-tight ${
+                        className={`font-display font-black text-lg sm:text-xl tracking-tight leading-tight ${
                           isBanned
                             ? 'line-through decoration-[#FF4757] decoration-2 text-[#8C9895]'
-                            : 'text-[#EAF3F1]'
+                            : 'text-white'
                         }`}
                       >
                         {meta.name}
@@ -1515,6 +1515,15 @@ export function DraftBoard({
                       {currentStep?.action === 'ban' ? 'LOCK BAN ↵' : 'LOCK PICK ↵'}
                     </span>
                   </button>
+                  {(!isYourTurn || !previewGameId || Boolean(visualDraft.paused)) && (
+                    <div className="text-[10px] font-mono text-[#8C9895]">
+                      {visualDraft.paused
+                        ? 'Resume draft [P] to unlock'
+                        : !isYourTurn
+                          ? `Wait for ${opponentName} to lock`
+                          : 'Tap any open game card to lock'}
+                    </div>
+                  )}
 
                   {onDraftControl && (
                     <button

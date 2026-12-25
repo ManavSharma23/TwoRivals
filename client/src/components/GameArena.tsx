@@ -7,6 +7,8 @@ import { soundEngine } from '../lib/soundEngine';
 import { getBotChatReply, pickBotBanter } from '../lib/botBanter';
 import { ChatMessage, RivalChatDock } from './RivalChatDock';
 import { TextDecode } from './MotionPrimitives';
+import { GameSvgIcon } from './GameSvgIcon';
+import { GAME_THEMES } from '../lib/gameThemes';
 import { GameUiProvider, SeriesTrackerStrip } from './games/GameShell';
 import { GodsTrumpClashBoard } from './games/GodsTrumpClashBoard';
 import { TicTacToeBoard } from './games/TicTacToeBoard';
@@ -816,9 +818,13 @@ export function GameArena({
         {/* Unified Top Header Bar (with Odometer Score Flip & Floating Speech Pills) */}
         <header className="relative flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-3 pb-3 mb-1">
           <div className="flex items-center gap-2 flex-wrap min-w-0">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141918] border border-[#252D2B] text-xs font-bold text-[#F3F6F5]">
-              <span className="w-2 h-2 rounded-full bg-[#E8A838] shrink-0" aria-hidden="true" />
-              <TextDecode text={modeLabel} triggerKey={gameId} />
+            <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-2xl bg-[#141918] border border-white/15">
+              <span style={{ color: GAME_THEMES[gameId]?.hex ?? '#E8A838' }} className="shrink-0">
+                <GameSvgIcon gameId={gameId} animated className="w-6 h-6" />
+              </span>
+              <h1 className="font-grotesk text-lg sm:text-xl font-black tracking-tight text-white">
+                <TextDecode text={modeLabel} triggerKey={gameId} />
+              </h1>
             </div>
 
             <div className="relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141918] border border-[#252D2B] text-xs font-semibold tabular-nums">

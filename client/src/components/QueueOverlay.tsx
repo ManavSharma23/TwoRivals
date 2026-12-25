@@ -1,7 +1,9 @@
-import { GAME_METADATA, GameId } from '@tworivals/shared';
+import { GameId } from '@tworivals/shared';
 import { motion } from 'framer-motion';
 import { Loader2, Bot, X } from 'lucide-react';
-import { OdometerNumber } from './MotionPrimitives';
+import { AsciiArenaBanner, OdometerNumber } from './MotionPrimitives';
+import { GameSvgIcon } from './GameSvgIcon';
+import { GAME_THEMES } from '../lib/gameThemes';
 
 interface QueueOverlayProps {
   elapsedSec: number;
@@ -12,7 +14,7 @@ interface QueueOverlayProps {
 }
 
 export function QueueOverlay({ elapsedSec, waitingCount = 1, gameId, onCancel, onPlayBotNow }: QueueOverlayProps) {
-  const gameName = gameId ? GAME_METADATA[gameId]?.name : null;
+  const theme = gameId ? GAME_THEMES[gameId] : null;
   const pct = Math.min(100, Math.round((elapsedSec / 15) * 100));
 
   return (
@@ -34,12 +36,22 @@ export function QueueOverlay({ elapsedSec, waitingCount = 1, gameId, onCancel, o
         }}
         className="max-w-sm w-full bg-[#141918] border border-[#246E61] rounded-[22px] p-6 text-center space-y-5 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
       >
-        <div className="w-14 h-14 rounded-2xl bg-[#102320] border border-[#246E61] text-[#32E6C5] flex items-center justify-center mx-auto shadow-[0_0_24px_-6px_rgba(50,230,197,0.4)]">
-          <Loader2 className="w-7 h-7 animate-spin" />
+        <div
+          style={theme ? { borderColor: `${theme.hex}75`, color: theme.hex } : undefined}
+          className="w-14 h-14 rounded-2xl bg-[#102320] border border-[#246E61] text-[#32E6C5] flex items-center justify-center mx-auto shadow-[0_0_24px_-6px_rgba(50,230,197,0.4)]"
+        >
+          {gameId ? (
+            <GameSvgIcon gameId={gameId} animated className="w-8 h-8" />
+          ) : (
+            <Loader2 className="w-7 h-7 animate-spin" />
+          )}
         </div>
         <div className="space-y-2">
-          <h2 className="font-grotesk text-xl font-extrabold text-[#F3F6F5]">
-            {gameName ? `Queuing for ${gameName}...` : 'Searching for Online Rival...'}
+          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#32E6C5] font-bold">
+            Live Matchmaking
+          </p>
+          <h2 className="font-grotesk text-xl md:text-2xl font-black tracking-tight text-white">
+            {theme ? theme.name : 'All 10 Games Series'}
           </h2>
           <div className="flex items-center justify-center gap-2 text-xs font-mono font-bold text-[#32E6C5] tabular-nums">
             <OdometerNumber value={elapsedSec} />
@@ -56,9 +68,12 @@ export function QueueOverlay({ elapsedSec, waitingCount = 1, gameId, onCancel, o
             />
           </div>
         </div>
+
+        <AsciiArenaBanner mode="queue" className="text-left text-[10px]" />
+
         <p className="text-xs text-[#8C9895] leading-relaxed">
-          {gameName
-            ? `Matching with an online player for ${gameName}. AtlasBot steps in at 15s if no rival joins.`
+          {theme
+            ? `Matching online for ${theme.name}. AtlasBot steps in at 15s if no rival joins.`
             : 'Pairs you into a tactical Ban/Pick Draft, or tap below to start against AtlasBot right now.'}
         </p>
 
@@ -76,7 +91,7 @@ export function QueueOverlay({ elapsedSec, waitingCount = 1, gameId, onCancel, o
             onClick={onPlayBotNow}
             className="flex-1 min-h-[44px] py-2.5 px-4 rounded-[12px] bg-[#E8A838] hover:bg-[#f2b84f] text-[#141008] text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-[0_6px_20px_-6px_rgba(232,168,56,0.5)]"
           >
-            <Bot className="w-4 h-4" /> {gameName ? 'Play Bot Now' : 'Draft Bot Now'}
+            <Bot className="w-4 h-4" /> {theme ? 'Play Bot Now' : 'Draft Bot Now'}
           </button>
         </div>
       </motion.div>

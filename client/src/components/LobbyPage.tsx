@@ -26,6 +26,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { GameSvgIcon } from './GameSvgIcon';
+import { GameBackdropArt } from './GameBackdropArt';
 import { sound } from '../lib/sound';
 import { PlayerProfile } from '../lib/playerProfile';
 import { useToast } from './ToastStack';
@@ -34,12 +35,15 @@ import {
   CheckmateDrawSvg,
   EmptyStateTeach,
   HoldForShortcutButton,
+  ImageAccordion,
   LiquidDistortionBox,
   OdometerNumber,
+  SpiralGallery,
   TextDecode,
   TiltParallaxCard,
   VenomButton,
 } from './MotionPrimitives';
+import { GAME_ORDER, GAME_THEMES } from '../lib/gameThemes';
 
 interface LobbyPageProps {
   guestName: string;
@@ -67,6 +71,7 @@ interface GameCardConfig {
   tag: string;
   category: Exclude<GameCategory, 'all'>;
   description: string;
+  hex: string;
   accentText: string;
   accentBg: string;
   accentBorder: string;
@@ -80,118 +85,21 @@ const CATEGORIES: { id: GameCategory; label: string }[] = [
   { id: 'arcade', label: 'Fast Arcade' },
 ];
 
-const GAME_CARDS: GameCardConfig[] = [
-  {
-    id: 'gods_trump_clash',
-    name: 'Clash of Pantheons',
-    tag: 'Card Duel',
-    category: 'word_cards',
-    description: 'Clash mythic deities, class matchups, and 1× power relics.',
-    accentText: 'text-[#E8A838]',
-    accentBg: 'bg-[#241C0E]',
-    accentBorder: 'border-[#E8A838]/35',
+const GAME_CARDS: GameCardConfig[] = GAME_ORDER.map((id) => {
+  const t = GAME_THEMES[id];
+  return {
+    id,
+    name: t.name,
+    tag: t.modeBadge,
+    category: t.category,
+    description: t.tagline,
+    hex: t.hex,
+    accentText: t.accentText,
+    accentBg: t.accentBg,
+    accentBorder: t.accentBorder,
     playable: true,
-  },
-  {
-    id: 'chess',
-    name: 'Chess',
-    tag: 'Blitz 2+1',
-    category: 'strategy',
-    description: 'Outthink your rival on a fast blitz clock with increment.',
-    accentText: 'text-[#32E6C5]',
-    accentBg: 'bg-[#102320]',
-    accentBorder: 'border-[#246E61]',
-    playable: true,
-  },
-  {
-    id: 'wordle_race',
-    name: 'Wordle Race',
-    tag: 'Speed Word',
-    category: 'word_cards',
-    description: 'Race head-to-head to crack the hidden 5-letter word.',
-    accentText: 'text-[#32E6C5]',
-    accentBg: 'bg-[#102320]',
-    accentBorder: 'border-[#246E61]',
-    playable: true,
-  },
-  {
-    id: 'mini_battleship',
-    name: 'Mini Battleship',
-    tag: 'Tactics',
-    category: 'strategy',
-    description: 'Deploy your fleet and hunt rivals with Sonar & Salvo.',
-    accentText: 'text-[#38BDF8]',
-    accentBg: 'bg-[#0F202B]',
-    accentBorder: 'border-[#38BDF8]/35',
-    playable: true,
-  },
-  {
-    id: 'connect_4',
-    name: 'Connect 4',
-    tag: 'Strategy',
-    category: 'strategy',
-    description: 'Drop discs, block threats, and line up four in a row.',
-    accentText: 'text-[#F26457]',
-    accentBg: 'bg-[#251312]',
-    accentBorder: 'border-[#F26457]/35',
-    playable: true,
-  },
-  {
-    id: 'dots_and_boxes',
-    name: 'Dots & Boxes',
-    tag: 'Territory',
-    category: 'strategy',
-    description: 'Chain bonus turns by closing squares across the grid.',
-    accentText: 'text-[#38BDF8]',
-    accentBg: 'bg-[#0F202B]',
-    accentBorder: 'border-[#38BDF8]/35',
-    playable: true,
-  },
-  {
-    id: 'greed_dice',
-    name: 'Greed Dice',
-    tag: 'Push Luck',
-    category: 'arcade',
-    description: 'Roll for streaks and bank before the bust number hits.',
-    accentText: 'text-[#C084FC]',
-    accentBg: 'bg-[#1F142D]',
-    accentBorder: 'border-[#C084FC]/35',
-    playable: true,
-  },
-  {
-    id: 'matching_fruit',
-    name: 'Matching Fruit',
-    tag: 'Memory',
-    category: 'arcade',
-    description: 'Use 1s Peek wisely and sweep matching pairs to win.',
-    accentText: 'text-[#F26457]',
-    accentBg: 'bg-[#251312]',
-    accentBorder: 'border-[#F26457]/35',
-    playable: true,
-  },
-  {
-    id: 'rps',
-    name: 'Rock Paper Scissors',
-    tag: 'Mind Game',
-    category: 'arcade',
-    description: 'Fast 3-2-1 simultaneous throws with instant tiebreaks.',
-    accentText: 'text-[#E8A838]',
-    accentBg: 'bg-[#241C0E]',
-    accentBorder: 'border-[#E8A838]/35',
-    playable: true,
-  },
-  {
-    id: 'tic_tac_toe',
-    name: 'Tic-Tac-Toe',
-    tag: 'Arcade',
-    category: 'arcade',
-    description: 'Classic 3×3 or Fading Marks where draws never stall.',
-    accentText: 'text-[#32E6C5]',
-    accentBg: 'bg-[#102320]',
-    accentBorder: 'border-[#246E61]',
-    playable: true,
-  },
-];
+  };
+});
 
 export function LobbyPage({
   guestName,
@@ -237,9 +145,12 @@ export function LobbyPage({
   const [quickPillOpen, setQuickPillOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<GameCategory>('all');
-  const [viewMode, setViewMode] = useState<'grid' | 'carousel' | 'swipe'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'accordion' | 'spiral' | 'carousel' | 'swipe'>('grid');
   const [carouselIdx, setCarouselIdx] = useState(0);
   const [swipeDeckIdx, setSwipeDeckIdx] = useState(0);
+  const [floatNav, setFloatNav] = useState<'lobby' | 'games' | 'match' | 'studio'>('lobby');
+  const [holdCardId, setHoldCardId] = useState<GameId | null>(null);
+  const cardHoldTimerRef = useRef<number | null>(null);
 
   const [nickInput, setNickInput] = useState(profile.nickname || '');
   const [resetConfirm, setResetConfirm] = useState(false);
@@ -271,13 +182,14 @@ export function LobbyPage({
         }
         return;
       }
-      if (e.key === '/') {
+      if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) {
         e.preventDefault();
         searchInputRef.current?.focus();
       } else if (e.key === 'Escape') {
         setDrawerOpen(false);
         setFriendModalOpen(false);
         setQuickPillOpen(false);
+        setHoldCardId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -489,20 +401,6 @@ export function LobbyPage({
               <Palette className="w-3.5 h-3.5 text-[#32E6C5]" />
               <span>UI Lab</span>
             </button>
-            {onOpenMotionStudio && (
-              <button
-                type="button"
-                onClick={() => {
-                  sound.click();
-                  onOpenMotionStudio();
-                }}
-                className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#102320] hover:bg-[#17332F] border border-[#246E61] text-xs font-bold text-[#32E6C5] transition cursor-pointer ${focusRing}`}
-                title="Open Motion & UX Interactive Studio"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Motion Studio</span>
-              </button>
-            )}
 
             <motion.button
               type="button"
@@ -799,19 +697,58 @@ export function LobbyPage({
             </motion.button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs text-[#8C9895]">
-            <AvatarFanOut
-              items={[
-                { id: 'you', label: guestName, badge: guestName[0] ?? 'Y', tone: 'mint' },
-                { id: 'bot', label: 'AtlasBot AI', badge: 'A', tone: 'amber' },
-                { id: 'gods', label: 'Clash of Pantheons', badge: '⚔️', tone: 'violet' },
-                { id: 'chess', label: 'Blitz Chess 2+1', badge: '♞', tone: 'sky' },
-              ]}
-            />
-            <span>
-              Playing as <strong className="text-[#F3F6F5]">{guestName}</strong> · Hold Bot CTA for instant duel.
-            </span>
-          </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 w-full">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-[#8C9895]">
+                <AvatarFanOut
+                  items={GAME_ORDER.slice(0, 4).map((gid) => ({
+                    id: gid,
+                    label: GAME_THEMES[gid].name,
+                    badge: GAME_THEMES[gid].name[0],
+                    tone: gid === 'chess' ? 'mint' : gid === 'connect_4' ? 'sky' : gid === 'dots_and_boxes' ? 'violet' : 'amber',
+                  }))}
+                />
+                <span>
+                  Playing as <strong className="text-[#F3F6F5]">{guestName}</strong> · Hold any game card 0.4s for shortcuts.
+                </span>
+              </div>
+
+              {/* Floating Pill Navigation */}
+              <nav aria-label="Floating arena quick switcher" className="inline-flex p-1 rounded-full bg-[#101413] border border-[#252D2B] gap-1">
+                {(
+                  [
+                    { id: 'lobby', label: 'Lobby', onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) },
+                    { id: 'games', label: '10 Games', onClick: () => scrollToSection('games-grid') },
+                    { id: 'match', label: 'Quick Match', onClick: () => onJoinQueue(false) },
+                    ...(onOpenMotionStudio ? [{ id: 'studio' as const, label: 'Studio', onClick: onOpenMotionStudio }] : []),
+                  ] as const
+                ).map((item) => {
+                  const active = floatNav === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        sound.click();
+                        setFloatNav(item.id);
+                        item.onClick();
+                      }}
+                      className="relative px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer text-[#DCE5E2]"
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="lobby-float-nav"
+                          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                          className="absolute inset-0 rounded-full bg-[#32E6C5]"
+                        />
+                      )}
+                      <span className={`relative z-10 ${active ? 'text-[#0B1210] font-black' : ''}`}>
+                        {item.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
         </motion.section>
 
         {/* All 10 Games Grid / 3D Carousel / Quick Swipe Deck + Swipeable Category Tabs */}
@@ -876,8 +813,8 @@ export function LobbyPage({
                 })}
               </div>
 
-              {/* Grid vs 3D Carousel vs Quick Swipe Deck Switcher */}
-              <div className="inline-flex p-1 rounded-xl bg-[#101413] border border-[#222A28] gap-0.5">
+              {/* Grid vs Image Accordion vs Spiral vs 3D Carousel vs Quick Swipe Deck */}
+              <div className="inline-flex flex-wrap p-1 rounded-xl bg-[#101413] border border-[#222A28] gap-0.5">
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
@@ -888,6 +825,26 @@ export function LobbyPage({
                   }`}
                 >
                   <LayoutGrid className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('accordion')}
+                  title="Image Accordion showcase"
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    viewMode === 'accordion' ? 'bg-[#32E6C5] text-[#0B1210]' : 'text-[#8C9895]'
+                  }`}
+                >
+                  Accordion
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('spiral')}
+                  title="Spiral Gallery showcase"
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    viewMode === 'spiral' ? 'bg-[#32E6C5] text-[#0B1210]' : 'text-[#8C9895]'
+                  }`}
+                >
+                  Spiral
                 </button>
                 <button
                   type="button"
@@ -924,6 +881,20 @@ export function LobbyPage({
               onAction={() => {
                 setSearchQuery('');
                 setActiveCategory('all');
+              }}
+            />
+          ) : viewMode === 'accordion' ? (
+            <ImageAccordion
+              onSelectGame={(gid) => {
+                sound.click();
+                onJoinQueue(false, gid);
+              }}
+            />
+          ) : viewMode === 'spiral' ? (
+            <SpiralGallery
+              onSelectGame={(gid) => {
+                sound.click();
+                onJoinQueue(false, gid);
               }}
             />
           ) : viewMode === 'swipe' && currentSwipeGame ? (
@@ -965,7 +936,7 @@ export function LobbyPage({
                     </span>
                   </div>
                   <div className="text-left">
-                    <h3 className="font-grotesk text-xl font-black text-[#F3F6F5]">
+                    <h3 className="font-grotesk text-xl md:text-2xl font-black tracking-tight text-white">
                       {currentSwipeGame.name}
                     </h3>
                     <p className="text-xs text-[#8C9895] mt-1 leading-relaxed">
@@ -1039,9 +1010,10 @@ export function LobbyPage({
                           onJoinQueue(false, game.id);
                         }
                       }}
-                      className="absolute w-64 rounded-[20px] bg-[#141918] border border-[#32E6C5]/45 p-5 space-y-3 cursor-pointer shadow-2xl"
+                      className="relative overflow-hidden absolute w-64 rounded-[20px] bg-[#141918] border border-[#32E6C5]/45 p-5 space-y-3 cursor-pointer shadow-2xl"
                     >
-                      <div className="flex items-center justify-between">
+                      <GameBackdropArt gameId={game.id} className="absolute inset-0 opacity-45" />
+                      <div className="relative z-10 flex items-center justify-between">
                         <span
                           className={`w-11 h-11 rounded-[12px] ${game.accentBg} border ${game.accentBorder} ${game.accentText} flex items-center justify-center`}
                         >
@@ -1052,7 +1024,7 @@ export function LobbyPage({
                         </span>
                       </div>
                       <div>
-                        <h3 className="font-grotesk text-base font-extrabold text-[#F3F6F5]">
+                        <h3 className="font-grotesk text-xl font-black tracking-tight text-white">
                           {game.name}
                         </h3>
                         <p className="text-xs text-[#8C9895] mt-1">{game.description}</p>
@@ -1064,7 +1036,7 @@ export function LobbyPage({
                           sound.click();
                           onJoinQueue(false, game.id);
                         }}
-                        className="w-full py-2 rounded-xl bg-[#32E6C5] text-[#0B1210] text-xs font-extrabold cursor-pointer"
+                        className="relative z-10 w-full py-2 rounded-xl bg-[#32E6C5] text-[#0B1210] text-xs font-extrabold cursor-pointer"
                       >
                         Play {game.name}
                       </button>
@@ -1081,16 +1053,88 @@ export function LobbyPage({
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.28, delay: idx * 0.025 }}
-                    className="h-full group bg-[#141918] hover:bg-[#171E1C] border border-[#252D2B] hover:border-[#32E6C5]/45 rounded-[18px] p-4 flex flex-col justify-between gap-4 transition-colors shadow-sm hover:shadow-[0_12px_28px_-12px_rgba(50,230,197,0.28)]"
+                    onPointerDown={() => {
+                      if (cardHoldTimerRef.current) window.clearTimeout(cardHoldTimerRef.current);
+                      cardHoldTimerRef.current = window.setTimeout(() => {
+                        sound.click();
+                        setHoldCardId(game.id);
+                      }, 400);
+                    }}
+                    onPointerUp={() => {
+                      if (cardHoldTimerRef.current) window.clearTimeout(cardHoldTimerRef.current);
+                    }}
+                    onPointerCancel={() => {
+                      if (cardHoldTimerRef.current) window.clearTimeout(cardHoldTimerRef.current);
+                    }}
+                    className="relative overflow-hidden h-full group bg-[#141918] hover:bg-[#171E1C] border border-[#252D2B] hover:border-[#32E6C5]/45 rounded-[18px] p-4 flex flex-col justify-between gap-4 transition-colors shadow-sm hover:shadow-[0_12px_28px_-12px_rgba(50,230,197,0.28)]"
                   >
-                    <div className="space-y-3">
+                    <GameBackdropArt
+                      gameId={game.id}
+                      className="absolute inset-x-0 top-0 h-28 opacity-40 group-hover:opacity-65 transition-opacity"
+                    />
+                    <AnimatePresence>
+                      {holdCardId === game.id && (
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.94 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.94 }}
+                          className="absolute inset-0 z-20 rounded-[18px] bg-[#0B1110]/95 backdrop-blur-md border-2 border-[#32E6C5] p-3.5 flex flex-col justify-between"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-black text-white truncate">{game.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => setHoldCardId(null)}
+                              aria-label="Close card shortcuts"
+                              className="p-1 rounded bg-white/10 text-white cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <div className="space-y-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHoldCardId(null);
+                                onJoinQueue(false, game.id);
+                              }}
+                              className="w-full py-2 rounded-lg bg-[#32E6C5] text-[#0B1210] text-xs font-black cursor-pointer"
+                            >
+                              ⚡ Quick Match
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHoldCardId(null);
+                                onJoinQueue(true, game.id);
+                              }}
+                              className="w-full py-2 rounded-lg bg-[#241C0E] border border-[#E8A838]/50 text-[#E8A838] text-xs font-bold cursor-pointer"
+                            >
+                              🤖 Play AtlasBot
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHoldCardId(null);
+                                setFriendModalOpen(true);
+                              }}
+                              className="w-full py-2 rounded-lg bg-[#141918] border border-white/15 text-white text-xs font-bold cursor-pointer"
+                            >
+                              🔗 Private Room
+                            </button>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    <div className="relative z-10 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <LiquidDistortionBox intensity={7}>
                           <span
                             className={`w-11 h-11 rounded-[12px] ${game.accentBg} border ${game.accentBorder} ${game.accentText} flex items-center justify-center shrink-0 transition-transform group-hover:scale-105`}
                             aria-hidden="true"
                           >
-                            <GameSvgIcon gameId={game.id} className="w-6 h-6" />
+                            <GameSvgIcon gameId={game.id} animated className="w-6 h-6" />
                           </span>
                         </LiquidDistortionBox>
                         <span className="px-2 py-0.5 rounded-full bg-[#101413] border border-[#222A28] text-[10px] font-bold uppercase tracking-wider text-[#8C9895]">
@@ -1099,7 +1143,7 @@ export function LobbyPage({
                       </div>
 
                       <div>
-                        <h3 className="font-grotesk text-sm font-extrabold text-[#F3F6F5] leading-snug">
+                        <h3 className="font-grotesk text-xl md:text-2xl font-black tracking-tight text-white leading-tight">
                           {game.name}
                         </h3>
                         <p className="text-xs text-[#8C9895] mt-1 leading-relaxed">
@@ -1111,11 +1155,12 @@ export function LobbyPage({
                     <button
                       type="button"
                       disabled={!game.playable}
+                      onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => {
                         sound.click();
                         onJoinQueue(false, game.id);
                       }}
-                      className={`w-full py-2.5 px-3 rounded-[11px] border font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      className={`relative z-10 w-full py-2.5 px-3 rounded-[11px] border font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 transition cursor-pointer ${
                         game.playable
                           ? 'bg-[#101413] group-hover:bg-[#32E6C5] border-[#252D2B] group-hover:border-[#32E6C5] text-[#F3F6F5] group-hover:text-[#0B1210]'
                           : 'bg-[#101413] border-[#222A28] text-[#8C9895] opacity-50 cursor-not-allowed'
@@ -1195,9 +1240,10 @@ export function LobbyPage({
                 sound.click();
                 onOpenMotionStudio();
               }}
-              className="text-[#E8A838] hover:underline font-bold cursor-pointer"
+              title="Open Motion Studio (Shift+Alt+S)"
+              className="text-[#8C9895] hover:text-[#32E6C5] hover:underline font-medium cursor-pointer transition-colors"
             >
-              Motion &amp; UX Studio →
+              Motion Studio
             </button>
           )}
         </footer>
@@ -1213,7 +1259,7 @@ export function LobbyPage({
             aria-label="Search games"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search duels (/) — Chess, Clash, Dice..."
+            placeholder="Search 10 duels (⌘K or /)"
             className="flex-1 bg-transparent text-xs text-[#F3F6F5] placeholder:text-[#8C9895] outline-none min-w-0"
           />
           {searchQuery && (

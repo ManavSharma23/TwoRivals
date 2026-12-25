@@ -461,8 +461,8 @@ export function TicTacToeBoard({
 
       {/* 1. HEADER WITH CENTERED SCORE */}
       <header className="relative z-20 w-full flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 pt-3 pb-2">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#131817] border border-[#252D2B] text-xs font-bold text-[#F3F6F5]">
-          <span className="w-2 h-2 rounded-full bg-[#E8A838]" aria-hidden="true" />
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#0F2321] border border-[#2DD4BF]/40 text-sm sm:text-lg font-black tracking-tight text-white">
+          <span className="w-2 h-2 rounded-full bg-[#2DD4BF]" aria-hidden="true" />
           <span>Tic-Tac-Toe{variant === 'fading' ? ' · Fading' : ''}</span>
         </div>
 

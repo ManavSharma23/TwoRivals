@@ -3,6 +3,7 @@ import { PlayerRole } from '@tworivals/shared';
 import { Dices, Sparkles } from 'lucide-react';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { sound } from '../../lib/sound';
+import { OdometerNumber } from '../MotionPrimitives';
 import { ArenaResultCard, GameTwoColShell, SidebarPlayerRows } from './GameShell';
 
 interface GreedDicePublicState {
@@ -262,7 +263,7 @@ export function GreedDiceBoard({
         <div className="flex flex-col items-center min-w-[110px]">
           <span className="text-xs font-medium text-[#8C9895]">At risk</span>
           <span className="text-5xl font-extrabold text-[#32E6C5] tabular-nums leading-none my-2">
-            {state.turnPoints}
+            <OdometerNumber value={state.turnPoints} />
           </span>
           <div className="flex flex-wrap items-center justify-center gap-1 min-h-[22px]">
             {turnRolls.map((pts, idx) => (
@@ -293,7 +294,7 @@ export function GreedDiceBoard({
           type="button"
           disabled={!isMyTurn || state.turnPoints === 0}
           onClick={() => onMove({ action: 'bank' })}
-          className="min-h-[52px] py-3 px-4 rounded-[12px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] disabled:opacity-40 text-[#F3F6F5] flex flex-col items-center justify-center transition-colors duration-150 cursor-pointer disabled:cursor-default"
+          className="min-h-[52px] py-3 px-4 rounded-[12px] bg-[#101413] hover:bg-[#19201E] border border-[#252D2B] disabled:opacity-40 text-[#F3F6F5] flex flex-col items-center justify-center transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed"
         >
           <span className="text-sm font-bold tabular-nums">Bank +{state.turnPoints}</span>
           <span className="text-[11px] text-[#8C9895] tabular-nums">
@@ -301,6 +302,11 @@ export function GreedDiceBoard({
           </span>
         </button>
       </div>
+      {isMyTurn && state.turnPoints === 0 && !state.winner && (
+        <p className="text-[11px] text-[#8C9895] text-center -mt-2">
+          Roll safely (avoid bust {bustNumber}) to unlock Bank.
+        </p>
+      )}
 
       {/* Round Bust Number Pop-up */}
       {rulePopupRound !== null && (

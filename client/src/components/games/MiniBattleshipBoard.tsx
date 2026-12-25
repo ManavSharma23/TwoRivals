@@ -3,6 +3,7 @@ import { PlayerRole, SeriesScores } from '@tworivals/shared';
 import { Crosshair, Flame, Radar, RotateCw, Shuffle, Trash2, Zap } from 'lucide-react';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { sound } from '../../lib/sound';
+import { DitherExplosion, LiquidDistortionBox } from '../MotionPrimitives';
 import { ArenaResultCard, GameStatusPill } from './GameShell';
 
 interface ShipCell {
@@ -166,6 +167,7 @@ export function MiniBattleshipBoard({
   const [activeShipId, setActiveShipId] = useState<number>(1);
   const [orientation, setOrientation] = useState<'h' | 'v'>('h');
   const [hoverCell, setHoverCell] = useState<ShipCell | null>(null);
+  const [placementError, setPlacementError] = useState<string | null>(null);
   const [placeTimeLeft, setPlaceTimeLeft] = useState<number>(PLACE_SECONDS);
 
   // Battle state: 15s turn timer, Sonar mode, Salvo mode, hover, combat juice
@@ -191,6 +193,7 @@ export function MiniBattleshipBoard({
       setActiveShipId(1);
       setOrientation('h');
       setHoverCell(null);
+      setPlacementError(null);
       setPlaceTimeLeft(PLACE_SECONDS);
       autoPlacedRef.current = false;
       autoFiredTurnKeyRef.current = null;
@@ -366,7 +369,13 @@ export function MiniBattleshipBoard({
           .filter((s) => s.id !== activeSpec.id)
           .flatMap((s) => s.cells.map((c) => `${c.x},${c.y}`)),
       );
-      if (!inBounds || !cells.every((c) => !otherOccupied.has(`${c.x},${c.y}`))) return;
+      if (!inBounds || !cells.every((c) => !otherOccupied.has(`${c.x},${c.y}`))) {
+        sound.missSound();
+        setHoverCell(null);
+        setPlacementError('Ship extends past grid or overlaps another ship — press R to rotate or pick an open cell.');
+        return;
+      }
+      setPlacementError(null);
 
       const nextShips = [...draftShips.filter((s) => s.id !== activeSpec.id), { id: activeSpec.id, cells }];
       setDraftShips(nextShips);
@@ -617,6 +626,11 @@ export function MiniBattleshipBoard({
                   Place all 3 ships ({draftShips.length}/3 placed) to enable Ready.
                 </p>
               )}
+              {placementError && (
+                <p role="alert" className="text-[11px] text-[#F26457] text-center font-semibold">
+                  {placementError}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -853,18 +867,20 @@ export function MiniBattleshipBoard({
             </span>
           </div>
 
-          <div
-            onMouseLeave={() => setBattleHover(null)}
-            className={`rounded-[20px] bg-[#141918] p-4 border transition-colors duration-150 ${
-              sonarMode
-                ? 'border-[#E8A838]'
-                : isMyTurn
-                  ? 'border-[#32E6C5]'
-                  : isRevealing
-                    ? 'border-[#F26457]'
-                    : 'border-[#252D2B]'
-            }`}
-          >
+          <LiquidDistortionBox intensity={7}>
+            <div
+              onMouseLeave={() => setBattleHover(null)}
+              className={`relative rounded-[20px] bg-[#141918] p-4 border transition-colors duration-150 ${
+                sonarMode
+                  ? 'border-[#E8A838]'
+                  : isMyTurn
+                    ? 'border-[#32E6C5]'
+                    : isRevealing
+                      ? 'border-[#F26457]'
+                      : 'border-[#252D2B]'
+              }`}
+            >
+              <DitherExplosion trigger={sunkEnemyShips.length} color="#F26457" className="z-20" />
             <div className="grid grid-cols-[16px_repeat(6,1fr)] gap-1.5 mb-1.5">
               <div />
               {COL_LABELS.map((col) => (
@@ -998,6 +1014,7 @@ export function MiniBattleshipBoard({
               ))}
             </div>
           </div>
+          </LiquidDistortionBox>
 
           {/* Sonar Ping + Salvo (3 shots) + Enemy Ship Pips */}
           <div className="flex flex-col items-center gap-2">

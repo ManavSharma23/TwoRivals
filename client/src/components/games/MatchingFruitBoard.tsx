@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlayerRole } from '@tworivals/shared';
 import { RotateCcw, Timer, Eye } from 'lucide-react';
 import { sound } from '../../lib/sound';
+import { DitherExplosion } from '../MotionPrimitives';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { ArenaResultCard, GameTwoColShell, SidebarPlayerRows } from './GameShell';
 
@@ -210,7 +211,8 @@ export function MatchingFruitBoard({
     : `Pairs found ${pairsFound}/${totalPairs} · ${state.moves ?? 0} moves`;
 
   const boardContent = (
-    <div className="flex flex-col items-center">
+    <div className="relative flex flex-col items-center">
+      <DitherExplosion trigger={pairsFound} color="#FB7185" className="z-20" />
       <div
         ref={gridRef}
         onKeyDown={handleGridKeyDown}

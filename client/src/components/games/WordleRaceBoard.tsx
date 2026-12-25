@@ -515,7 +515,7 @@ export function WordleRaceBoard({
             <span className="text-[#32E6C5]">Rivals</span>
           </button>
 
-          <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-[#131917] border border-white/10 text-xs font-semibold text-[#DCE5E2] shrink-0">
+          <span className="inline-flex items-center px-3 py-1 rounded-xl bg-[#102518] border border-[#4ADE80]/40 text-sm sm:text-lg font-black tracking-tight text-white shrink-0">
             Wordle Race
           </span>
 

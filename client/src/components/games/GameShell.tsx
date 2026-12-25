@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { GAME_METADATA, PlayerRole, SeriesProgress } from '@tworivals/shared';
 import { Check, ChevronDown, ChevronUp, Share2, X } from 'lucide-react';
+import { OdometerNumber } from '../MotionPrimitives';
 
 interface GameUiContextValue {
   sentReaction?: string | null;
@@ -699,7 +700,9 @@ export function SidebarPlayerRows({
           </div>
           {yourSub && <div className="text-[11px] text-[#8C9895] mt-0.5 pl-4">{yourSub}</div>}
         </div>
-        <span className="text-base font-bold text-[#32E6C5] tabular-nums">{yourStat}</span>
+        <span className="text-base font-bold text-[#32E6C5] tabular-nums">
+          <OdometerNumber value={yourStat} />
+        </span>
       </div>
 
       <div
@@ -730,7 +733,9 @@ export function SidebarPlayerRows({
           </div>
           {oppSub && <div className="text-[11px] text-[#8C9895] mt-0.5 pl-4">{oppSub}</div>}
         </div>
-        <span className="text-base font-bold text-[#E8A838] tabular-nums">{oppStat}</span>
+        <span className="text-base font-bold text-[#E8A838] tabular-nums">
+          <OdometerNumber value={oppStat} />
+        </span>
       </div>
     </div>
   );

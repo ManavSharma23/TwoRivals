@@ -566,6 +566,11 @@ export function Connect4Board({
             <span className="text-[#8C9895]">Starter</span>
             <span className="font-semibold text-[#F3F6F5]">{starterLabel}</span>
           </div>
+          {history.length === 0 && (
+            <p className="text-[11px] text-[#32E6C5] pt-1 border-t border-[#222A28]">
+              Tap any column 1–7 to drop the opening disc.
+            </p>
+          )}
         </div>
 
         {settingsOpen && (

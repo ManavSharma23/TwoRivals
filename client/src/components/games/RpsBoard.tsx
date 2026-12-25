@@ -825,8 +825,8 @@ export function RpsBoard({
       {/* 1. FULL-WIDTH HEADER WITH SERIES SCORE CENTERED */}
       <header className="relative z-20 w-full flex flex-wrap items-center justify-between gap-2 pb-1">
         {/* Left: Game title pill */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#131817] border border-[#252D2B] text-xs font-bold text-[#F3F6F5]">
-          <span className="w-2 h-2 rounded-full bg-[#E8A838]" aria-hidden="true" />
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#26200D] border border-[#FACC15]/40 text-sm sm:text-lg font-black tracking-tight text-white">
+          <span className="w-2 h-2 rounded-full bg-[#FACC15]" aria-hidden="true" />
           <span>Rock Paper Scissors</span>
         </div>
 

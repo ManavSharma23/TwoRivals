@@ -990,6 +990,10 @@ export function ChessBoard({
             )}
           </button>
 
+          <div className="px-3 py-1 rounded-xl bg-[#102320] border border-[#32E6C5]/40 text-sm sm:text-base font-black tracking-tight text-white shrink-0">
+            Blitz Chess <span className="text-[#32E6C5] text-xs font-mono">2+1</span>
+          </div>
+
           <div
             className={`px-3.5 sm:px-4 py-1.5 rounded-full border text-xs sm:text-sm font-bold tracking-tight truncate transition-colors ${
               state.winner && state.winner !== yourRole && state.winner !== 'draw'

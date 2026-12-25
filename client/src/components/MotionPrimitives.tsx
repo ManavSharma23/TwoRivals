@@ -7,9 +7,11 @@ import {
   useSpring,
   useTransform,
 } from 'framer-motion';
-import { GOD_CARDS, ALL_GAME_IDS, GAME_METADATA } from '@tworivals/shared';
+import { GOD_CARDS, GameId } from '@tworivals/shared';
 import { GameSvgIcon } from './GameSvgIcon';
+import { GameBackdropArt } from './GameBackdropArt';
 import { CLASS_META, GodArt } from './games/CardArt';
+import { GAME_ORDER, GAME_THEMES } from '../lib/gameThemes';
 
 /* =========================================================================
  * 1. NUMBER ODOMETER (Smooth rolling numeral ticker)
@@ -646,12 +648,12 @@ export function LiquidDistortionBox({
 export function SpiralGallery({
   onSelectGame,
 }: {
-  onSelectGame?: (id: (typeof ALL_GAME_IDS)[number]) => void;
+  onSelectGame?: (id: GameId) => void;
 }) {
   const [angleOffset, setAngleOffset] = useState(0);
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState<0.6 | 1.6>(0.6);
-  const [mode, setMode] = useState<'games' | 'deities'>('deities');
+  const [hoveredId, setHoveredId] = useState<GameId>('chess');
   const reducedMotion = useReducedMotion();
 
   useEffect(() => {
@@ -662,7 +664,7 @@ export function SpiralGallery({
     return () => window.clearInterval(id);
   }, [reducedMotion, paused, speed]);
 
-  const sampleDeities = GOD_CARDS.slice(0, 10);
+  const activeTheme = GAME_THEMES[hoveredId];
 
   return (
     <div
@@ -671,26 +673,9 @@ export function SpiralGallery({
       className="relative h-[340px] w-full flex flex-col items-center justify-between p-4 overflow-hidden rounded-[20px] bg-[#101413] border border-[#222A28]"
     >
       <div className="w-full flex items-center justify-between z-20 text-[10px] font-mono">
-        <div className="flex gap-1">
-          <button
-            type="button"
-            onClick={() => setMode('deities')}
-            className={`px-2.5 py-1 rounded cursor-pointer ${
-              mode === 'deities' ? 'bg-[#32E6C5] text-[#0B1210] font-bold' : 'bg-white/10 text-[#8C9895]'
-            }`}
-          >
-            Deities
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('games')}
-            className={`px-2.5 py-1 rounded cursor-pointer ${
-              mode === 'games' ? 'bg-[#32E6C5] text-[#0B1210] font-bold' : 'bg-white/10 text-[#8C9895]'
-            }`}
-          >
-            10 Games
-          </button>
-        </div>
+        <span className="px-2.5 py-1 rounded bg-[#141918] border border-white/10 font-bold text-[#32E6C5]">
+          All 10 Games Orbit
+        </span>
         <button
           type="button"
           onClick={() => setSpeed((s) => (s < 1 ? 1.6 : 0.6))}
@@ -701,66 +686,54 @@ export function SpiralGallery({
       </div>
 
       <div className="relative flex-1 w-full flex items-center justify-center">
-        <div className="text-center pointer-events-none z-10">
-          <div className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#32E6C5]">
-            {mode === 'deities' ? 'Mythic Orbit' : '10-Game Spiral'}
+        <div className="text-center pointer-events-none z-10 px-4">
+          <div
+            className="text-[10px] font-mono font-bold uppercase tracking-widest"
+            style={{ color: activeTheme.hex }}
+          >
+            {activeTheme.modeBadge}
           </div>
-          <div className="font-grotesk text-sm font-extrabold text-[#F3F6F5]">
-            {paused ? 'Paused — Tap Item' : 'Hover to Pause'}
+          <div className="font-grotesk text-xl font-black tracking-tight text-white">
+            {activeTheme.name}
+          </div>
+          <div className="text-[11px] text-[#8C9895]">
+            {paused ? 'Click icon to launch' : 'Hover any game'}
           </div>
         </div>
 
-        {mode === 'games'
-          ? ALL_GAME_IDS.map((gameId, idx) => {
-              const theta = (idx / ALL_GAME_IDS.length) * Math.PI * 2 + (angleOffset * Math.PI) / 180;
-              const radiusX = 128 + (idx % 2) * 18;
-              const radiusY = 66 + (idx % 2) * 12;
-              const x = Math.cos(theta) * radiusX;
-              const y = Math.sin(theta) * radiusY;
-              const scale = 0.8 + ((Math.sin(theta) + 1) / 2) * 0.34;
-              const opacity = 0.5 + ((Math.sin(theta) + 1) / 2) * 0.5;
+        {GAME_ORDER.map((gameId, idx) => {
+          const theme = GAME_THEMES[gameId];
+          const theta = (idx / GAME_ORDER.length) * Math.PI * 2 + (angleOffset * Math.PI) / 180;
+          const radiusX = 128 + (idx % 2) * 18;
+          const radiusY = 74 + (idx % 2) * 12;
+          const x = Math.cos(theta) * radiusX;
+          const y = Math.sin(theta) * radiusY;
+          const scale = 0.8 + ((Math.sin(theta) + 1) / 2) * 0.34;
+          const opacity = 0.55 + ((Math.sin(theta) + 1) / 2) * 0.45;
+          const isFocused = hoveredId === gameId;
 
-              return (
-                <button
-                  key={gameId}
-                  type="button"
-                  onClick={() => onSelectGame?.(gameId)}
-                  style={{
-                    transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(2)})`,
-                    opacity,
-                    zIndex: Math.round(scale * 10),
-                  }}
-                  title={GAME_METADATA[gameId].name}
-                  className="absolute w-11 h-11 rounded-xl bg-[#141918] border border-[#252D2B] hover:border-[#32E6C5] text-[#32E6C5] flex items-center justify-center shadow-lg cursor-pointer transition-colors"
-                >
-                  <GameSvgIcon gameId={gameId} className="w-5 h-5" />
-                </button>
-              );
-            })
-          : sampleDeities.map((card, idx) => {
-              const theta = (idx / sampleDeities.length) * Math.PI * 2 + (angleOffset * Math.PI) / 180;
-              const radiusX = 134 + (idx % 2) * 20;
-              const radiusY = 66 + (idx % 3) * 10;
-              const x = Math.cos(theta) * radiusX;
-              const y = Math.sin(theta) * radiusY;
-              const scale = 0.72 + ((Math.sin(theta) + 1) / 2) * 0.4;
-              const opacity = 0.5 + ((Math.sin(theta) + 1) / 2) * 0.5;
-
-              return (
-                <div
-                  key={card.id}
-                  style={{
-                    transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(2)})`,
-                    opacity,
-                    zIndex: Math.round(scale * 10),
-                  }}
-                  title={`${card.name} · PWR ${card.pwr}`}
-                  className="absolute w-14 h-16 rounded-xl overflow-hidden border border-[#E8A838]/70 bg-[#141918] shadow-xl"
-                >
-                  <GodArt card={card} />
-                </div>
-              );
-            })}
+          return (
+            <button
+              key={gameId}
+              type="button"
+              onMouseEnter={() => setHoveredId(gameId)}
+              onFocus={() => setHoveredId(gameId)}
+              onClick={() => onSelectGame?.(gameId)}
+              style={{
+                transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(2)})`,
+                opacity,
+                zIndex: Math.round(scale * 10),
+                borderColor: isFocused ? theme.hex : undefined,
+                color: theme.hex,
+              }}
+              title={theme.name}
+              aria-label={`Select ${theme.name}`}
+              className="absolute w-12 h-12 rounded-xl bg-[#141918] border border-white/15 flex items-center justify-center shadow-lg cursor-pointer transition-colors"
+            >
+              <GameSvgIcon gameId={gameId} className="w-6 h-6" />
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -928,49 +901,109 @@ export function ParticlePortrait({
 }
 
 /* =========================================================================
- * 12. IMAGE ACCORDION (Expandable Pantheon Class Art Panels)
+ * 12. IMAGE ACCORDION (Expandable 10-Game Showcase Strips)
  * ========================================================================= */
-export function ImageAccordion() {
-  const sampleDeities = GOD_CARDS.slice(0, 6);
-  const [activeId, setActiveId] = useState(sampleDeities[0].id);
+export function ImageAccordion({
+  onSelectGame,
+}: {
+  onSelectGame?: (id: GameId) => void;
+}) {
+  const [activeId, setActiveId] = useState<GameId>(GAME_ORDER[0]);
 
   return (
-    <div className="flex h-48 sm:h-56 w-full gap-2 overflow-hidden">
-      {sampleDeities.map((card) => {
-        const isOpen = activeId === card.id;
-        const meta = CLASS_META[card.godClass];
+    <div className="flex flex-col md:flex-row h-auto md:h-64 w-full gap-1.5 overflow-hidden">
+      {GAME_ORDER.map((gid) => {
+        const theme = GAME_THEMES[gid];
+        const isOpen = activeId === gid;
         return (
-          <motion.button
-            key={card.id}
-            type="button"
-            onMouseEnter={() => setActiveId(card.id)}
-            onClick={() => setActiveId(card.id)}
-            animate={{ flex: isOpen ? 3.2 : 1 }}
-            transition={{ type: 'spring', stiffness: 280, damping: 26 }}
-            className="relative h-full min-w-[44px] rounded-[16px] overflow-hidden border border-[#252D2B] bg-[#141918] text-left cursor-pointer"
+          <motion.div
+            key={gid}
+            role="button"
+            tabIndex={0}
+            onMouseEnter={() => setActiveId(gid)}
+            onClick={() => setActiveId(gid)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveId(gid);
+              }
+            }}
+            animate={{ flex: isOpen ? 4.8 : 1 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+            style={{
+              borderColor: isOpen ? theme.hex : `${theme.hex}35`,
+            }}
+            className="relative min-h-[60px] md:min-h-0 md:h-full min-w-0 md:min-w-[46px] rounded-[16px] overflow-hidden border bg-[#101615] text-left cursor-pointer p-3 flex flex-col justify-between transition-colors"
           >
-            <div className="absolute inset-0">
-              <GodArt card={card} />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0A0E0D] via-[#0A0E0D]/30 to-transparent" />
-            </div>
-            <div className="relative z-10 h-full p-3 flex flex-col justify-end">
+            {/* Custom Game Visual Backdrop Artwork */}
+            <GameBackdropArt
+              gameId={gid}
+              className={`absolute inset-0 transition-opacity duration-300 ${
+                isOpen ? 'opacity-100 scale-105' : 'opacity-45'
+              }`}
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090D0C] via-[#090D0C]/45 to-[#090D0C]/20"
+            />
+
+            <div className="relative z-10 flex items-center justify-between gap-2">
               <span
-                className="text-[10px] font-mono font-bold uppercase tracking-wider"
-                style={{ color: meta.accent }}
+                className="w-8 h-8 rounded-lg bg-[#0D1211]/90 border flex items-center justify-center shrink-0 shadow-md"
+                style={{ color: theme.hex, borderColor: `${theme.hex}55` }}
               >
-                {meta.label}
+                <GameSvgIcon gameId={gid} className="w-5 h-5" />
               </span>
               {isOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="font-grotesk text-sm sm:text-base font-black text-[#F3F6F5] whitespace-nowrap"
+                <span
+                  className="px-2.5 py-0.5 rounded-full bg-[#0D1211]/90 border text-[10px] font-mono font-bold uppercase whitespace-nowrap"
+                  style={{ color: theme.hex, borderColor: `${theme.hex}55` }}
                 >
-                  {card.name} · PWR {card.pwr}
-                </motion.div>
+                  {theme.modeBadge}
+                </span>
               )}
             </div>
-          </motion.button>
+
+            {isOpen ? (
+              <motion.div
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="relative z-10 space-y-2 pt-2"
+              >
+                <div>
+                  <h4 className="font-grotesk text-xl md:text-2xl font-black tracking-tight text-white leading-tight drop-shadow">
+                    {theme.name}
+                  </h4>
+                  <p className="text-xs text-[#DCE5E2] line-clamp-2 mt-0.5 drop-shadow">
+                    {theme.tagline}
+                  </p>
+                </div>
+                {onSelectGame && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectGame(gid);
+                    }}
+                    style={{ backgroundColor: theme.hex }}
+                    className="px-3.5 py-1.5 rounded-lg text-[#0A0E0D] text-xs font-black cursor-pointer shadow-lg"
+                  >
+                    Play {theme.name} →
+                  </button>
+                )}
+              </motion.div>
+            ) : (
+              <div className="relative z-10 flex items-center md:justify-center flex-1">
+                <span className="md:hidden text-sm font-black text-white">{theme.name}</span>
+                <span
+                  style={{ writingMode: 'vertical-rl' }}
+                  className="hidden md:inline-block rotate-180 text-[11px] font-black tracking-wide text-white/85 whitespace-nowrap"
+                >
+                  {theme.name}
+                </span>
+              </div>
+            )}
+          </motion.div>
         );
       })}
     </div>
@@ -984,8 +1017,14 @@ const ASCII_MODES = {
   clash: [
     '  [YOU]  ===>>   (VS)   <<===  [RIVAL]  | SYNC: 12ms',
     '  [YOU]   ===>>  (VS)  <<===   [RIVAL]  | SYNC: 11ms',
-    '  [YOU]    ===>> (VS) <<===    [RIVAL]  | CLASH LOCK',
+    '  [YOU]    ===>> (VS) <<===    [RIVAL]  | MATCH LOCK',
     '  [YOU]     ===> *VS* <===     [RIVAL]  | RESOLVED  ',
+  ],
+  queue: [
+    '  [RADAR ◐] SEARCHING FOR RIVAL...  | PING: 14ms | REGION: AUTO',
+    '  [RADAR ◓] SCANNING 10 GAME QUEUES | PING: 14ms | FAIR-PLAY ON',
+    '  [RADAR ◑] MATCHING SKILL TIER...  | PING: 13ms | READY       ',
+    '  [RADAR ◒] PAIRING OPPONENT...     | BOT FALLBACK AT 15s     ',
   ],
   chess: [
     '  [0x88] 1.e4 e5  | DEPTH: 6 | TT: 131K | EVAL: +0.3 ',
@@ -1306,18 +1345,27 @@ export function HoldForShortcutButton({
  * 17. SKELETON CARD & EMPTY STATE TEACH
  * ========================================================================= */
 export function SkeletonCard({ className = '' }: { className?: string }) {
+  const reducedMotion = useReducedMotion();
   return (
     <div
-      className={`rounded-[16px] bg-[#141918] border border-[#252D2B] p-4 space-y-3 animate-pulse ${className}`}
+      className={`relative overflow-hidden rounded-[16px] bg-[#141918] border border-[#2C3734] p-4 space-y-3 ${className}`}
     >
+      {!reducedMotion && (
+        <motion.div
+          aria-hidden="true"
+          animate={{ x: ['-100%', '200%'] }}
+          transition={{ duration: 1.35, repeat: Infinity, ease: 'easeInOut' }}
+          className="pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-[#32E6C5]/15 to-transparent"
+        />
+      )}
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-white/10" />
+        <div className="w-10 h-10 rounded-xl bg-white/15 animate-pulse" />
         <div className="flex-1 space-y-2">
-          <div className="h-3.5 w-2/3 rounded bg-white/10" />
-          <div className="h-2.5 w-1/2 rounded bg-white/5" />
+          <div className="h-3.5 w-2/3 rounded bg-white/15 animate-pulse" />
+          <div className="h-2.5 w-1/2 rounded bg-white/10 animate-pulse" />
         </div>
       </div>
-      <div className="h-16 rounded-xl bg-white/[0.04]" />
+      <div className="h-14 rounded-xl bg-white/[0.08] animate-pulse" />
     </div>
   );
 }

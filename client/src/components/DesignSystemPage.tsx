@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ALL_GAME_IDS, GAME_METADATA, GOD_CARDS } from '@tworivals/shared';
+import { ALL_GAME_IDS, GAME_METADATA } from '@tworivals/shared';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -8,7 +8,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   Clock,
   Code2,
   Copy,
@@ -35,30 +34,19 @@ import {
   Zap,
 } from 'lucide-react';
 import { GameSvgIcon } from './GameSvgIcon';
-import { GodArt } from './games/CardArt';
 import { useToast } from './ToastStack';
 import {
   AsciiArenaBanner,
-  AvatarFanOut,
   BeforeAfterCompare,
-  CheckmateDrawSvg,
   EmptyStateTeach,
-  ExplodedDeityCard,
-  HoldForShortcutButton,
-  ImageAccordion,
-  InteractiveDitherCanvas,
-  LiquidDistortionBox,
-  OdometerNumber,
   ParticlePortrait,
   SkeletonCard,
-  SpiralGallery,
   SwipeActionCard,
   TextDecode,
   TiltParallaxCard,
   VenomButton,
 } from './MotionPrimitives';
 import { sound } from '../lib/sound';
-import { soundEngine } from '../lib/soundEngine';
 
 /* =========================================================================
  * WCAG CONTRAST HELPER
@@ -107,8 +95,7 @@ const SECTIONS = [
   { id: 'ds-forms', label: 'Forms & Validation' },
   { id: 'ds-components', label: 'Badges, Tabs, Tables & Modals' },
   { id: 'ds-feedback', label: 'Toasts, Skeleton & Empty' },
-  { id: 'ds-nav-sandbox', label: 'UI/UX & Navigation Sandbox' },
-  { id: 'ds-motion', label: 'Motion & 20-Animation Lab' },
+  { id: 'ds-motion', label: 'Motion Timings & Studio' },
   { id: 'ds-icons-dos', label: 'Icon Set & Do / Don’t' },
 ];
 
@@ -222,7 +209,13 @@ function CodeSnippetBox({
   );
 }
 
-export function DesignSystemPage({ onBack }: { onBack: () => void }) {
+export function DesignSystemPage({
+  onBack,
+  onOpenMotionStudio,
+}: {
+  onBack: () => void;
+  onOpenMotionStudio?: () => void;
+}) {
   const { pushToast } = useToast();
   const reducedMotion = useReducedMotion();
 
@@ -254,28 +247,10 @@ export function DesignSystemPage({ onBack }: { onBack: () => void }) {
     { id: 'r3', title: 'Wordle Race · 4/6 Guesses', detail: 'Interactive Toast + Swipe row telemetry' },
   ]);
 
-  // UI/UX & Nav Sandbox states
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
-  const [menuMorphOpen, setMenuMorphOpen] = useState(false);
-  const [sandboxDrawerOpen, setSandboxDrawerOpen] = useState(false);
-  const [miniScrollTop, setMiniScrollTop] = useState(0);
-  const [navStack, setNavStack] = useState<{ label: string; scroll: number }[]>([
-    { label: 'Lobby', scroll: 420 },
-    { label: 'Clash #R4', scroll: 180 },
-    { label: 'Relic Inspector', scroll: 64 },
-  ]);
-
-  // 20-Animation Lab interactive states
-  const [odometerScore, setOdometerScore] = useState(14);
-  const [decodeInput, setDecodeInput] = useState('CLASH OF PANTHEONS');
-  const [decodeTick, setDecodeTick] = useState(0);
-  const [carouselIdx, setCarouselIdx] = useState(0);
   const [motionReplayKey, setMotionReplayKey] = useState(0);
-  const [liquidStrength, setLiquidStrength] = useState<6 | 14 | 24>(14);
   const [particleShape, setParticleShape] = useState<'swords' | 'crown' | 'shield'>('swords');
   const [particleBurst, setParticleBurst] = useState(0);
   const [asciiMode, setAsciiMode] = useState<'clash' | 'chess' | 'matrix'>('clash');
-  const [altarDropped, setAltarDropped] = useState<string>('Zeus (Drag any card below)');
 
   // Swipe-back gesture tracking
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -440,7 +415,8 @@ export function DesignSystemPage({ onBack }: { onBack: () => void }) {
     ],
   }[rolePreset];
 
-  const carouselDeities = GOD_CARDS.slice(0, 6);
+  const carouselDeitiesUnused = null;
+  void carouselDeitiesUnused;
 
   return (
     <div
@@ -1313,218 +1289,35 @@ export function DesignSystemPage({ onBack }: { onBack: () => void }) {
             <CodeSnippetBox snippetKey="feedback" openKey={openCodeKey} onToggle={toggleCode} onCopy={copyValue} />
           </section>
 
-          {/* 9. UI/UX & APP NAVIGATION SANDBOX */}
-          <section id="ds-nav-sandbox" className={`rounded-[24px] border p-6 space-y-5 ${cardCls}`}>
-            <div>
-              <h2 className="font-grotesk text-xl font-extrabold">
-                UI/UX &amp; App Navigation Interactive Sandbox
-              </h2>
-              <p className={`text-xs mt-1 ${mutedText}`}>
-                Playable demos of every navigation &amp; UX ergonomic rule used across the TwoRivals app.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Main Button Same Spot + Show Progress */}
-              <div className={`rounded-[18px] border p-4 flex flex-col justify-between gap-4 ${recessedCls}`}>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-[#32E6C5]">Main Button Same Spot + Progress</span>
-                    <span className="font-mono">{wizardStep} / 3</span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-black/25 overflow-hidden">
-                    <motion.div
-                      animate={{ width: `${(wizardStep / 3) * 100}%` }}
-                      className="h-full bg-[#32E6C5]"
-                    />
-                  </div>
-                  <div className="pt-2 min-h-[54px] text-xs leading-relaxed">
-                    {wizardStep === 1 && 'Step 1: Pick Bo1, Bo3, or Bo5 series format.'}
-                    {wizardStep === 2 && 'Step 2: Share your 6-char room code or queue vs AtlasBot.'}
-                    {wizardStep === 3 && 'Step 3: Lock in your opening Deity or Chess move — CTA stays anchored at bottom-right!'}
-                  </div>
-                </div>
-                <div className="flex items-center justify-between pt-2 border-t border-white/10">
-                  <button
-                    type="button"
-                    disabled={wizardStep === 1}
-                    onClick={() => setWizardStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : 1))}
-                    className="px-3 py-1.5 rounded-lg bg-white/5 text-xs font-bold disabled:opacity-40 cursor-pointer"
-                  >
-                    ← Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWizardStep((s) => (s < 3 ? ((s + 1) as 1 | 2 | 3) : 1))}
-                    className="px-4 py-2 rounded-xl bg-[#32E6C5] text-[#0B1210] text-xs font-extrabold cursor-pointer min-w-[128px]"
-                  >
-                    {wizardStep < 3 ? 'Continue →' : 'Restart Flow'}
-                  </button>
-                </div>
-              </div>
-
-              {/* Shrinks on Scroll + Collapsing Title + Floating Pill */}
-              <div className={`rounded-[18px] border overflow-hidden ${recessedCls}`}>
-                <div
-                  onScroll={(e) => setMiniScrollTop(e.currentTarget.scrollTop)}
-                  className="h-44 overflow-y-auto relative"
-                >
-                  <div
-                    className={`sticky top-0 z-10 px-4 flex items-center justify-between backdrop-blur-md border-b border-white/10 transition-all ${
-                      miniScrollTop > 20 ? 'h-9 bg-[#0D1110]/90' : 'h-12 bg-[#141918]/80'
-                    }`}
-                  >
-                    <span className="font-grotesk font-extrabold text-xs text-[#32E6C5]">
-                      {miniScrollTop > 20 ? 'Collapsed Title · Scrolling' : 'Shrinks on Scroll Header'}
-                    </span>
-                    <span className="font-mono text-[10px] text-[#E8A838]">y:{Math.round(miniScrollTop)}</span>
-                  </div>
-                  <div className="p-4 space-y-2 text-xs text-[#8C9895]">
-                    <p className="font-bold text-[#F3F6F5]">Scroll inside this frame ↓</p>
-                    <p>Watch the sticky bar shrink height and collapse its title cleanly.</p>
-                    <p>Row 3 · TwoRivals WebSocket Engine</p>
-                    <p>Row 4 · 0x88 Alpha-Beta Search</p>
-                    <p>Row 5 · 54 Mythic Deities Loaded</p>
-                    <p>Row 6 · End of scroll preview</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Grows into Menu + Push-Over Drawer */}
-              <div className={`rounded-[18px] border p-4 space-y-3 overflow-hidden relative ${recessedCls}`}>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#32E6C5]">
-                    Grows into Menu &amp; Mini Push-Over Drawer
-                  </span>
-                  <div className="flex gap-1.5">
-                    <motion.div layout className="inline-flex items-center rounded-xl bg-[#102320] border border-[#246E61] p-1">
-                      <button
-                        type="button"
-                        onClick={() => setMenuMorphOpen((m) => !m)}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#32E6C5] cursor-pointer"
-                      >
-                        {menuMorphOpen ? 'Close ×' : '+ Menu'}
-                      </button>
-                      <AnimatePresence>
-                        {menuMorphOpen && (
-                          <motion.div
-                            initial={{ opacity: 0, width: 0 }}
-                            animate={{ opacity: 1, width: 'auto' }}
-                            exit={{ opacity: 0, width: 0 }}
-                            className="flex items-center gap-1 overflow-hidden pl-1"
-                          >
-                            <span className="px-2 py-1 rounded bg-[#32E6C5] text-[#0B1210] text-[10px] font-extrabold">Play</span>
-                            <span className="px-2 py-1 rounded bg-white/10 text-[10px] font-bold">Stats</span>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </motion.div>
-                    <button
-                      type="button"
-                      onClick={() => setSandboxDrawerOpen((o) => !o)}
-                      className="px-2.5 py-1 rounded-xl bg-[#241C0E] border border-[#E8A838]/50 text-[11px] font-bold text-[#E8A838] cursor-pointer"
-                    >
-                      {sandboxDrawerOpen ? 'Close Drawer' : 'Push Drawer'}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="relative h-24 rounded-xl border border-white/10 bg-[#0B100F] overflow-hidden flex">
-                  <AnimatePresence>
-                    {sandboxDrawerOpen && (
-                      <motion.div
-                        initial={{ x: '-100%' }}
-                        animate={{ x: 0 }}
-                        exit={{ x: '-100%' }}
-                        transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-                        className="w-28 h-full bg-[#102320] border-r border-[#32E6C5]/40 p-2.5 text-[10px] font-bold text-[#32E6C5] shrink-0"
-                      >
-                        Drawer Nav
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                  <motion.div
-                    animate={{ x: sandboxDrawerOpen ? 8 : 0 }}
-                    className="flex-1 p-3 text-xs text-[#8C9895] flex items-center"
-                  >
-                    Content slides cleanly alongside drawer without overlapping text.
-                  </motion.div>
-                </div>
-              </div>
-
-              {/* Swipe Back Stack + Preserve Scroll Position */}
-              <div className={`rounded-[18px] border p-4 space-y-3 ${recessedCls}`}>
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <span className="text-[#E8A838]">Swipe Back Stack (Preserving ScrollY)</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setNavStack([
-                        { label: 'Lobby', scroll: 420 },
-                        { label: 'Clash #R4', scroll: 180 },
-                        { label: 'Relic Inspector', scroll: 64 },
-                      ])
-                    }
-                    className="text-[10px] font-mono text-[#32E6C5] cursor-pointer"
-                  >
-                    Reset Stack
-                  </button>
-                </div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {navStack.map((item, idx) => (
-                    <span
-                      key={item.label}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-mono"
-                    >
-                      <span>{item.label}</span>
-                      <span className="text-[#32E6C5]">@{item.scroll}px</span>
-                      {idx < navStack.length - 1 && <ChevronRight className="w-3 h-3 text-[#8C9895]" />}
-                    </span>
-                  ))}
-                </div>
-                <motion.div
-                  drag="x"
-                  dragConstraints={{ left: 0, right: 0 }}
-                  dragElastic={0.3}
-                  onDragEnd={(_, info) => {
-                    if (info.offset.x > 60 && navStack.length > 1) {
-                      const popped = navStack[navStack.length - 2];
-                      setNavStack((s) => s.slice(0, -1));
-                      pushToast({
-                        tone: 'mint',
-                        title: `Swiped back to ${popped.label}`,
-                        fixHint: `Restored scroll position: ${popped.scroll}px`,
-                      });
-                    }
-                  }}
-                  className="rounded-xl bg-[#141918] border border-[#252D2B] px-3.5 py-2.5 text-xs font-bold text-[#F3F6F5] cursor-grab active:cursor-grabbing text-center"
-                >
-                  {navStack.length > 1
-                    ? 'Swipe Right Here → Pop View & Restore Scroll'
-                    : 'At Root (Lobby) · Click Reset Stack'}
-                </motion.div>
-              </div>
-            </div>
-          </section>
-
-          {/* 10. MOTION TIMINGS & FULL 20-ANIMATION INTERACTIVE LAB */}
-          <section id="ds-motion" className={`rounded-[24px] border p-6 space-y-6 ${cardCls}`}>
+          {/* 9. MOTION TIMINGS & LAUNCH DEDICATED MOTION STUDIO (#lab) */}
+          <section id="ds-motion" className={`rounded-[24px] border p-6 space-y-5 ${cardCls}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-grotesk text-xl font-extrabold">
-                  Motion Timings &amp; 20-Animation Interactive Lab
+                  Motion Timings &amp; Dedicated Studio
                 </h2>
                 <p className={`text-xs mt-1 ${mutedText}`}>
-                  GPU-composited (`transform` + `opacity`) animations with custom interactive controls.
+                  GPU-composited (`transform` + `opacity`) motion tokens — open the full-viewport Studio for all unclipped 3D card &amp; UX playgrounds.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setMotionReplayKey((k) => k + 1)}
-                className="px-3.5 py-1.5 rounded-full bg-[#102320] border border-[#246E61] text-[#32E6C5] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <RotateCcw className="w-3.5 h-3.5" /> Replay Curves
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMotionReplayKey((k) => k + 1)}
+                  className="px-3.5 py-1.5 rounded-full bg-[#102320] border border-[#246E61] text-[#32E6C5] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Replay Curves
+                </button>
+                {onOpenMotionStudio && (
+                  <button
+                    type="button"
+                    onClick={onOpenMotionStudio}
+                    className="px-4 py-1.5 rounded-full bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" /> Open Motion &amp; UX Studio →
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1547,217 +1340,25 @@ export function DesignSystemPage({ onBack }: { onBack: () => void }) {
               ))}
             </div>
 
-            {/* Interactive Lab Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* Exploded View */}
-              <div className={`rounded-[18px] border p-5 flex flex-col items-center justify-between gap-3 ${recessedCls}`}>
-                <div className="w-full flex items-center justify-between">
-                  <span className="font-grotesk font-extrabold text-sm">Exploded View (Deity Layers)</span>
-                  <span className="text-[10px] font-mono text-[#32E6C5]">Clash / Lab</span>
+            {onOpenMotionStudio && (
+              <div className={`rounded-[18px] border p-5 flex flex-wrap items-center justify-between gap-4 ${recessedCls}`}>
+                <div className="space-y-1 max-w-xl">
+                  <div className="font-grotesk text-sm font-extrabold text-[#32E6C5]">
+                    Want full-screen, unclipped interactive toys?
+                  </div>
+                  <p className={`text-xs ${mutedText}`}>
+                    All 20 animations (Exploded View, 3D Carousel, Drag-Lift Summon Altar, Spiral Orbit, Dither Canvas, Liquid Warp, Venom, Particle Portrait) &amp; App Navigation sandboxes live cleanly in the dedicated Motion &amp; UX Studio.
+                  </p>
                 </div>
-                <ExplodedDeityCard />
+                <button
+                  type="button"
+                  onClick={onOpenMotionStudio}
+                  className="px-5 py-2.5 rounded-xl bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] text-xs font-extrabold cursor-pointer shrink-0"
+                >
+                  Launch Studio (#lab) →
+                </button>
               </div>
-
-              {/* Drag-Lift Altar + Liquid Distortion + Checkmate Draw + Odometer + TextDecode */}
-              <div className={`rounded-[18px] border p-5 space-y-4 ${recessedCls}`}>
-                {/* Drag-lift Mini Altar */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span>Drag-Lift Mini Hand (Drag any card!)</span>
-                    <span className="text-[11px] font-mono text-[#32E6C5]">{altarDropped}</span>
-                  </div>
-                  <div className="flex gap-2">
-                    {GOD_CARDS.slice(0, 3).map((c) => (
-                      <motion.div
-                        key={c.id}
-                        drag
-                        dragSnapToOrigin
-                        whileDrag={{ scale: 1.12, rotate: -4, zIndex: 30 }}
-                        whileHover={{ y: -8 }}
-                        onDragEnd={() => {
-                          sound.flip();
-                          setAltarDropped(`Lifted ${c.name} (PWR ${c.pwr})`);
-                        }}
-                        className="flex-1 rounded-xl border border-[#32E6C5]/45 bg-[#141918] p-2 text-center cursor-grab active:cursor-grabbing shadow-md"
-                      >
-                        <div className="w-10 h-10 mx-auto rounded-lg overflow-hidden mb-1">
-                          <GodArt card={c} />
-                        </div>
-                        <div className="text-[10px] font-bold text-[#F3F6F5] truncate">{c.name}</div>
-                      </motion.div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Liquid Distortion with real GodArt + Strength Controls */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <LiquidDistortionBox
-                    intensity={liquidStrength}
-                    className="rounded-xl border border-[#32E6C5]/50 bg-[#102320] px-3 py-2 flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <div className="w-8 h-8 rounded-lg overflow-hidden">
-                      <GodArt card={GOD_CARDS[1]} />
-                    </div>
-                    <span className="text-xs font-extrabold text-[#32E6C5]">
-                      Hover: Liquid Warp ({liquidStrength}px)
-                    </span>
-                  </LiquidDistortionBox>
-                  <div className="flex gap-1">
-                    {([6, 14, 24] as const).map((lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => setLiquidStrength(lvl)}
-                        className={`px-2 py-1 rounded text-[10px] font-mono font-bold cursor-pointer ${
-                          liquidStrength === lvl ? 'bg-[#32E6C5] text-[#0B1210]' : 'bg-black/20 text-[#8C9895]'
-                        }`}
-                      >
-                        {lvl}px
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Odometer + Checkmate Draw + Avatar Fan + Hold */}
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#141918] border border-[#252D2B] px-3 py-1.5 text-xs font-bold text-[#F3F6F5]">
-                    <span>Odometer:</span>
-                    <OdometerNumber value={odometerScore} className="text-sm font-black text-[#32E6C5]" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.odometerDing();
-                        setOdometerScore((s) => s + 1);
-                      }}
-                      className="ml-1 px-1.5 py-0.5 rounded bg-[#32E6C5]/20 text-[#32E6C5] cursor-pointer"
-                    >
-                      +1
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.odometerDing();
-                        setOdometerScore((s) => s + 10);
-                      }}
-                      className="px-1.5 py-0.5 rounded bg-[#E8A838]/20 text-[#E8A838] cursor-pointer"
-                    >
-                      +10
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <CheckmateDrawSvg key={`cm-${motionReplayKey}`} className="w-8 h-8" />
-                    <span className="text-xs font-bold">Checkmate Draw</span>
-                  </div>
-
-                  <AvatarFanOut
-                    items={[
-                      { id: '1', label: 'You (Mint)', badge: 'Y', tone: 'mint' },
-                      { id: '2', label: 'AtlasBot', badge: 'A', tone: 'amber' },
-                      { id: '3', label: 'Cosmic', badge: 'C', tone: 'violet' },
-                      { id: '4', label: 'Warrior', badge: 'W', tone: 'danger' },
-                    ]}
-                  />
-                </div>
-
-                {/* Custom TextDecode + Hold Shortcut */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={decodeInput}
-                    maxLength={22}
-                    onChange={(e) => setDecodeInput(e.target.value.toUpperCase())}
-                    aria-label="Custom text decode string"
-                    className={`w-36 rounded-lg border px-2.5 py-1.5 text-xs font-mono ${cardCls}`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setDecodeTick((t) => t + 1)}
-                    className="px-3 py-1.5 rounded-lg bg-[#141918] border border-[#252D2B] text-xs font-bold text-[#32E6C5] cursor-pointer"
-                  >
-                    <TextDecode text={decodeInput || 'TWORIVALS'} triggerKey={decodeTick} />
-                  </button>
-                  <HoldForShortcutButton
-                    onTap={() => pushToast({ tone: 'info', title: 'Tapped Hold CTA — press & hold 0.55s!' })}
-                    onHold={() => pushToast({ tone: 'amber', title: 'Hold Shortcut Fired!' })}
-                    className="px-3 py-1.5 rounded-lg bg-[#241C0E] border border-[#E8A838]/55 text-xs font-bold text-[#E8A838] cursor-pointer"
-                  >
-                    Hold 0.5s
-                  </HoldForShortcutButton>
-                </div>
-
-                {/* Click-anywhere Dither Explosion Canvas */}
-                <InteractiveDitherCanvas />
-              </div>
-            </div>
-
-            {/* Spiral Gallery + 3D Deity Carousel */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <SpiralGallery
-                onSelectGame={(id) =>
-                  pushToast({ tone: 'mint', title: GAME_METADATA[id].name, fixHint: 'Selected from 10-Game Spiral Gallery.' })
-                }
-              />
-
-              <div className={`rounded-[20px] border p-4 space-y-3 ${recessedCls}`}>
-                <div className="flex items-center justify-between">
-                  <span className="font-grotesk font-extrabold text-sm">3D Depth Deity Carousel</span>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setCarouselIdx((i) => (i - 1 + carouselDeities.length) % carouselDeities.length)}
-                      className="px-2.5 py-1 rounded-lg bg-black/25 text-xs font-bold cursor-pointer"
-                    >
-                      ←
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCarouselIdx((i) => (i + 1) % carouselDeities.length)}
-                      className="px-2.5 py-1 rounded-lg bg-black/25 text-xs font-bold cursor-pointer"
-                    >
-                      →
-                    </button>
-                  </div>
-                </div>
-                <div className="relative h-52 flex items-center justify-center overflow-hidden">
-                  {[-1, 0, 1].map((offset) => {
-                    const idx = (carouselIdx + offset + carouselDeities.length) % carouselDeities.length;
-                    const deity = carouselDeities[idx];
-                    const isCenter = offset === 0;
-                    return (
-                      <motion.div
-                        key={`${deity.id}-${offset}`}
-                        animate={{
-                          x: offset * 125,
-                          scale: isCenter ? 1 : 0.8,
-                          opacity: isCenter ? 1 : 0.55,
-                          rotateY: offset * -16,
-                          zIndex: isCenter ? 10 : 2,
-                        }}
-                        transition={{ type: 'spring', stiffness: 300, damping: 24 }}
-                        onClick={() => setCarouselIdx(idx)}
-                        className="absolute w-36 rounded-2xl border border-[#32E6C5]/50 bg-[#141918] p-2.5 text-center cursor-pointer shadow-xl"
-                      >
-                        <div className="w-full h-28 rounded-xl overflow-hidden mb-1.5">
-                          <GodArt card={deity} />
-                        </div>
-                        <div className="font-grotesk text-xs font-extrabold text-[#F3F6F5] truncate">
-                          {deity.name}
-                        </div>
-                        <div className="text-[10px] font-mono text-[#32E6C5]">PWR {deity.pwr}</div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#E8A838]">
-                Clash of Pantheons Artwork Image Accordion (Hover or Click Panels)
-              </div>
-              <ImageAccordion />
-            </div>
+            )}
 
             <CodeSnippetBox snippetKey="motion" openKey={openCodeKey} onToggle={toggleCode} onCopy={copyValue} />
           </section>

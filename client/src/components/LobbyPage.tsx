@@ -23,6 +23,7 @@ import {
   Info,
   Trash2,
   Hand,
+  Sparkles,
 } from 'lucide-react';
 import { GameSvgIcon } from './GameSvgIcon';
 import { sound } from '../lib/sound';
@@ -52,6 +53,7 @@ interface LobbyPageProps {
   onCreateRoom: (format: MatchFormat) => void;
   onJoinRoom: (code: string) => void;
   onOpenDesignSystem: () => void;
+  onOpenMotionStudio?: () => void;
   onSaveNickname: (name: string) => void;
   onResetProfile?: () => void;
   errorMsg: string | null;
@@ -203,6 +205,7 @@ export function LobbyPage({
   onCreateRoom,
   onJoinRoom,
   onOpenDesignSystem,
+  onOpenMotionStudio,
   onSaveNickname,
   onResetProfile,
   errorMsg,
@@ -486,6 +489,20 @@ export function LobbyPage({
               <Palette className="w-3.5 h-3.5 text-[#32E6C5]" />
               <span>UI Lab</span>
             </button>
+            {onOpenMotionStudio && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.click();
+                  onOpenMotionStudio();
+                }}
+                className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#102320] hover:bg-[#17332F] border border-[#246E61] text-xs font-bold text-[#32E6C5] transition cursor-pointer ${focusRing}`}
+                title="Open Motion & UX Interactive Studio"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Motion Studio</span>
+              </button>
+            )}
 
             <motion.button
               type="button"
@@ -582,6 +599,21 @@ export function LobbyPage({
                     </span>
                     <span className="text-[10px] font-mono">#design →</span>
                   </button>
+                  {onOpenMotionStudio && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        onOpenMotionStudio();
+                      }}
+                      className="w-full text-left px-3.5 py-2.5 rounded-xl bg-[#241C0E] hover:bg-[#312613] border border-[#E8A838]/45 text-xs font-extrabold text-[#E8A838] flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4" /> Motion &amp; UX Studio
+                      </span>
+                      <span className="text-[10px] font-mono">#lab →</span>
+                    </button>
+                  )}
                 </nav>
 
                 {/* Player Nickname Form (Label Above Input + Fixable Error) */}
@@ -1156,6 +1188,18 @@ export function LobbyPage({
           >
             UI Lab &amp; Tokens →
           </button>
+          {onOpenMotionStudio && (
+            <button
+              type="button"
+              onClick={() => {
+                sound.click();
+                onOpenMotionStudio();
+              }}
+              className="text-[#E8A838] hover:underline font-bold cursor-pointer"
+            >
+              Motion &amp; UX Studio →
+            </button>
+          )}
         </footer>
       </motion.main>
 

@@ -22,6 +22,7 @@ import { sound } from './lib/sound';
 import { soundEngine } from './lib/soundEngine';
 import { LobbyPage } from './components/LobbyPage';
 import { DesignSystemPage } from './components/DesignSystemPage';
+import { MotionStudioPage } from './components/MotionStudioPage';
 import { ToastProvider, useToast } from './components/ToastStack';
 import { QueueOverlay } from './components/QueueOverlay';
 import { DraftChoreography } from './components/DraftChoreography';
@@ -80,9 +81,12 @@ function AppContent() {
   const pushToastRef = useRef(pushToast);
   pushToastRef.current = pushToast;
 
-  const [pageView, setPageView] = useState<'arena' | 'design'>(() =>
-    typeof window !== 'undefined' && window.location.hash === '#design' ? 'design' : 'arena'
-  );
+  const [pageView, setPageView] = useState<'arena' | 'design' | 'lab'>(() => {
+    if (typeof window === 'undefined') return 'arena';
+    if (window.location.hash === '#design') return 'design';
+    if (window.location.hash === '#lab') return 'lab';
+    return 'arena';
+  });
   const lobbyScrollRef = useRef<number>(0);
 
   const [guestName, setGuestName] = useState<string>('Connecting...');
@@ -475,15 +479,17 @@ function AppContent() {
   const viewKey =
     pageView === 'design' && !match && !botDraftFlow
       ? 'design-system'
-      : botDraftFlow && (!match || !activeGame)
-        ? 'bot-draft'
-        : match
-          ? activeGame
-            ? `match-game-${activeGame.gameId}`
-            : draft
-              ? 'match-draft'
-              : 'match-prep'
-          : 'lobby';
+      : pageView === 'lab' && !match && !botDraftFlow
+        ? 'motion-studio'
+        : botDraftFlow && (!match || !activeGame)
+          ? 'bot-draft'
+          : match
+            ? activeGame
+              ? `match-game-${activeGame.gameId}`
+              : draft
+                ? 'match-draft'
+                : 'match-prep'
+            : 'lobby';
 
   const prevViewKeyRef = useRef<string>(viewKey);
   useEffect(() => {
@@ -499,7 +505,9 @@ function AppContent() {
 
   useEffect(() => {
     const onHashOrPop = () => {
-      setPageView(window.location.hash === '#design' ? 'design' : 'arena');
+      if (window.location.hash === '#design') setPageView('design');
+      else if (window.location.hash === '#lab') setPageView('lab');
+      else setPageView('arena');
     };
     window.addEventListener('hashchange', onHashOrPop);
     window.addEventListener('popstate', onHashOrPop);
@@ -510,15 +518,22 @@ function AppContent() {
   }, []);
 
   const openDesignSystem = useCallback(() => {
-    lobbyScrollRef.current = window.scrollY;
+    if (pageView === 'arena') lobbyScrollRef.current = window.scrollY;
     setPageView('design');
     window.history.pushState({ view: 'design' }, '', '#design');
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-  }, []);
+  }, [pageView]);
 
-  const closeDesignSystem = useCallback(() => {
+  const openMotionStudio = useCallback(() => {
+    if (pageView === 'arena') lobbyScrollRef.current = window.scrollY;
+    setPageView('lab');
+    window.history.pushState({ view: 'lab' }, '', '#lab');
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [pageView]);
+
+  const closeSubPage = useCallback(() => {
     setPageView('arena');
-    if (window.location.hash === '#design') {
+    if (window.location.hash === '#design' || window.location.hash === '#lab') {
       window.history.pushState({ view: 'arena' }, '', window.location.pathname + window.location.search);
     }
   }, []);
@@ -582,7 +597,23 @@ function AppContent() {
           exit={{ opacity: 0, x: 18 }}
           transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
         >
-          <DesignSystemPage onBack={closeDesignSystem} />
+          <DesignSystemPage
+            onBack={closeSubPage}
+            onOpenMotionStudio={openMotionStudio}
+          />
+        </motion.div>
+      ) : pageView === 'lab' && !match && !botDraftFlow ? (
+        <motion.div
+          key="motion-studio"
+          initial={{ opacity: 0, x: 18 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: 18 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <MotionStudioPage
+            onBack={closeSubPage}
+            onOpenDesignSystem={openDesignSystem}
+          />
         </motion.div>
       ) : botDraftFlow && (!match || !activeGame) ? (
         <motion.div
@@ -879,6 +910,7 @@ function AppContent() {
             createdRoomCode={createdRoomCode}
             errorMsg={errorMsg}
             onOpenDesignSystem={openDesignSystem}
+            onOpenMotionStudio={openMotionStudio}
             onSaveNickname={handleSaveNickname}
             onResetProfile={handleResetProfile}
             onStartBotDraft={() => {

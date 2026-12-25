@@ -409,8 +409,8 @@ export function ExplodedDeityCard() {
   ];
 
   return (
-    <div className="flex flex-col items-center gap-3 w-full">
-      <div className="flex gap-1.5 flex-wrap justify-center">
+    <div className="flex flex-col items-center gap-4 w-full">
+      <div className="flex gap-1.5 flex-wrap justify-center relative z-20">
         {sampleDeities.map((c, idx) => (
           <button
             key={c.id}
@@ -427,57 +427,59 @@ export function ExplodedDeityCard() {
         ))}
       </div>
 
-      <div
-        onClick={() => setSpread((s) => (s > 30 ? 0 : 90))}
-        className="relative w-52 h-64 cursor-pointer select-none my-2"
-        style={{ perspective: 1000 }}
-        title="Click card or drag slider below to adjust layer explosion"
-      >
-        {layers.map((layer, idx) => (
-          <motion.div
-            key={layer.name}
-            animate={
-              reducedMotion
-                ? undefined
-                : {
-                    rotateX: f * 38,
-                    rotateZ: f * -16,
-                    y: (24 - idx * 24) * f,
-                    x: (idx * 14 - 20) * f,
-                    scale: 1 - (0.06 * f),
-                  }
-            }
-            transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-            className={`absolute inset-0 rounded-[18px] border-2 ${layer.border} ${layer.bg} p-3 shadow-2xl flex flex-col justify-between overflow-hidden`}
-          >
-            <div className="flex items-center justify-between text-[9px] font-mono font-bold text-[#DCE5E2]">
-              <span className="truncate">{layer.name}</span>
-              <span className="px-1.5 py-0.5 rounded bg-black/45 text-[#32E6C5] shrink-0">
-                {layer.tag}
-              </span>
-            </div>
+      <div className="w-full h-[330px] flex items-center justify-center overflow-visible py-4">
+        <div
+          onClick={() => setSpread((s) => (s > 30 ? 0 : 90))}
+          className="relative w-48 h-60 cursor-pointer select-none"
+          style={{ perspective: 1000 }}
+          title="Click card or drag slider below to adjust layer explosion"
+        >
+          {layers.map((layer, idx) => (
+            <motion.div
+              key={layer.name}
+              animate={
+                reducedMotion
+                  ? undefined
+                  : {
+                      rotateX: f * 34,
+                      rotateZ: f * -14,
+                      y: (26 - idx * 22) * f,
+                      x: (idx * 14 - 20) * f,
+                      scale: 1 - 0.08 * f,
+                    }
+              }
+              transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+              className={`absolute inset-0 rounded-[18px] border-2 ${layer.border} ${layer.bg} p-3 shadow-2xl flex flex-col justify-between overflow-hidden`}
+            >
+              <div className="flex items-center justify-between text-[9px] font-mono font-bold text-[#DCE5E2]">
+                <span className="truncate">{layer.name}</span>
+                <span className="px-1.5 py-0.5 rounded bg-black/45 text-[#32E6C5] shrink-0">
+                  {layer.tag}
+                </span>
+              </div>
 
-            {idx === 2 && (
-              <div className="flex-1 flex flex-col items-center justify-center gap-1.5">
-                <div className="w-24 h-24 rounded-xl overflow-hidden border border-white/15">
-                  <GodArt card={sampleCard} />
+              {idx === 2 && (
+                <div className="flex-1 flex flex-col items-center justify-center gap-1.5">
+                  <div className="w-24 h-24 rounded-xl overflow-hidden border border-white/15">
+                    <GodArt card={sampleCard} />
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {idx === 3 && (
-              <div className="grid grid-cols-4 gap-1 text-[9px] font-mono font-bold text-center pt-1">
-                <span className="rounded bg-black/40 py-1 text-[#F26457]">A {sampleCard.atk}</span>
-                <span className="rounded bg-black/40 py-1 text-[#38BDF8]">D {sampleCard.def}</span>
-                <span className="rounded bg-black/40 py-1 text-[#C084FC]">I {sampleCard.int}</span>
-                <span className="rounded bg-black/40 py-1 text-[#32E6C5]">P {sampleCard.pwr}</span>
-              </div>
-            )}
-          </motion.div>
-        ))}
+              {idx === 3 && (
+                <div className="grid grid-cols-4 gap-1 text-[9px] font-mono font-bold text-center pt-1">
+                  <span className="rounded bg-black/40 py-1 text-[#F26457]">A {sampleCard.atk}</span>
+                  <span className="rounded bg-black/40 py-1 text-[#38BDF8]">D {sampleCard.def}</span>
+                  <span className="rounded bg-black/40 py-1 text-[#C084FC]">I {sampleCard.int}</span>
+                  <span className="rounded bg-black/40 py-1 text-[#32E6C5]">P {sampleCard.pwr}</span>
+                </div>
+              )}
+            </motion.div>
+          ))}
+        </div>
       </div>
 
-      <div className="flex items-center gap-2.5 w-full max-w-[230px]">
+      <div className="flex items-center gap-2.5 w-full max-w-[240px] relative z-20">
         <span className="text-[10px] font-mono text-[#8C9895]">Spread</span>
         <input
           type="range"
@@ -666,14 +668,14 @@ export function SpiralGallery({
     <div
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className="relative h-72 w-full flex flex-col items-center justify-between p-3 overflow-hidden rounded-[20px] bg-[#101413] border border-[#222A28]"
+      className="relative h-[340px] w-full flex flex-col items-center justify-between p-4 overflow-hidden rounded-[20px] bg-[#101413] border border-[#222A28]"
     >
       <div className="w-full flex items-center justify-between z-20 text-[10px] font-mono">
         <div className="flex gap-1">
           <button
             type="button"
             onClick={() => setMode('deities')}
-            className={`px-2 py-0.5 rounded cursor-pointer ${
+            className={`px-2.5 py-1 rounded cursor-pointer ${
               mode === 'deities' ? 'bg-[#32E6C5] text-[#0B1210] font-bold' : 'bg-white/10 text-[#8C9895]'
             }`}
           >
@@ -682,7 +684,7 @@ export function SpiralGallery({
           <button
             type="button"
             onClick={() => setMode('games')}
-            className={`px-2 py-0.5 rounded cursor-pointer ${
+            className={`px-2.5 py-1 rounded cursor-pointer ${
               mode === 'games' ? 'bg-[#32E6C5] text-[#0B1210] font-bold' : 'bg-white/10 text-[#8C9895]'
             }`}
           >
@@ -692,31 +694,31 @@ export function SpiralGallery({
         <button
           type="button"
           onClick={() => setSpeed((s) => (s < 1 ? 1.6 : 0.6))}
-          className="px-2 py-0.5 rounded bg-[#241C0E] text-[#E8A838] font-bold cursor-pointer"
+          className="px-2.5 py-1 rounded bg-[#241C0E] text-[#E8A838] font-bold cursor-pointer"
         >
           {speed > 1 ? 'Warp Speed' : 'Normal Speed'}
         </button>
       </div>
 
-      <div className="text-center pointer-events-none z-10 my-auto">
-        <div className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#32E6C5]">
-          {mode === 'deities' ? 'Mythic Orbit' : '10-Game Spiral'}
+      <div className="relative flex-1 w-full flex items-center justify-center">
+        <div className="text-center pointer-events-none z-10">
+          <div className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#32E6C5]">
+            {mode === 'deities' ? 'Mythic Orbit' : '10-Game Spiral'}
+          </div>
+          <div className="font-grotesk text-sm font-extrabold text-[#F3F6F5]">
+            {paused ? 'Paused — Tap Item' : 'Hover to Pause'}
+          </div>
         </div>
-        <div className="font-grotesk text-sm font-extrabold text-[#F3F6F5]">
-          {paused ? 'Paused — Tap Item' : 'Hover to Pause'}
-        </div>
-      </div>
 
-      <div className="relative w-full h-full flex items-center justify-center">
         {mode === 'games'
           ? ALL_GAME_IDS.map((gameId, idx) => {
               const theta = (idx / ALL_GAME_IDS.length) * Math.PI * 2 + (angleOffset * Math.PI) / 180;
-              const radiusX = 112 + (idx % 3) * 20;
-              const radiusY = 58 + (idx % 2) * 14;
+              const radiusX = 128 + (idx % 2) * 18;
+              const radiusY = 66 + (idx % 2) * 12;
               const x = Math.cos(theta) * radiusX;
-              const y = Math.sin(theta) * radiusY - 22;
+              const y = Math.sin(theta) * radiusY;
               const scale = 0.8 + ((Math.sin(theta) + 1) / 2) * 0.34;
-              const opacity = 0.45 + ((Math.sin(theta) + 1) / 2) * 0.55;
+              const opacity = 0.5 + ((Math.sin(theta) + 1) / 2) * 0.5;
 
               return (
                 <button
@@ -737,12 +739,12 @@ export function SpiralGallery({
             })
           : sampleDeities.map((card, idx) => {
               const theta = (idx / sampleDeities.length) * Math.PI * 2 + (angleOffset * Math.PI) / 180;
-              const radiusX = 118 + (idx % 2) * 18;
-              const radiusY = 58 + (idx % 3) * 10;
+              const radiusX = 134 + (idx % 2) * 20;
+              const radiusY = 66 + (idx % 3) * 10;
               const x = Math.cos(theta) * radiusX;
-              const y = Math.sin(theta) * radiusY - 22;
-              const scale = 0.72 + ((Math.sin(theta) + 1) / 2) * 0.42;
-              const opacity = 0.45 + ((Math.sin(theta) + 1) / 2) * 0.55;
+              const y = Math.sin(theta) * radiusY;
+              const scale = 0.72 + ((Math.sin(theta) + 1) / 2) * 0.4;
+              const opacity = 0.5 + ((Math.sin(theta) + 1) / 2) * 0.5;
 
               return (
                 <div
@@ -753,7 +755,7 @@ export function SpiralGallery({
                     zIndex: Math.round(scale * 10),
                   }}
                   title={`${card.name} · PWR ${card.pwr}`}
-                  className="absolute w-12 h-14 rounded-lg overflow-hidden border border-[#E8A838]/60 bg-[#141918] shadow-xl"
+                  className="absolute w-14 h-16 rounded-xl overflow-hidden border border-[#E8A838]/70 bg-[#141918] shadow-xl"
                 >
                   <GodArt card={card} />
                 </div>

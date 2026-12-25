@@ -87,6 +87,7 @@ describe('All 10 Game Engines & Bot AI', () => {
   it('Wordle Race masks opponent guess letters', () => {
     const eng = GAME_REGISTRY.wordle_race;
     let s = eng.init();
+    if (s.targetWord === 'CRANE') s.targetWord = 'ABOUT';
     s = eng.validateAndApplyMove(s, 'A', { word: 'CRANE' }, 1000).state;
     const pubB = eng.maskStateForPlayer(s, 'B');
     expect(pubB.oppEvals).toHaveLength(1);

@@ -612,6 +612,11 @@ export function MiniBattleshipBoard({
               >
                 {state.myPlaced ? 'Ready — Waiting…' : 'Ready'}
               </button>
+              {!state.myPlaced && draftShips.length !== 3 && (
+                <p className="text-[11px] text-[#8C9895] text-center">
+                  Place all 3 ships ({draftShips.length}/3 placed) to enable Ready.
+                </p>
+              )}
             </div>
           </div>
         </div>

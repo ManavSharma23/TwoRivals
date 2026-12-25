@@ -6,6 +6,7 @@ import { sound } from '../lib/sound';
 import { soundEngine } from '../lib/soundEngine';
 import { getBotChatReply, pickBotBanter } from '../lib/botBanter';
 import { ChatMessage, RivalChatDock } from './RivalChatDock';
+import { TextDecode } from './MotionPrimitives';
 import { GameUiProvider, SeriesTrackerStrip } from './games/GameShell';
 import { GodsTrumpClashBoard } from './games/GodsTrumpClashBoard';
 import { TicTacToeBoard } from './games/TicTacToeBoard';
@@ -790,6 +791,22 @@ export function GameArena({
         />
       ) : (
       <div
+        onTouchStart={(e) => {
+          if (e.touches.length === 1 && e.touches[0].clientX < 36) {
+            (e.currentTarget as HTMLDivElement).dataset.edgeStartX = String(e.touches[0].clientX);
+          } else {
+            delete (e.currentTarget as HTMLDivElement).dataset.edgeStartX;
+          }
+        }}
+        onTouchEnd={(e) => {
+          const rawStart = (e.currentTarget as HTMLDivElement).dataset.edgeStartX;
+          if (!rawStart) return;
+          const dx = e.changedTouches[0].clientX - Number(rawStart);
+          if (dx > 105) {
+            handleLeaveClick();
+          }
+          delete (e.currentTarget as HTMLDivElement).dataset.edgeStartX;
+        }}
         className={`relative z-10 w-full text-[#F3F6F5] font-inter ${
           gameId === 'gods_trump_clash'
             ? 'max-w-[1440px] mx-auto px-4 lg:px-8'
@@ -801,7 +818,7 @@ export function GameArena({
           <div className="flex items-center gap-2 flex-wrap min-w-0">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141918] border border-[#252D2B] text-xs font-bold text-[#F3F6F5]">
               <span className="w-2 h-2 rounded-full bg-[#E8A838] shrink-0" aria-hidden="true" />
-              <span>{modeLabel}</span>
+              <TextDecode text={modeLabel} triggerKey={gameId} />
             </div>
 
             <div className="relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141918] border border-[#252D2B] text-xs font-semibold tabular-nums">
@@ -972,19 +989,21 @@ export function GameArena({
             >
               {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             </button>
-            <button
-              type="button"
-              onClick={handleLeaveClick}
-              aria-label={confirmLeave ? 'Confirm leave match' : 'Leave match'}
-              title={confirmLeave ? 'Click again to leave' : 'Leave match'}
-              className={
-                confirmLeave
-                  ? 'px-3 h-10 rounded-[10px] bg-[#251312] border border-[#F26457] text-[#F26457] text-xs font-bold flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26457] transition-colors duration-150 cursor-pointer'
-                  : 'w-10 h-10 rounded-[10px] border border-[#252D2B] bg-[#141918] hover:border-[#E8A838] text-[#E8A838] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8A838] transition-colors duration-150 cursor-pointer'
-              }
-            >
-              {confirmLeave ? <span>Leave?</span> : <LogOut className="w-4 h-4" />}
-            </button>
+            <div className="pl-2 ml-1 border-l border-[#252D2B]/80 flex items-center">
+              <button
+                type="button"
+                onClick={handleLeaveClick}
+                aria-label={confirmLeave ? 'Confirm leave match' : 'Leave match'}
+                title={confirmLeave ? 'Click again to leave' : 'Leave match'}
+                className={
+                  confirmLeave
+                    ? 'px-3 h-10 rounded-[10px] bg-[#251312] border border-[#F26457] text-[#F26457] text-xs font-bold flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26457] transition-colors duration-150 cursor-pointer'
+                    : 'w-10 h-10 rounded-[10px] border border-[#F26457]/35 bg-[#251312]/60 hover:border-[#F26457] text-[#F26457] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26457] transition-colors duration-150 cursor-pointer'
+                }
+              >
+                {confirmLeave ? <span>Leave?</span> : <LogOut className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
         </header>
 

@@ -151,8 +151,11 @@ export function RivalChatDock({
             {/* Recessed Message Feed */}
             <div className="h-40 overflow-y-auto rounded-[12px] bg-[#101413] border border-[#222A28] p-2.5 space-y-1.5 text-xs">
               {messages.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-[#8C9895] text-[11px]">
-                  Say glhf or drop a quick reaction to your rival.
+                <div className="h-full flex flex-col items-center justify-center text-center px-3 gap-1">
+                  <span className="text-[#32E6C5] font-bold text-xs">Chat Ready</span>
+                  <span className="text-[#8C9895] text-[11px] leading-snug">
+                    Say glhf below or tap a quick reaction pill above to break the ice.
+                  </span>
                 </div>
               ) : (
                 messages.map((msg) => {
@@ -182,25 +185,32 @@ export function RivalChatDock({
               <div ref={feedEndRef} />
             </div>
 
-            {/* Single-line Chat Input */}
-            <form onSubmit={handleSubmit} className="flex items-center gap-2">
-              <input
-                type="text"
-                maxLength={200}
-                value={draftText}
-                onChange={(e) => setDraftText(e.target.value)}
-                placeholder={chatMuted ? 'Chat muted (unmute to receive)...' : 'Message rival...'}
-                className="flex-1 h-9 px-3 rounded-[10px] bg-[#101413] border border-[#222A28] focus:border-[#32E6C5] focus:outline-none text-xs text-[#F3F6F5] placeholder:text-[#8C9895]"
-              />
-              <motion.button
-                type="submit"
-                whileTap={{ scale: 0.95 }}
-                disabled={!draftText.trim()}
-                aria-label="Send message"
-                className="h-9 px-3 rounded-[10px] bg-[#32E6C5] hover:bg-[#49ebd0] disabled:opacity-40 text-[#0B1210] font-bold text-xs flex items-center justify-center cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" />
-              </motion.button>
+            {/* Single-line Chat Input with Accessible Label */}
+            <form onSubmit={handleSubmit} className="space-y-1">
+              <label htmlFor="rival-chat-input" className="block text-[10px] font-bold uppercase tracking-wider text-[#8C9895] px-0.5">
+                Message {opponentName}
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="rival-chat-input"
+                  type="text"
+                  maxLength={200}
+                  value={draftText}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  placeholder={chatMuted ? 'Chat muted (unmute to receive)...' : 'Type a message...'}
+                  className="flex-1 h-9 px-3 rounded-[10px] bg-[#101413] border border-[#222A28] focus:border-[#32E6C5] focus:outline-none text-xs text-[#F3F6F5] placeholder:text-[#8C9895]"
+                />
+                <motion.button
+                  type="submit"
+                  whileTap={{ scale: 0.95 }}
+                  disabled={!draftText.trim()}
+                  title={!draftText.trim() ? 'Type a message first to send' : 'Send message'}
+                  aria-label="Send message"
+                  className="h-9 px-3 rounded-[10px] bg-[#32E6C5] hover:bg-[#49ebd0] disabled:opacity-40 text-[#0B1210] font-bold text-xs flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                </motion.button>
+              </div>
             </form>
           </motion.div>
         )}

@@ -35,6 +35,7 @@ import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { sound } from '../../lib/sound';
 import { soundEngine } from '../../lib/soundEngine';
 import { useGameUi } from './GameShell';
+import { DitherExplosion } from '../MotionPrimitives';
 
 export type { GodsTrumpMove, RoundResolution };
 export type GodsPublicState = GodsTrumpPublicState;
@@ -4123,25 +4124,34 @@ export function GodsTrumpClashBoard({
                     </svg>
                   </div>
 
-                  {/* Giant Gleaming Metallic Headline */}
-                  <h1
-                    className={`font-grotesk text-5xl sm:text-6xl md:text-7xl font-black uppercase tracking-tight leading-none bg-clip-text text-transparent ${
-                      isVictory
-                        ? 'bg-gradient-to-b from-[#FFF7D6] via-[#F5C55B] to-[#32E6C5]'
-                        : isDraw
-                          ? 'bg-gradient-to-b from-[#F3F6F5] via-[#E8A838] to-[#8C9895]'
-                          : 'bg-gradient-to-b from-[#FFD7D2] via-[#F26457] to-[#7D211B]'
-                    }`}
-                    style={{
-                      filter: isVictory
-                        ? 'drop-shadow(0 0 34px rgba(245, 166, 35, 0.45))'
-                        : isDraw
-                          ? 'drop-shadow(0 0 24px rgba(232, 168, 56, 0.3))'
-                          : 'drop-shadow(0 0 28px rgba(242, 100, 87, 0.45))',
-                    }}
-                  >
-                    {isVictory ? 'YOU WIN!' : isDraw ? 'MATCH DRAW' : 'DEFEAT'}
-                  </h1>
+                  {/* Giant Gleaming Metallic Headline + Pixel Dither Burst on Victory */}
+                  <div className="relative flex items-center justify-center">
+                    {isVictory && (
+                      <DitherExplosion
+                        trigger={state.round}
+                        color="#32E6C5"
+                        className="absolute inset-0 m-auto opacity-85"
+                      />
+                    )}
+                    <h1
+                      className={`relative z-10 font-grotesk text-5xl sm:text-6xl md:text-7xl font-black uppercase tracking-tight leading-none bg-clip-text text-transparent ${
+                        isVictory
+                          ? 'bg-gradient-to-b from-[#FFF7D6] via-[#F5C55B] to-[#32E6C5]'
+                          : isDraw
+                            ? 'bg-gradient-to-b from-[#F3F6F5] via-[#E8A838] to-[#8C9895]'
+                            : 'bg-gradient-to-b from-[#FFD7D2] via-[#F26457] to-[#7D211B]'
+                      }`}
+                      style={{
+                        filter: isVictory
+                          ? 'drop-shadow(0 0 34px rgba(245, 166, 35, 0.45))'
+                          : isDraw
+                            ? 'drop-shadow(0 0 24px rgba(232, 168, 56, 0.3))'
+                            : 'drop-shadow(0 0 28px rgba(242, 100, 87, 0.45))',
+                      }}
+                    >
+                      {isVictory ? 'YOU WIN!' : isDraw ? 'MATCH DRAW' : 'DEFEAT'}
+                    </h1>
+                  </div>
 
                   {/* Chamfered Subtitle Badge */}
                   <div
@@ -5108,6 +5118,11 @@ export function GodsTrumpClashBoard({
                       )}
                     </div>
                   </motion.button>
+                  {!state.myLocked && !selectedCardObj && (
+                    <span className="text-[11px] text-[#8C9895] text-center">
+                      Tap any Deity card in your hand below (and optional Relic) to enable Lock In.
+                    </span>
+                  )}
                 </div>
               </div>
                 );

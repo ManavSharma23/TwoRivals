@@ -22,6 +22,7 @@ import { ChessPieceSet, ChessPieceSvg } from './ChessPieces';
 import { sound } from '../../lib/sound';
 import { useRevealThenResult, WinInfo } from '../../hooks/useRevealThenResult';
 import { SeriesTrackerStrip, useGameUi } from './GameShell';
+import { CheckmateDrawSvg, OdometerNumber } from '../MotionPrimitives';
 import type { ChatMessage } from '../RivalChatDock';
 
 type BoardThemeId = 'obsidian' | 'walnut' | 'emerald' | 'slate';
@@ -2275,6 +2276,9 @@ export function ChessBoard({
                       </div>
 
                       <div className="space-y-2">
+                        {iWon && (
+                          <CheckmateDrawSvg className="w-12 h-12 mb-1" color="#32E6C5" />
+                        )}
                         <h1
                           className={`font-grotesk text-6xl sm:text-7xl lg:text-[84px] font-black leading-[0.95] tracking-tight bg-clip-text text-transparent ${headlineClass}`}
                         >
@@ -2310,7 +2314,7 @@ export function ChessBoard({
                       <div className="grid grid-cols-3 gap-4 border-y border-white/10 py-5 max-w-md">
                         <div>
                           <div className="font-mono text-2xl sm:text-3xl font-black text-[#F3F6F5] tabular-nums">
-                            {fullMovesPlayed}
+                            <OdometerNumber value={fullMovesPlayed} />
                           </div>
                           <div className="text-[11px] text-[#8C9895] mt-0.5">
                             moves played
@@ -2360,7 +2364,8 @@ export function ChessBoard({
                               onMove({ action: 'restart', playerColor: myColor === 'w' ? 'b' : 'w' });
                             }}
                             disabled={!isBotMatch && myHasVoted}
-                            className="h-11 px-7 rounded-xl bg-[#32E6C5] hover:bg-[#4FF0D4] disabled:opacity-60 text-[#071411] font-extrabold text-sm shadow-[0_0_24px_rgba(50,230,197,0.45)] transition-all cursor-pointer"
+                            title={!isBotMatch && myHasVoted ? `Waiting for ${opponentName} to accept rematch` : undefined}
+                            className="h-11 px-7 rounded-xl bg-[#32E6C5] hover:bg-[#4FF0D4] disabled:opacity-60 text-[#071411] font-extrabold text-sm shadow-[0_0_24px_rgba(50,230,197,0.45)] transition-all cursor-pointer disabled:cursor-not-allowed"
                           >
                             {isBotMatch
                               ? 'Rematch'

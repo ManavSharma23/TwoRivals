@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { sound } from '../../lib/sound';
 import { soundEngine } from '../../lib/soundEngine';
+import { OdometerNumber } from '../MotionPrimitives';
 import type { ChatMessage } from '../RivalChatDock';
 
 export type RpsChoice = 'rock' | 'paper' | 'scissors';
@@ -1055,8 +1056,10 @@ export function RpsBoard({
             {/* Top Score / Title / Circular Timer Bar */}
             <div className="flex items-center justify-between gap-3 pt-1">
               <div className="min-w-[72px] sm:min-w-[110px] text-left">
-                <span className="font-mono text-sm sm:text-base font-extrabold tracking-wide text-[#32E6C5] tabular-nums">
-                  YOU · {myScore} {myScore === 1 ? 'PT' : 'PTS'}
+                <span className="font-mono text-sm sm:text-base font-extrabold tracking-wide text-[#32E6C5] tabular-nums inline-flex items-center gap-1">
+                  <span>YOU ·</span>
+                  <OdometerNumber value={myScore} />
+                  <span>{myScore === 1 ? 'PT' : 'PTS'}</span>
                 </span>
               </div>
 
@@ -1228,25 +1231,32 @@ export function RpsBoard({
                 )}
               </div>
 
-              {/* Lock CTA */}
-              <button
-                type="button"
-                disabled={Boolean(state.myChoice || !selectedChoice)}
-                onClick={() => handleLock()}
-                className={`h-12 sm:h-[52px] rounded-[12px] font-grotesk font-black text-base tracking-wide uppercase transition-all cursor-pointer flex items-center justify-center gap-2 ${
-                  state.myChoice
-                    ? 'bg-[#102824] border border-[#32E6C5]/70 text-[#32E6C5] cursor-default'
+              {/* Lock CTA (with Explain-Disabled Helper) */}
+              <div className="flex flex-col gap-1">
+                <button
+                  type="button"
+                  disabled={Boolean(state.myChoice || !selectedChoice)}
+                  onClick={() => handleLock()}
+                  className={`h-12 sm:h-[52px] rounded-[12px] font-grotesk font-black text-base tracking-wide uppercase transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    state.myChoice
+                      ? 'bg-[#102824] border border-[#32E6C5]/70 text-[#32E6C5] cursor-default'
+                      : selectedChoice
+                        ? 'bg-[#32E6C5] hover:bg-[#4AEFD1] text-[#081311] shadow-[0_0_26px_-6px_rgba(50,230,197,0.65)]'
+                        : 'bg-[#161C1B] border border-[#262F2D] text-[#8C9895] cursor-not-allowed'
+                  }`}
+                >
+                  {state.myChoice
+                    ? `LOCKED ${state.myChoice.toUpperCase()} · WAITING FOR ${opponentName.toUpperCase()}…`
                     : selectedChoice
-                      ? 'bg-[#32E6C5] hover:bg-[#4AEFD1] text-[#081311] shadow-[0_0_26px_-6px_rgba(50,230,197,0.65)]'
-                      : 'bg-[#161C1B] border border-[#262F2D] text-[#8C9895] cursor-not-allowed'
-                }`}
-              >
-                {state.myChoice
-                  ? `LOCKED ${state.myChoice.toUpperCase()} · WAITING FOR ${opponentName.toUpperCase()}…`
-                  : selectedChoice
-                    ? `LOCK ${selectedChoice.toUpperCase()} ↵`
-                    : 'SELECT ROCK, PAPER OR SCISSORS'}
-              </button>
+                      ? `LOCK ${selectedChoice.toUpperCase()} ↵`
+                      : 'SELECT ROCK, PAPER OR SCISSORS'}
+                </button>
+                {!state.myChoice && !selectedChoice && (
+                  <span className="text-[10px] text-center text-[#8C9895]">
+                    Choose Rock (1), Paper (2), or Scissors (3) above to enable Lock.
+                  </span>
+                )}
+              </div>
 
               {/* Opponent Status (Throw always hidden until both locked) */}
               <div className="rounded-[12px] bg-[#111615] border border-[#222A28] px-4 py-2.5 flex items-center justify-between gap-2 text-xs font-mono">

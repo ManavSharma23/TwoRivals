@@ -36,15 +36,8 @@ import {
 import { GameSvgIcon } from './GameSvgIcon';
 import { useToast } from './ToastStack';
 import {
-  AsciiArenaBanner,
-  BeforeAfterCompare,
   EmptyStateTeach,
-  ParticlePortrait,
   SkeletonCard,
-  SwipeActionCard,
-  TextDecode,
-  TiltParallaxCard,
-  VenomButton,
 } from './MotionPrimitives';
 import { sound } from '../lib/sound';
 
@@ -95,7 +88,6 @@ const SECTIONS = [
   { id: 'ds-forms', label: 'Forms & Validation' },
   { id: 'ds-components', label: 'Badges, Tabs, Tables & Modals' },
   { id: 'ds-feedback', label: 'Toasts, Skeleton & Empty' },
-  { id: 'ds-motion', label: 'Motion Timings & Studio' },
   { id: 'ds-icons-dos', label: 'Icon Set & Do / Don’t' },
 ];
 
@@ -113,12 +105,13 @@ const CODE_SNIPPETS: Record<string, string> = {
   --bot: #E8A838;     /* Rival Amber */
   --danger: #F26457;  /* Forfeit Crimson */
 }`,
-  button: `<VenomButton
+  button: `<button
+  type="button"
   onClick={handleMatch}
   className="px-5 py-3 rounded-[14px] bg-[#32E6C5] text-[#0B1210] font-extrabold"
 >
-  <Zap className="w-4 h-4" /> PLAY RANDOM STRANGER
-</VenomButton>`,
+  <Zap className="w-4 h-4" /> Primary CTA
+</button>`,
   input: `<label htmlFor="room-code" className="block text-xs font-bold mb-1.5">
   6-Character Invite Code
 </label>
@@ -135,11 +128,8 @@ const CODE_SNIPPETS: Record<string, string> = {
   feedback: `pushToast({
   tone: 'mint',
   title: 'Copied hex token #32E6C5',
-  fixHint: 'Swipe notification sideways or click × to collapse.',
+  fixHint: 'Toast notification expires cleanly or dismisses via close button.',
 });`,
-  motion: `<TiltParallaxCard draggable intensity={12}>
-  <ExplodedDeityCard />
-</TiltParallaxCard>`,
 };
 
 const ICON_ITEMS = [
@@ -240,17 +230,7 @@ export function DesignSystemPage({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
-  const [showSkeleton, setShowSkeleton] = useState(false);
-  const [swipeRows, setSwipeRows] = useState([
-    { id: 'r1', title: 'Clash of Pantheons · R14 Clinch', detail: 'Swipe left/right or click trash to test Delete Collapse' },
-    { id: 'r2', title: 'Blitz Chess 2+1 · Alpha-Beta 0x88', detail: 'Swipe to dismiss item with smooth height collapse' },
-    { id: 'r3', title: 'Wordle Race · 4/6 Guesses', detail: 'Interactive Toast + Swipe row telemetry' },
-  ]);
-
-  const [motionReplayKey, setMotionReplayKey] = useState(0);
-  const [particleShape, setParticleShape] = useState<'swords' | 'crown' | 'shield'>('swords');
-  const [particleBurst, setParticleBurst] = useState(0);
-  const [asciiMode, setAsciiMode] = useState<'clash' | 'chess' | 'matrix'>('clash');
+  const [feedbackMode, setFeedbackMode] = useState<'loaded' | 'skeleton' | 'empty'>('loaded');
 
   // Swipe-back gesture tracking
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -603,54 +583,25 @@ export function DesignSystemPage({
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-2 max-w-2xl">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#102320] border border-[#246E61] text-[11px] font-bold text-[#32E6C5]">
-                  <Sparkles className="w-3.5 h-3.5" /> Interactive Tokens, UX Patterns &amp; 20 Animations
+                  <Palette className="w-3.5 h-3.5" /> Static Tokens, Components &amp; Accessibility Kit
                 </span>
                 <h1 className="font-grotesk text-3xl sm:text-4xl font-black tracking-tight">
-                  <TextDecode text="TwoRivals UI & Motion Lab" triggerKey={themeMode} hoverScramble />
+                  TwoRivals UI Lab
                 </h1>
                 <p className={`text-sm leading-relaxed ${mutedText}`}>
-                  Explore live Light &amp; Dark comparisons, WCAG contrast scores, role theme cards, navigation/UX patterns, copyable TSX snippets, and 20 playable animations.
+                  Design tokens, live Light &amp; Dark comparisons, WCAG contrast scores, role theme cards, button/form/table specs, copyable TSX snippets, and Do/Don&apos;t guidelines.
                 </p>
               </div>
-              <div className="flex flex-col items-center gap-1.5">
-                <ParticlePortrait
-                  width={230}
-                  height={124}
-                  shape={particleShape}
-                  burstSignal={particleBurst}
-                  className="rounded-2xl border border-[#252D2B] bg-[#0B100F]"
-                />
-                <div className="flex gap-1">
-                  {(['swords', 'crown', 'shield'] as const).map((sh) => (
-                    <button
-                      key={sh}
-                      type="button"
-                      onClick={() => setParticleShape(sh)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase cursor-pointer ${
-                        particleShape === sh
-                          ? 'bg-[#32E6C5] text-[#0B1210]'
-                          : 'bg-[#101413] border border-[#252D2B] text-[#8C9895]'
-                      }`}
-                    >
-                      {sh}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setParticleBurst((b) => b + 1)}
-                    className="px-2 py-0.5 rounded bg-[#241C0E] text-[#E8A838] text-[10px] font-bold cursor-pointer"
-                  >
-                    Burst
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#32E6C5]">
-                Before / After Hero Split Compare (Drag Slider Left ↔ Right)
-              </div>
-              <BeforeAfterCompare />
+              {onOpenMotionStudio && (
+                <button
+                  type="button"
+                  onClick={onOpenMotionStudio}
+                  className="px-4 py-2 rounded-xl bg-[#102320] hover:bg-[#16312d] border border-[#246E61] text-xs font-extrabold text-[#32E6C5] cursor-pointer shrink-0 inline-flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Open Motion Studio →</span>
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -700,30 +651,6 @@ export function DesignSystemPage({
                 </div>
               </div>
             </div>
-
-            {/* Multi-mode ASCII Telemetry */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#E8A838]">
-                  ASCII Live Telemetry Loop
-                </span>
-                <div className="flex gap-1">
-                  {(['clash', 'chess', 'matrix'] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setAsciiMode(m)}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold uppercase cursor-pointer ${
-                        asciiMode === m ? 'bg-[#32E6C5] text-[#0B1210]' : recessedCls + ' border'
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <AsciiArenaBanner mode={asciiMode} />
-            </div>
           </section>
 
           {/* 2. ROLE THEME PREVIEWS (ARENA + PANTHEON SWITCHER) */}
@@ -764,7 +691,7 @@ export function DesignSystemPage({
                 const Icon = r.Icon;
                 const isSel = selectedRoleIdx === idx;
                 return (
-                  <TiltParallaxCard
+                  <div
                     key={`${rolePreset}-${r.role}`}
                     className={`rounded-[18px] border-2 p-4 space-y-3 transition-shadow ${r.cardStyle} ${
                       isSel ? 'ring-2 ring-[#32E6C5] ring-offset-2 ring-offset-[#0D1110]' : ''
@@ -805,7 +732,7 @@ export function DesignSystemPage({
                         )}
                       </div>
                     </div>
-                  </TiltParallaxCard>
+                  </div>
                 );
               })}
             </div>
@@ -911,19 +838,20 @@ export function DesignSystemPage({
             </div>
           </section>
 
-          {/* 5. BUTTON STATES, VENOM BUTTON, DISABLED EXPLANATION & DESTRUCTIVE SEPARATION */}
+          {/* 5. BUTTON STATES, DISABLED EXPLANATION & DESTRUCTIVE SEPARATION */}
           <section id="ds-buttons" className={`rounded-[24px] border p-6 space-y-4 ${cardCls}`}>
             <h2 className="font-grotesk text-xl font-extrabold">
-              Button States, Venom CTA &amp; Destructive Separation
+              Button States, Disabled Explanations &amp; Destructive Separation
             </h2>
 
             <div className="flex flex-wrap items-start gap-4">
-              <VenomButton
-                onClick={() => pushToast({ tone: 'mint', title: 'Venom Button Activated!' })}
-                className="px-5 py-3 rounded-[14px] bg-[#32E6C5] text-[#0B1210] text-xs font-extrabold flex items-center gap-2 cursor-pointer"
+              <button
+                type="button"
+                onClick={() => pushToast({ tone: 'mint', title: 'Primary CTA Clicked!' })}
+                className="px-5 py-3 rounded-[14px] bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] text-xs font-extrabold flex items-center gap-2 transition-colors cursor-pointer"
               >
-                <Zap className="w-4 h-4 fill-current" /> Venom Primary CTA
-              </VenomButton>
+                <Zap className="w-4 h-4 fill-current" /> Primary CTA
+              </button>
 
               <button
                 type="button"
@@ -1216,151 +1144,44 @@ export function DesignSystemPage({
               >
                 Push Error-With-Fix Toast
               </button>
-              <button
-                type="button"
-                onClick={() => setShowSkeleton((s) => !s)}
-                className={`px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer ${recessedCls}`}
-              >
-                {showSkeleton ? 'Show Loaded Card' : 'Preview Skeleton Loader'}
-              </button>
+              <div className={`inline-flex p-1 rounded-xl border gap-1 ${recessedCls}`}>
+                {(['loaded', 'skeleton', 'empty'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setFeedbackMode(m)}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                      feedbackMode === m ? 'bg-[#32E6C5] text-[#0B1210]' : mutedText
+                    }`}
+                  >
+                    {m === 'loaded' ? 'Loaded Card' : m === 'skeleton' ? 'Skeleton Loader' : 'Empty State'}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Interactive Swipe Action Card */}
-            <SwipeActionCard
-              onSwipeAction={(decision) =>
-                pushToast({
-                  tone: decision === 'accept' ? 'mint' : 'danger',
-                  title: decision === 'accept' ? 'Challenge Accepted via Swipe!' : 'Match Banned via Swipe!',
-                })
-              }
-            />
-
-            {showSkeleton ? (
+            {feedbackMode === 'skeleton' ? (
               <SkeletonCard />
+            ) : feedbackMode === 'empty' ? (
+              <EmptyStateTeach
+                icon={<Sparkles className="w-5 h-5" />}
+                title="No match history yet"
+                hint="Start a game or queue against AtlasBot — completed rounds and telemetry appear here."
+                actionLabel="Back to Loaded View"
+                onAction={() => setFeedbackMode('loaded')}
+              />
             ) : (
-              <div className="space-y-2">
-                <AnimatePresence initial={false}>
-                  {swipeRows.map((row) => (
-                    <motion.div
-                      key={row.id}
-                      layout
-                      drag="x"
-                      dragConstraints={{ left: -120, right: 120 }}
-                      onDragEnd={(_, info) => {
-                        if (Math.abs(info.offset.x) > 70) {
-                          setSwipeRows((r) => r.filter((x) => x.id !== row.id));
-                        }
-                      }}
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0, marginTop: 0, overflow: 'hidden' }}
-                      className={`rounded-xl border px-4 py-3 flex items-center justify-between gap-3 cursor-grab ${recessedCls}`}
-                    >
-                      <div>
-                        <div className="text-xs font-bold">{row.title}</div>
-                        <div className={`text-[11px] ${mutedText}`}>{row.detail}</div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setSwipeRows((r) => r.filter((x) => x.id !== row.id))}
-                        aria-label={`Remove ${row.title}`}
-                        className="p-1.5 rounded-lg text-[#F26457] hover:bg-[#F26457]/15 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-                {swipeRows.length === 0 && (
-                  <EmptyStateTeach
-                    icon={<Sparkles className="w-5 h-5" />}
-                    title="No notifications left"
-                    hint="When match events, disconnects, or copy actions occur, swipeable rows appear here."
-                    actionLabel="Restore Demo Rows"
-                    onAction={() =>
-                      setSwipeRows([
-                        { id: `r-${Date.now()}`, title: 'Restored Telemetry Row', detail: 'Swipe sideways or click Trash to test Delete Collapse' },
-                      ])
-                    }
-                  />
-                )}
+              <div className={`rounded-xl border px-4 py-3 flex items-center justify-between gap-3 ${recessedCls}`}>
+                <div>
+                  <div className="text-xs font-bold">Loaded Component State · Blitz Chess 2+1</div>
+                  <div className={`text-[11px] ${mutedText}`}>Ready for user interaction with accessible text contrast.</div>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-[#102320] text-[#32E6C5] text-[10px] font-mono font-bold">
+                  READY
+                </span>
               </div>
             )}
             <CodeSnippetBox snippetKey="feedback" openKey={openCodeKey} onToggle={toggleCode} onCopy={copyValue} />
-          </section>
-
-          {/* 9. MOTION TIMINGS & LAUNCH DEDICATED MOTION STUDIO (#lab) */}
-          <section id="ds-motion" className={`rounded-[24px] border p-6 space-y-5 ${cardCls}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-grotesk text-xl font-extrabold">
-                  Motion Timings &amp; Dedicated Studio
-                </h2>
-                <p className={`text-xs mt-1 ${mutedText}`}>
-                  GPU-composited (`transform` + `opacity`) motion tokens — open the full-viewport Studio for all unclipped 3D card &amp; UX playgrounds.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMotionReplayKey((k) => k + 1)}
-                  className="px-3.5 py-1.5 rounded-full bg-[#102320] border border-[#246E61] text-[#32E6C5] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" /> Replay Curves
-                </button>
-                {onOpenMotionStudio && (
-                  <button
-                    type="button"
-                    onClick={onOpenMotionStudio}
-                    className="px-4 py-1.5 rounded-full bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" /> Open Motion &amp; UX Studio →
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {[
-                { name: 'CARD_SPRING', spec: 'stiffness: 320, damping: 28', use: 'Card lift, tabs, drawers' },
-                { name: 'CINEMATIC_EASE', spec: 'cubic-bezier(0.22, 1, 0.36, 1)', use: 'Flips, dark wipe, bars' },
-                { name: 'URGENT_PULSE', spec: '500ms scale 1 -> 1.06', use: '<= 5s timer & warnings' },
-              ].map((m) => (
-                <div key={`${m.name}-${motionReplayKey}`} className={`rounded-xl border p-3 space-y-2 ${recessedCls}`}>
-                  <div className="text-xs font-mono font-bold text-[#32E6C5]">{m.name}</div>
-                  <div className={`text-[11px] font-mono ${mutedText}`}>{m.spec}</div>
-                  <motion.div
-                    initial={{ x: 0 }}
-                    animate={{ x: [0, 86, 0] }}
-                    transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-                    className="w-6 h-2 rounded-full bg-[#E8A838]"
-                  />
-                  <div className={`text-[11px] ${mutedText}`}>{m.use}</div>
-                </div>
-              ))}
-            </div>
-
-            {onOpenMotionStudio && (
-              <div className={`rounded-[18px] border p-5 flex flex-wrap items-center justify-between gap-4 ${recessedCls}`}>
-                <div className="space-y-1 max-w-xl">
-                  <div className="font-grotesk text-sm font-extrabold text-[#32E6C5]">
-                    Want full-screen, unclipped interactive toys?
-                  </div>
-                  <p className={`text-xs ${mutedText}`}>
-                    All 20 animations (Exploded View, 3D Carousel, Drag-Lift Summon Altar, Spiral Orbit, Dither Canvas, Liquid Warp, Venom, Particle Portrait) &amp; App Navigation sandboxes live cleanly in the dedicated Motion &amp; UX Studio.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onOpenMotionStudio}
-                  className="px-5 py-2.5 rounded-xl bg-[#32E6C5] hover:bg-[#49ebd0] text-[#0B1210] text-xs font-extrabold cursor-pointer shrink-0"
-                >
-                  Launch Studio (#lab) →
-                </button>
-              </div>
-            )}
-
-            <CodeSnippetBox snippetKey="motion" openKey={openCodeKey} onToggle={toggleCode} onCopy={copyValue} />
           </section>
 
           {/* 11. ICON SET & DO / DON'T EXAMPLES */}

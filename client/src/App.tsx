@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -22,7 +22,7 @@ import { sound } from './lib/sound';
 import { soundEngine } from './lib/soundEngine';
 import { LobbyPage } from './components/LobbyPage';
 import { DesignSystemPage } from './components/DesignSystemPage';
-import { MotionStudioPage } from './components/MotionStudioPage';
+const MotionStudioPage = lazy(() => import('./components/studio/MotionStudioPage'));
 import { ToastProvider, useToast } from './components/ToastStack';
 import { QueueOverlay } from './components/QueueOverlay';
 import { DraftChoreography } from './components/DraftChoreography';
@@ -83,8 +83,11 @@ function AppContent() {
 
   const [pageView, setPageView] = useState<'arena' | 'design' | 'lab'>(() => {
     if (typeof window === 'undefined') return 'arena';
+    const params = new URLSearchParams(window.location.search);
+    if (window.location.pathname === '/studio' || params.get('studio') === '1' || window.location.hash === '#lab') {
+      return 'lab';
+    }
     if (window.location.hash === '#design') return 'design';
-    if (window.location.hash === '#lab') return 'lab';
     return 'arena';
   });
   const lobbyScrollRef = useRef<number>(0);
@@ -505,9 +508,14 @@ function AppContent() {
 
   useEffect(() => {
     const onHashOrPop = () => {
-      if (window.location.hash === '#design') setPageView('design');
-      else if (window.location.hash === '#lab') setPageView('lab');
-      else setPageView('arena');
+      const params = new URLSearchParams(window.location.search);
+      if (window.location.pathname === '/studio' || params.get('studio') === '1' || window.location.hash === '#lab') {
+        setPageView('lab');
+      } else if (window.location.hash === '#design') {
+        setPageView('design');
+      } else {
+        setPageView('arena');
+      }
     };
     window.addEventListener('hashchange', onHashOrPop);
     window.addEventListener('popstate', onHashOrPop);
@@ -527,16 +535,35 @@ function AppContent() {
   const openMotionStudio = useCallback(() => {
     if (pageView === 'arena') lobbyScrollRef.current = window.scrollY;
     setPageView('lab');
-    window.history.pushState({ view: 'lab' }, '', '#lab');
+    window.history.pushState({ view: 'lab' }, '', '/studio');
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [pageView]);
 
   const closeSubPage = useCallback(() => {
     setPageView('arena');
-    if (window.location.hash === '#design' || window.location.hash === '#lab') {
-      window.history.pushState({ view: 'arena' }, '', window.location.pathname + window.location.search);
-    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete('studio');
+    if (url.pathname === '/studio') url.pathname = '/';
+    url.hash = '';
+    window.history.pushState({ view: 'arena' }, '', url.pathname + url.search);
   }, []);
+
+  // Global Shift+Alt+S shortcut to toggle Motion & UX Studio without disturbing gameplay
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.shiftKey && e.altKey && (e.code === 'KeyS' || e.key.toLowerCase() === 's')) {
+        if (match || botDraftFlow) return;
+        e.preventDefault();
+        if (pageView === 'lab') {
+          closeSubPage();
+        } else {
+          openMotionStudio();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pageView, match, botDraftFlow, openMotionStudio, closeSubPage]);
 
   const handleSaveNickname = useCallback((name: string) => {
     const updated = setPlayerNickname(name);
@@ -610,10 +637,15 @@ function AppContent() {
           exit={{ opacity: 0, x: 18 }}
           transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
         >
-          <MotionStudioPage
-            onBack={closeSubPage}
-            onOpenDesignSystem={openDesignSystem}
-          />
+          <Suspense
+            fallback={
+              <div className="h-[100dvh] w-screen bg-[#0A0E0D] flex items-center justify-center text-xs font-mono text-[#32E6C5]">
+                Loading Motion &amp; UX Studio...
+              </div>
+            }
+          >
+            <MotionStudioPage onBack={closeSubPage} onOpenDesignSystem={openDesignSystem} />
+          </Suspense>
         </motion.div>
       ) : botDraftFlow && (!match || !activeGame) ? (
         <motion.div

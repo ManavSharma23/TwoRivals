@@ -16,10 +16,13 @@ import {
   getPlayerProfile,
   PlayerProfile,
   recordMatchOutcome,
+  setPlayerNickname,
 } from './lib/playerProfile';
 import { sound } from './lib/sound';
 import { soundEngine } from './lib/soundEngine';
 import { LobbyPage } from './components/LobbyPage';
+import { DesignSystemPage } from './components/DesignSystemPage';
+import { ToastProvider, useToast } from './components/ToastStack';
 import { QueueOverlay } from './components/QueueOverlay';
 import { DraftChoreography } from './components/DraftChoreography';
 import { GameArena } from './components/GameArena';
@@ -38,7 +41,50 @@ interface MatchInfo {
   mode: 'random' | 'friend';
 }
 
+function formatErrorWithFix(code: string, message: string): { title: string; fixHint: string } {
+  const upper = (code || '').toUpperCase();
+  if (upper.includes('INVALID_PAYLOAD') && message.toLowerCase().includes('room')) {
+    return {
+      title: 'Invalid room code format',
+      fixHint: 'Fix: Enter a 6-character code using A–Z and 2–9 (0, 1, O, I are excluded).',
+    };
+  }
+  if (upper.includes('JOIN') || message.toLowerCase().includes('could not join')) {
+    return {
+      title: 'Could not join friend room',
+      fixHint: 'Fix: Double-check the 6-character code or ask your friend to create a new room.',
+    };
+  }
+  if (upper.includes('RATE')) {
+    return {
+      title: 'Action rate limited',
+      fixHint: 'Fix: Wait 1–2 seconds before repeating the action.',
+    };
+  }
+  return {
+    title: message || 'Something went wrong',
+    fixHint: 'Fix: Retry the action or return to the lobby if your rival left.',
+  };
+}
+
 export default function App() {
+  return (
+    <ToastProvider>
+      <AppContent />
+    </ToastProvider>
+  );
+}
+
+function AppContent() {
+  const { pushToast } = useToast();
+  const pushToastRef = useRef(pushToast);
+  pushToastRef.current = pushToast;
+
+  const [pageView, setPageView] = useState<'arena' | 'design'>(() =>
+    typeof window !== 'undefined' && window.location.hash === '#design' ? 'design' : 'arena'
+  );
+  const lobbyScrollRef = useRef<number>(0);
+
   const [guestName, setGuestName] = useState<string>('Connecting...');
   const [playerCountry, setPlayerCountry] = useState<PlayerCountry | null>(null);
   const [profile, setProfile] = useState<PlayerProfile>(() => getPlayerProfile());
@@ -411,7 +457,13 @@ export default function App() {
     );
 
     socket.on('error', (data: { code: string; message: string }) => {
-      setErrorMsg(data.message);
+      const formatted = formatErrorWithFix(data.code, data.message);
+      setErrorMsg(`${formatted.title} — ${formatted.fixHint}`);
+      pushToastRef.current({
+        tone: 'danger',
+        title: formatted.title,
+        fixHint: formatted.fixHint,
+      });
     });
 
     return () => {
@@ -421,15 +473,74 @@ export default function App() {
   }, []);
 
   const viewKey =
-    botDraftFlow && (!match || !activeGame)
-      ? 'bot-draft'
-      : match
-        ? activeGame
-          ? `match-game-${activeGame.gameId}`
-          : draft
-            ? 'match-draft'
-            : 'match-prep'
-        : 'lobby';
+    pageView === 'design' && !match && !botDraftFlow
+      ? 'design-system'
+      : botDraftFlow && (!match || !activeGame)
+        ? 'bot-draft'
+        : match
+          ? activeGame
+            ? `match-game-${activeGame.gameId}`
+            : draft
+              ? 'match-draft'
+              : 'match-prep'
+          : 'lobby';
+
+  const prevViewKeyRef = useRef<string>(viewKey);
+  useEffect(() => {
+    const prev = prevViewKeyRef.current;
+    if (prev === 'lobby' && viewKey !== 'lobby') {
+      lobbyScrollRef.current = window.scrollY;
+    } else if (prev !== 'lobby' && viewKey === 'lobby') {
+      const savedY = lobbyScrollRef.current;
+      window.requestAnimationFrame(() => window.scrollTo(0, savedY));
+    }
+    prevViewKeyRef.current = viewKey;
+  }, [viewKey]);
+
+  useEffect(() => {
+    const onHashOrPop = () => {
+      setPageView(window.location.hash === '#design' ? 'design' : 'arena');
+    };
+    window.addEventListener('hashchange', onHashOrPop);
+    window.addEventListener('popstate', onHashOrPop);
+    return () => {
+      window.removeEventListener('hashchange', onHashOrPop);
+      window.removeEventListener('popstate', onHashOrPop);
+    };
+  }, []);
+
+  const openDesignSystem = useCallback(() => {
+    lobbyScrollRef.current = window.scrollY;
+    setPageView('design');
+    window.history.pushState({ view: 'design' }, '', '#design');
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
+
+  const closeDesignSystem = useCallback(() => {
+    setPageView('arena');
+    if (window.location.hash === '#design') {
+      window.history.pushState({ view: 'arena' }, '', window.location.pathname + window.location.search);
+    }
+  }, []);
+
+  const handleSaveNickname = useCallback((name: string) => {
+    const updated = setPlayerNickname(name);
+    setProfile(updated);
+    setGuestName(updated.nickname || guestName);
+    if (socket.connected) {
+      socket.disconnect();
+      socket.connect();
+    }
+  }, [guestName]);
+
+  const handleResetProfile = useCallback(() => {
+    try {
+      window.localStorage.removeItem('tworivals:profile');
+    } catch {
+      /* ignore */
+    }
+    setProfile(getPlayerProfile());
+  }, []);
 
   return (
     <>
@@ -463,7 +574,17 @@ export default function App() {
       </AnimatePresence>
 
       <AnimatePresence mode="wait">
-      {botDraftFlow && (!match || !activeGame) ? (
+      {pageView === 'design' && !match && !botDraftFlow ? (
+        <motion.div
+          key="design-system"
+          initial={{ opacity: 0, x: 18 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: 18 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <DesignSystemPage onBack={closeDesignSystem} />
+        </motion.div>
+      ) : botDraftFlow && (!match || !activeGame) ? (
         <motion.div
           key={viewKey}
           initial={{ opacity: 0, y: 12, scale: 0.985 }}
@@ -757,6 +878,9 @@ export default function App() {
             profile={profile}
             createdRoomCode={createdRoomCode}
             errorMsg={errorMsg}
+            onOpenDesignSystem={openDesignSystem}
+            onSaveNickname={handleSaveNickname}
+            onResetProfile={handleResetProfile}
             onStartBotDraft={() => {
               soundEngine.whoosh();
               setErrorMsg(null);

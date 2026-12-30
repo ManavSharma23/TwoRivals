@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { getBestChessMove } from '../src/bot/chessEngine.js';
 
+
 describe('AtlasBot 0x88 Chess Engine', () => {
   it('solves Mate-in-1 (Rd8#)', () => {
     const res = getBestChessMove('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', 120_000, { skipBook: true });
